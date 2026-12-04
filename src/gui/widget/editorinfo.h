@@ -1,5 +1,6 @@
 #ifndef __EDITOR_INFO_H__
 #define __EDITOR_INFO_H__
+#include <core/cdroidefs.h>
 
 #include <text/inputtype.h>
 
@@ -20,7 +21,7 @@ namespace cdroid {
 // mask the action out of imeOptions with IME_MASK_ACTION exactly as AOSP does.
 // The per-editor data (imeOptions, actionLabel, actionId) lives in
 // Editor::InputContentType; inputType lives in Editor + InputType.
-class EditorInfo : public InputType {
+class CDROID_PUBLIC_API EditorInfo : public InputType {
 public:
     // Set of bits in imeOptions that encode the "enter"-key action.
     static constexpr int IME_MASK_ACTION = 0x000000ff;

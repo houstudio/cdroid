@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TRANSFORMATION_H__
 #define __TRANSFORMATION_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <core/insets.h>
 #include <cairomm/matrix.h>
@@ -26,7 +27,7 @@
 typedef Cairo::Matrix Matrix;
 namespace cdroid{
 
-class Transformation{
+class CDROID_PUBLIC_API Transformation{
 public:
     static constexpr int TYPE_IDENTITY = 0x0;
     static constexpr int TYPE_ALPHA = 0x1;;
@@ -50,6 +51,10 @@ public:
     void postCompose(const Transformation& t);
     const Matrix& getMatrix()const;
     Matrix& getMatrix();
+
+    // android-36:242-263 string surface ("Transformation@...{alpha=... matrix=...}").
+    std::string toString() const;
+    std::string toShortString() const;
     void setAlpha(float alpha);
     float getAlpha()const;
     void setClipRect(const Rect& r);

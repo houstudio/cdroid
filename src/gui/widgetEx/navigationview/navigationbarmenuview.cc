@@ -19,6 +19,7 @@
 #include <widgetEx/navigationview/navigationbarview.h>
 #include <widgetEx/navigationview/navigationbarpresenter.h>
 #include <menu/menubuilder.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <menu/menuitemimpl.h>
 #include <cdlog.h>

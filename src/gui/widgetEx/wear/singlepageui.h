@@ -17,6 +17,7 @@
 */
 #ifndef __SINGLE_PAGE_UI_H__
 #define __SINGLE_PAGE_UI_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/singlepagepresenter.h>
 #include <core/callbackbase.h>
 #include <string>
@@ -30,7 +31,7 @@ class Drawable;
 
 /** Handles view logic for the single page style WearableNavigationDrawerView.
  *  androidx.wear.internal.widget.drawer.SinglePageUi.java (lines 43-183). */
-class SinglePageUi : public SinglePagePresenter::Ui {
+class CDROID_PUBLIC_API SinglePageUi : public SinglePagePresenter::Ui {
 private:
     /** Borrowed — the drawer view owns its presenter, which owns this Ui. */
     WearableNavigationDrawerView* mDrawer;

@@ -12,6 +12,8 @@
 #include <gtest/gtest.h>
 #include <core/app.h>
 #include <core/typeface.h>
+#include <core/cachetrimregistry.h>   // CacheTrimRegistry — the pressure path
+#include <core/memorytag.h>           // "font:blob" residency accounting
 #include <text/textpaint.h>
 #include <text/String.h>
 #include "R.h"
@@ -75,4 +77,97 @@ TEST(CoreTypefaceTest, setTypefaceNullFallsBackToDefault) {
 
 TEST(CoreTypefaceTest, contextGetFont_unknownIdReturnsNull) {
     EXPECT_EQ(nullptr, App::getInstance().getFont(0x7fffffff));
+}
+
+// ---------------------------------------------------------------------------
+// Refcount-migration pins (the strong-slot + LruCache + trim wiring).
+// ---------------------------------------------------------------------------
+
+// The UAF regression pin the whole migration is for: a face set into a Paint
+// (a strong slot, AOSP Paint.mTypeface's GC-reference translation) survives
+// the memory-pressure trim that evicts it from the cache — the cache dropped
+// its reference, the Paint still holds, and measurement keeps working on the
+// SAME instance. Before the migration this was impossible (cache held the
+// only reference forever — no eviction existed at all).
+TEST(CoreTypefaceTest, paintHeldFaceSurvivesCacheTrim) {
+    TextPaint paint;
+    paint.setTypeface(Typeface::createFromAsset("font/StaticLayoutLineBreakingTestFont.ttf"));
+    paint.setTextSize(10.0f);
+    Typeface* const held = paint.getTypeface().get();
+    ASSERT_NE(nullptr, held);
+
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
+
+    // The face is out of the cache now; the Paint's strong slot keeps it
+    // alive — measuring through it must still hit the exact-width font.
+    EXPECT_EQ(held, paint.getTypeface());
+    String text(u"XXXXX");
+    EXPECT_FLOAT_EQ(500.0f, paint.measureText(&text, 0, (int)text.length()));
+}
+
+// An UNHELD evicted face releases its blob: the "font:blob" MemoryTag bytes
+// return to the baseline after trim(COMPLETE). The full death chain — cache
+// drops its sp, refcount hits 0, ~Typeface purges the port scaled-font LRU +
+// minikin caches, the cairo user_data hook releases the FT reference and the
+// FontData, the munmap'd bytes leave the accounting. No measureText here on
+// purpose: a measured face leaves a refcount-0 scaled font parked in cairo's
+// holdover list (cairo-scaled-font.c:1377-1398), which keeps the cairo face —
+// and through its user_data the blob — resident until cairo's own sweep; that
+// is cairo's bounded internal cache, not a leak of this migration's making.
+// The no-measure variant pins OUR side deterministically: the only face
+// reference is Typeface::mFontFace itself.
+TEST(CoreTypefaceTest, unheldEvictedFaceReleasesItsBlob) {
+    MemoryTag* const tag = MemoryTagRegistry::findOrCreate("font:blob");
+    // Clean slate: evict whatever earlier tests left cached, then baseline.
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
+    const uint64_t baseline = tag->currentBytes();
+
+    Typeface* face = Typeface::createFromAsset("font/StaticLayoutLineBreakingTestFont.ttf");
+    ASSERT_NE(nullptr, face);
+    EXPECT_GT(tag->currentBytes(), baseline);   // the blob is resident
+    face = nullptr;                             // unheld from here
+
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
+    EXPECT_EQ(baseline, tag->currentBytes());   // the blob is unmapped
+
+    // The path reloads cleanly after the release (fresh instance, fresh blob).
+    Typeface* again = Typeface::createFromAsset("font/StaticLayoutLineBreakingTestFont.ttf");
+    ASSERT_NE(nullptr, again);
+    EXPECT_GT(tag->currentBytes(), baseline);
+}
+
+// The hb edge's regression gate (the ExternalRefs co-residency the FontData
+// retention rests on): a MEASURED face (hb shaped over the blob, scaled font
+// in the port LRU, LayoutCache pieces pointing into the collection) goes
+// through evict → ~Typeface → purge with no dangling read, and the path
+// re-measures at exact width afterwards. Blob-bytes are deliberately not
+// asserted here — see the holdover note above.
+TEST(CoreTypefaceTest, measuredFaceEvictsCleanlyAndReloads) {
+    {
+        TextPaint paint;
+        paint.setTypeface(Typeface::createFromAsset("font/StaticLayoutLineBreakingTestFont.ttf"));
+        paint.setTextSize(10.0f);
+        String text(u"XXXXX");
+        EXPECT_FLOAT_EQ(500.0f, paint.measureText(&text, 0, (int)text.length()));
+    }   // last strong holder gone
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);   // death chain runs
+
+    TextPaint again;
+    again.setTypeface(Typeface::createFromAsset("font/StaticLayoutLineBreakingTestFont.ttf"));
+    again.setTextSize(10.0f);
+    String text2(u"XXXXX");
+    EXPECT_FLOAT_EQ(500.0f, again.measureText(&text2, 0, (int)text2.length()));
+}
+
+// The @font-string routing retirement pin (the adversarial-review REFUTED
+// channel): create("@font/...") must resolve through the SYSTEM registry —
+// yilang-style process globals seeded with @font strings stay immortal
+// system-route faces. If anyone re-wires create() to hand @font strings to
+// the asset loader, those globals become LRU-evictable asset faces held raw
+// — this pin breaks and the change gets a second look.
+TEST(CoreTypefaceTest, atFontStringRoutesThroughSystemRegistry) {
+    EXPECT_EQ(Typeface::DEFAULT,
+            Typeface::create("@font/StaticLayoutLineBreakingTestFont.ttf", Typeface::NORMAL));
+    EXPECT_EQ(Typeface::DEFAULT,
+            Typeface::create("res/font/StaticLayoutLineBreakingTestFont.ttf", Typeface::NORMAL));
 }

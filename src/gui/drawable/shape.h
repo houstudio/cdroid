@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __SHAPE_H__
 #define __SHAPE_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <core/path.h>
 #include <core/outline.h>
 namespace cdroid{
 
-class Shape{
+class CDROID_PUBLIC_API Shape{
 protected:
     int mWidth,mHeight;
     int mStrokeColor;
@@ -43,6 +44,8 @@ protected:
     Shape(const Shape&o);
     void applyGradients();
 public:
+    // android-36: a Shape always draws over its whole area (hasAlpha() == true).
+    bool hasAlpha() const { return true; }
     enum Gradient{
         SOLID =0,
         LINEAR=1,
@@ -71,7 +74,7 @@ public:
     virtual Shape*clone()const=0;
 };
 
-class RectShape:public Shape{
+class CDROID_PUBLIC_API RectShape:public Shape{
 protected:
     std::vector<float>mOuterRadii;
     std::vector<float>mInnerRadii;
@@ -91,7 +94,7 @@ public:
     RectShape*clone()const override;
 };
 
-class ArcShape:public RectShape{
+class CDROID_PUBLIC_API ArcShape:public RectShape{
 private:
     float mStartAngle;
     float mSweepAngle;
@@ -104,7 +107,7 @@ public:
     void draw(Canvas&canvas,int x=0,int y=0)override;
 };
 
-class OvalShape:public RectShape{
+class CDROID_PUBLIC_API OvalShape:public RectShape{
 private:
     float mInnerRadius;
     float mInnerRadiusRatio;
@@ -121,10 +124,11 @@ public:
     void setThicknessRatio(float);
     float getThicknessRatio()const;
     void draw(Canvas&canvas,int x=0,int y=0)override;
+    void getOutline(Outline&outline)override;
     OvalShape*clone()const override;
 };
 
-class RoundRectShape:public RectShape{
+class CDROID_PUBLIC_API RoundRectShape:public RectShape{
 private:
     void drawRound(Canvas&canvas,const Rect&r,const std::vector<float>&radii);
 protected:
@@ -134,10 +138,11 @@ public:
     RoundRectShape();
     RoundRectShape(const std::vector<float>&outRadii,const Rect&inset,const std::vector<float>&innerRadii);
     void draw(Canvas&canvas,int x=0,int y=0)override;
+    void getOutline(Outline&outline)override;
     RoundRectShape*clone()const override;
 };
 
-class PathShape:public Shape{
+class CDROID_PUBLIC_API PathShape:public Shape{
 private:
     float mStdWidth;
     float mStdHeight;

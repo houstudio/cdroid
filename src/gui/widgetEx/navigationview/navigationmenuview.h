@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_MENU_VIEW_H__
 #define __NAVIGATION_MENU_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.navigation.NavigationMenuView (the
 // RecyclerView the presenter binds its adapter to; inflates from
 // design_navigation_menu.xml on Android).
@@ -25,7 +26,7 @@
 
 namespace cdroid{
 
-class NavigationMenuView:public RecyclerView,public MenuView{
+class CDROID_PUBLIC_API NavigationMenuView:public RecyclerView,public MenuView{
 public:
     NavigationMenuView(Context* context);
     NavigationMenuView(Context* context,const AttributeSet* attrs);

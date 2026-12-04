@@ -1,7 +1,8 @@
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace cdroid{
 
-class ViewStub:public View{
+class CDROID_PUBLIC_API ViewStub:public View{
 public:
     DECLARE_UIEVENT(void,OnInflateListener,ViewStub&,View&inflated);
 private:
@@ -20,6 +21,7 @@ public:
     ViewStub(Context* context,const AttributeSet* attrs);
     ViewStub(Context* context,const AttributeSet* attrs,int defStyleAttr);
     int getInflatedId()const;
+    void setInflatedId(int inflatedId);
     int getLayoutResource()const;
     void setLayoutResource(int layoutResource);
     void draw(Canvas&)override;

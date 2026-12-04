@@ -15,10 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/compoundbutton.h>
 #include <widget/radiogroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/checkbox.h>
 #include <widget/radiobutton.h>
@@ -34,13 +36,19 @@ CompoundButton::CompoundButton(Context*ctx)
 CompoundButton::CompoundButton(Context*ctx,const AttributeSet* attrs):CompoundButton(ctx,attrs,0){}
 
 CompoundButton::CompoundButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
+  :CompoundButton(ctx,pAttrs,defStyleAttr,0){}
+
+CompoundButton::CompoundButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
   :Button(ctx,pAttrs, defStyleAttr){
     initCompoundButton();
     // AOSP CompoundButton ctor: obtainStyledAttributes(pAttrs, styleable, defStyleAttr, 0);
     // reads button, buttonTintMode, buttonTint, checked in that order, then applyButtonTint().
-    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::CompoundButton, defStyleAttr, 0);
-    Drawable* d = ta->getDrawable(R::styleable::CompoundButton_button);
-    if (d) setButtonDrawable(d);
+    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::CompoundButton, defStyleAttr, defStyleRes);
+    // Unconditional (AOSP CompoundButton ctor assigns the styled attribute's
+    // value, null included): android:button="@null" must CLEAR the styled
+    // default check drawable, not leave it in place — the day-of-week
+    // buttons in DeskClock rely on exactly that.
+    setButtonDrawable(ta->getDrawable(R::styleable::CompoundButton_button));
 
     if (ta->hasValue(R::styleable::CompoundButton_buttonTintMode)) {
         mButtonBlendMode = Drawable::parseTintMode(ta->getInt(
@@ -347,7 +355,11 @@ CheckBox::CheckBox(Context*ctx,const AttributeSet* attrs)
 }
 
 CheckBox::CheckBox(Context*ctx,const AttributeSet* attrs,int defStyleAttr)
-    :CompoundButton(ctx,attrs,defStyleAttr){
+    :CompoundButton(ctx,attrs,defStyleAttr,0){
+}
+
+CheckBox::CheckBox(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes)
+    :CompoundButton(ctx,attrs,defStyleAttr,defStyleRes){
 }
 
 std::string CheckBox::getAccessibilityClassName()const{
@@ -375,6 +387,15 @@ std::string RadioButton::getAccessibilityClassName()const{
     return "RadioButton";
 }
 
+// AOSP RadioButton.getButtonStateDescription (RadioButton.java:108): unlike
+// CompoundButton's checked/not_checked wording, a radio button announces
+// selected/not_selected.
+std::string RadioButton::getButtonStateDescription(){
+    return isChecked()
+            ? getContext()->getString(internal::R::string::selected)
+            : getContext()->getString(internal::R::string::not_selected);
+}
+
 // AOSP RadioButton.onInitializeAccessibilityNodeInfo: inside a RadioGroup the
 // button reports its collection item info (row/column per group orientation,
 // selection flag from the checked state).
@@ -392,6 +413,33 @@ void RadioButton::onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo& info)
         }
     }
 }
+
+// AOSP CompoundButton.java:673 — the checked flag rides its own SavedState.
+Parcelable* CompoundButton::onSaveInstanceState() {
+    Parcelable* superState = Button::onSaveInstanceState();
+
+    SavedState* ss = new SavedState(superState);
+    ss->setParcelName("android.widget.CompoundButton$SavedState");
+
+    ss->checked = isChecked();
+    return ss;
+}
+
+// AOSP CompoundButton.java:683.
+void CompoundButton::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP throws; be lenient)
+        Button::onRestoreInstanceState(state);
+        return;
+    }
+    Button::onRestoreInstanceState(*ss->getSuperState());
+    setChecked(ss->checked);
+    requestLayout();
+}
+
+// AOSP CompoundButton.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(CompoundButton::SavedState, CompoundButtonSavedState,
+        "android.widget.CompoundButton$SavedState")
 
 }/*endof namespace*/
 

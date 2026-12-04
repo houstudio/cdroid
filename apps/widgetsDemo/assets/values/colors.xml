@@ -30,4 +30,12 @@
     <color name="grad_teal_b">#FF17A2C4</color>
     <color name="grad_amber_a">#FFFFC24E</color>
     <color name="grad_amber_b">#FFFF7A3D</color>
+
+    <!-- StackView demo cards: ~70% alpha so overlapping layers read through -->
+    <color name="grad_sblue_a">#B34EA1FF</color>
+    <color name="grad_sblue_b">#B32E5FE0</color>
+    <color name="grad_sviolet_a">#B39B5CFF</color>
+    <color name="grad_sviolet_b">#B35C6BFF</color>
+    <color name="grad_steal_a">#B32EE6C4</color>
+    <color name="grad_steal_b">#B317A2C4</color>
 </resources>

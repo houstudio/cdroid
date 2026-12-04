@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTACTIVITY_H__
 #define __FRAGMENTACTIVITY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * CDROID port of androidx.fragment.app.FragmentActivity. Subclasses Activity
  * (= Window) and implements the owner interfaces FragmentManager probes for via
@@ -35,7 +36,7 @@ namespace cdroid{
 
 class FragmentManager;
 
-class FragmentActivity : public Activity,
+class CDROID_PUBLIC_API FragmentActivity : public Activity,
                          public savedstate::SavedStateRegistryOwner,
                          public lifecycle::ViewModelStoreOwner{
 public:

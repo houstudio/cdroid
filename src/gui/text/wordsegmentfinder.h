@@ -10,13 +10,14 @@
  *********************************************************************************/
 #ifndef __WORD_SEGMENT_FINDER_H__
 #define __WORD_SEGMENT_FINDER_H__
+#include <core/cdroidefs.h>
 #include <text/segmentfinder.h>
 #include <text/method/worditerator.h>
 #include <text/character.h>
 
 namespace cdroid {
 
-class WordSegmentFinder : public SegmentFinder {
+class CDROID_PUBLIC_API WordSegmentFinder : public SegmentFinder {
 public:
     WordSegmentFinder(CharSequence* text, const std::string& locale)
         : mText(text), mWordIterator(locale) {

@@ -25,6 +25,7 @@
 #include <text/textutils.h>   // TextUtils::trim (the module's four hand-rolled copies retired)
 #include <view/view.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widgetEx/widgetex_styleable.h>
 #include <widgetEx/constraintlayout/constraintlayout.h>

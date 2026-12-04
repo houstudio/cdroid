@@ -29,7 +29,8 @@ WearableLinearLayoutManager::WearableLinearLayoutManager(Context* context,const 
 
 WearableLinearLayoutManager::WearableLinearLayoutManager(Context* context)
     :WearableLinearLayoutManager(context, nullptr){
-    mCurvingLayoutCallback =new CurvingLayoutCallback(context); 
+    mCurvingLayoutCallback =new CurvingLayoutCallback(context);
+    mCurvingLayoutCallback->setRound(true);
     mLayoutCallback = [this](View&view,RecyclerView&rv){
         mCurvingLayoutCallback->onLayoutFinished(view,rv);
     };

@@ -1,9 +1,14 @@
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <climits>
 #include <widget/timepicker.h>
 #include <widget/timepickerclockdelegate.h>
+#include <memory>
+#include <view/accessibility/accessibilitynodeinfo.h>
 #include <text/format/dateutils.h>
+#include <content/dateformat.h>   // getBestDateTimePattern (hour format / separator / am-pm order)
 #include <text/textutils.h>   // getLayoutDirectionFromLocale (setAmPmStart)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 #include <drawable/colorstatelist.h>
@@ -96,6 +101,23 @@ TimePickerClockDelegate::TimePickerClockDelegate(TimePicker* delegator, Context*
     mainView->setSaveFromParentEnabled(false);
     mRadialTimePickerHeader = mainView->findViewById(R::id::time_header);
     mRadialTimePickerHeader->setOnTouchListener(NearestTouchDelegate());
+
+    // AOSP TimePickerClockDelegate.ClickActionDelegate
+    // (TimePickerClockDelegate.java:395): announces a labeled ACTION_CLICK
+    // for the view it decorates. Set on the hour/minute headers below so a
+    // screen reader says "select hour" / "select minute" instead of a bare
+    // click.
+    struct ClickActionDelegate : public View::AccessibilityDelegate {
+        std::unique_ptr<AccessibilityNodeInfo::AccessibilityAction> mClickAction;
+        explicit ClickActionDelegate(Context* ctx, int resId)
+            : mClickAction(new AccessibilityNodeInfo::AccessibilityAction(
+                    AccessibilityNodeInfo::ACTION_CLICK, ctx->getString(resId))) {}
+        void onInitializeAccessibilityNodeInfo(View& host,
+                AccessibilityNodeInfo& info) override {
+            View::AccessibilityDelegate::onInitializeAccessibilityNodeInfo(host, info);
+            info.addAction(mClickAction.get());
+        }
+    };
 
     // Set up hour/minute labels.
     mHourView = (NumericTextView*) mainView->findViewById(R::id::hours);
@@ -191,14 +213,16 @@ TimePickerClockDelegate::TimePickerClockDelegate(TimePicker* delegator, Context*
     mHourView->setOnClickListener(mClickListener);
     mHourView->setOnFocusChangeListener(mFocusListener);
     mHourView->setOnDigitEnteredListener(mDigitEnteredListener);
-    // DEFERRED: mHourView->setAccessibilityDelegate(new ClickActionDelegate(context, R.string.select_hours));
+    mHourView->setAccessibilityDelegate(
+            std::make_shared<ClickActionDelegate>(mContext, internal::R::string::select_hours));
     mHourView->setAccessibilityLiveRegion(View::ACCESSIBILITY_LIVE_REGION_POLITE);
     mSeparatorView = (TextView*) mainView->findViewById(R::id::separator);
     mMinuteView = (NumericTextView*) mainView->findViewById(R::id::minutes);
     mMinuteView->setOnClickListener(mClickListener);
     mMinuteView->setOnFocusChangeListener(mFocusListener);
     mMinuteView->setOnDigitEnteredListener(mDigitEnteredListener);
-    // DEFERRED: accessibility delegate.
+    mMinuteView->setAccessibilityDelegate(
+            std::make_shared<ClickActionDelegate>(mContext, internal::R::string::select_minutes));
     mMinuteView->setAccessibilityLiveRegion(View::ACCESSIBILITY_LIVE_REGION_POLITE);
     mMinuteView->setRange(0, 59);
 
@@ -335,11 +359,10 @@ void TimePickerClockDelegate::onConfigurationChanged(Configuration& newConfig) {
 }
 
 void TimePickerClockDelegate::updateHourFormat() {
-    // DEFERRED: android.text.format.DateFormat.getBestDateTimePattern(Locale, skeleton) not
-    // ported. Single 'h' matches the 12-hour skeleton of most locales (en "h:mm a",
-    // zh "ah:mm") so the leading zero stays off; double 'HH' matches the common
-    // 24-hour patterns. Also yields a sensible ':' separator downstream.
-    const std::string bestDateTimePattern = mIs24Hour ? "HH:mm" : "h:mm";
+    // AOSP :306-321 — the "Hm"/"hm" skeleton through the DTPG carries the
+    // locale's hour letter (H/h/K/k), leading zero and separator downstream.
+    const std::string bestDateTimePattern = DateFormat::getBestDateTimePattern(
+            mLocale, mIs24Hour ? "Hm" : "hm");
     const int lengthPattern = (int) bestDateTimePattern.length();
     bool showLeadingZero = false;
     char hourFormat = '\0';
@@ -448,11 +471,16 @@ void TimePickerClockDelegate::updateHeaderAmPm() {
         mAmPmLayout->setVisibility(View::GONE);
     } else {
         // Find the location of AM/PM based on locale information.
-        // DEFERRED: DateFormat.getBestDateTimePattern(Locale, "hm"); assume am/pm at end.
-        const bool isAmPmAtStart = false;
-        setAmPmStart(isAmPmAtStart);
+        setAmPmStart(isAmPmAtStart());
         updateAmPmLabelStates(mCurrentHour < 12 ? AM : PM);
     }
+}
+
+bool TimePickerClockDelegate::isAmPmAtStart() const {
+    // AOSP :443-446: locales whose 12-hour pattern leads with "a" (zh
+    // "ah:mm") put AM/PM at the pattern's start.
+    const std::string pattern = DateFormat::getBestDateTimePattern(mLocale, "hm");
+    return !pattern.empty() && pattern[0] == 'a';
 }
 
 void TimePickerClockDelegate::setAmPmStart(bool isAmPmAtStart) {
@@ -658,7 +686,9 @@ void TimePickerClockDelegate::onPopulateAccessibilityEvent(AccessibilityEvent& e
     mTempCalendar.set(Calendar::MINUTE, getMinute());
     const std::string selectedDateUtterance = DateUtils::formatDateTime(mDelegator->getContext(),
             mTempCalendar.getTimeInMillis(), flags);
-    event.getText().push_back(selectedDateUtterance);
+    const std::string selectionMode = getCurrentItemShowing() == HOUR_INDEX
+            ? mSelectHours : mSelectMinutes;
+    event.getText().push_back(selectedDateUtterance + " " + selectionMode);
 }
 
 View* TimePickerClockDelegate::getHourView() {
@@ -729,8 +759,10 @@ void TimePickerClockDelegate::updateHeaderMinute(int minuteOfHour, bool /*announ
 }
 
 void TimePickerClockDelegate::updateHeaderSeparator() {
-    // DEFERRED: DateFormat.getBestDateTimePattern(Locale, "Hm"/"hm"); see updateHourFormat.
-    const std::string bestDateTimePattern = mIs24Hour ? "HH:mm" : "hh:mm";
+    // AOSP :801-807 — the separator is the text just after the hour marker
+    // in the locale's own "Hm"/"hm" pattern (CLDR: not always ":").
+    const std::string bestDateTimePattern = DateFormat::getBestDateTimePattern(
+            mLocale, mIs24Hour ? "Hm" : "hm");
     const std::string separatorText = getHourMinSeparatorFromPattern(bestDateTimePattern);
     mSeparatorView->setText(separatorText);
     mTextInputPickerView->updateSeparator(separatorText);

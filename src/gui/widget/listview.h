@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __LIST_VIEW_H__
 #define __LIST_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/abslistview.h>
 #include <widget/headerviewlistadapter.h>
 namespace cdroid{
 
-class FixedViewInfo {/** The view to add to the list */
+class CDROID_PUBLIC_API FixedViewInfo {/** The view to add to the list */
 public:
     View* view;
     /** The data backing the view. This is returned from {@link ListAdapter#getItem(int)}. */
@@ -29,7 +30,7 @@ public:
     /** <code>true</code> if the fixed view should be selectable in the list */
     bool isSelectable;
 };
-class ListView:public AbsListView{
+class CDROID_PUBLIC_API ListView:public AbsListView{
 public:
     static constexpr int NO_POSITION = -1;
     static constexpr int MIN_SCROLL_PREVIEW_PIXELS = 2;
@@ -128,6 +129,12 @@ protected:
     Drawable * mDivider;
     Drawable * mOverScrollHeader;
     Drawable * mOverScrollFooter;
+    // The HeaderViewListAdapter WE wrapped (AOSP's is a GC object — the
+    // class has no dtor there; the data adapter inside stays caller-owned).
+    // Ownership is POINTER IDENTITY: mAdapter == mOwnedHeaderWrap. Set at all
+    // three wrap sites; freed on re-set and in ~ListView (bases never touch
+    // mAdapter). A caller-supplied HeaderViewListAdapter never equals it.
+    Adapter* mOwnedHeaderWrap = nullptr;
     std::vector<FixedViewInfo*>mHeaderViewInfos;
     std::vector<FixedViewInfo*>mFooterViewInfos;
 
@@ -141,11 +148,14 @@ protected:
     void layoutChildren()override;
     void onFinishInflate()override;
     View* findViewTraversal(int id)override;
+    /* AOSP ListView.java:3893: the tag twin - headers/footers that are only
+     * in the info list (not yet laid out as children) must be findable. */
+    View* findViewWithTagTraversal(void* tag)override;
     View* findViewInHeadersOrFooters(const std::vector<FixedViewInfo*>& where, int id);
     View*findViewByPredicateTraversal(const Predicate<View*>&predicate,View* childToSkip)override;
     View* findViewByPredicateInHeadersOrFooters(const std::vector<FixedViewInfo*>&where,
             const Predicate<View*>&predicate, View* childToSkip);
-    View* findViewWithTagInHeadersOrFooters(std::vector<FixedViewInfo*>& where, void* tag);
+    View* findViewWithTagInHeadersOrFooters(const std::vector<FixedViewInfo*>& where, void* tag);
     int getHeightForPosition(int position)override;
     View* fillFromTop(int nextTop);
     View* fillDown(int pos, int nextTop);
@@ -159,7 +169,9 @@ protected:
     int findMotionRow(int y)override;
     bool canAnimate()const override;
     void setSelectionInt(int position)override;
-    void drawDivider(Canvas&canvas,const Rect&bounds, int childIndex);
+    /* virtual: Java method — ExpandableListView overrides it to draw the
+     * child divider (36 ExpandableListView.java:1236). */
+    virtual void drawDivider(Canvas&canvas,const Rect&bounds, int childIndex);
     void drawOverscrollHeader(Canvas&canvas, Drawable* drawable,Rect& bounds);
     void drawOverscrollFooter(Canvas&canvas, Drawable* drawable,Rect& bounds);
 
@@ -171,7 +183,7 @@ protected:
     bool drawChild(Canvas&,View*,int64_t)override;
     void dispatchDraw(Canvas&)override;
 public:
-    ListView(Context*ctx);   // AOSP ListView(Context)
+    ListView(Context* context);
     ListView(Context* context,const AttributeSet* attrs);
     ListView(Context* context,const AttributeSet* attrs,int defStyleAttr);
     ~ListView()override;
@@ -183,7 +195,7 @@ public:
     void setCacheColorHint(int color)override;
     void setDividerHeight(int);
     int getDividerHeight()const;
-    Drawable*getDevider();
+    Drawable*getDivider()const;
     void setDivider(Drawable*d);
     int getMaxScrollAmount()const;
     void setOverscrollHeader(Drawable*);
@@ -207,6 +219,7 @@ public:
     bool areFooterDividersEnabled()const;
     bool requestChildRectangleOnScreen(View* child, Rect& rect, bool immediate)override;
     bool onKeyDown(int keyCode, KeyEvent& event)override;
+    bool onKeyUp(int keyCode, KeyEvent& event)override;
     bool onKeyMultiple(int keyCode, int repeatCount, KeyEvent& event)override;
     void setSelectionAfterHeaderView();
     bool dispatchKeyEvent(KeyEvent& event)override;

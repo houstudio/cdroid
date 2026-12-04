@@ -35,7 +35,9 @@
 #include <view/viewgroup.h>
 #include <widget/linearlayout.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <drawable/drawable.h>
 #include <core/rect.h>
@@ -124,54 +126,23 @@ public:
     }
 };
 
-/**
- * Port of PreferenceFragment.ScrollToPreferenceObserver — retries the scroll
- * when the adapter updates.
- */
-class PreferenceFragment::ScrollToPreferenceObserver : public RecyclerView::AdapterDataObserver {
-public:
-    RecyclerView::Adapter* mAdapter;
-    RecyclerView* mList;
-    Preference* mPreference;
-    std::string mKey;
-
-    ScrollToPreferenceObserver(RecyclerView::Adapter* adapter, RecyclerView* list,
-            Preference* preference, const std::string& key)
-        : mAdapter(adapter), mList(list), mPreference(preference), mKey(key) {
-    }
-
-    void scrollToPreference() {
-        mAdapter->unregisterAdapterDataObserver(this);
-        int position;
-        if (mPreference != nullptr) {
-            auto* callback = dynamic_cast<PreferenceGroup::PreferencePositionCallback*>(mAdapter);
-            position = callback ? callback->getPreferenceAdapterPosition(mPreference)
-                                : RecyclerView::NO_POSITION;
-        } else {
-            auto* callback = dynamic_cast<PreferenceGroup::PreferencePositionCallback*>(mAdapter);
-            position = callback ? callback->getPreferenceAdapterPosition(mKey)
-                                : RecyclerView::NO_POSITION;
-        }
-        if (position != RecyclerView::NO_POSITION) {
-            mList->scrollToPosition(position);
-        }
-    }
-
-    void onChanged() override { scrollToPreference(); }
-    void onItemRangeChanged(int positionStart, int itemCount) override { scrollToPreference(); }
-    void onItemRangeChanged(int positionStart, int itemCount, Object* payload) override {
-        scrollToPreference();
-    }
-    void onItemRangeInserted(int positionStart, int itemCount) override { scrollToPreference(); }
-    void onItemRangeRemoved(int positionStart, int itemCount) override { scrollToPreference(); }
-    void onItemRangeMoved(int fromPosition, int toPosition, int itemCount) override {
-        scrollToPreference();
-    }
-};
-
 PreferenceFragment::~PreferenceFragment() {
+    // Phase-2 observer teardown: lower the retry-observer token first — any
+    // copy still parked in a live adapter fires as a no-op (no unregister
+    // forward from the destructor).
+    *mScrollObserverAlive = false;
     // mDividerDecoration is owned by the list RecyclerView (RV owns its
     // decorations by design); it dies with the view tree.
+    // The adapter must outlive the list: the base Fragment dtor deletes the
+    // view tree (RecyclerView included) only AFTER this derived body, and the
+    // RV's teardown walk calls mAdapter->onViewDetachedFromWindow for every
+    // attached row. onDestroyView severs the binding first (unbindPreferences:
+    // setAdapter(null), then free); when the fragment is reclaimed with its
+    // view tree intact (FragmentManager::reclaimFragment) that path never
+    // ran - replicate the severance here before the delete belt.
+    if (mList != nullptr && mBoundAdapter != nullptr) {
+        mList->setAdapter(nullptr);
+    }
     delete mBoundAdapter;   // belt: onDestroyView normally unbinds first
     delete mPreferenceManager;
 }
@@ -470,8 +441,7 @@ RecyclerView* PreferenceFragment::onCreateRecyclerView(LayoutInflater* inflater,
     RecyclerView* recyclerView = static_cast<RecyclerView*>(
             inflater->inflate((int)internal::R::layout::preference_recyclerview, parent, false));
 
-    recyclerView->setLayoutManager(std::unique_ptr<RecyclerView::LayoutManager>(
-            onCreateLayoutManager()));
+    recyclerView->setLayoutManager(onCreateLayoutManager());
 
     return recyclerView;
 }
@@ -556,9 +526,38 @@ void PreferenceFragment::scrollToPreferenceInternal(Preference* preference,
         if (position != RecyclerView::NO_POSITION) {
             mList->scrollToPosition(position);
         } else {
-            // Item not found, wait for an update and try again
-            adapter->registerAdapterDataObserver(
-                    new ScrollToPreferenceObserver(adapter, mList, preference, key));
+            // Item not found, wait for an update and try again.
+            /* Retire any previous retry first (same identity, parked wherever
+             * it was) so repeated misses never stack live copies. */
+            if (static_cast<bool>(mScrollObserver)) {
+                adapter->unregisterAdapterDataObserver(mScrollObserver);
+            }
+            mScrollObserver = RecyclerView::AdapterDataObserver();
+            auto alive = mScrollObserverAlive;
+            RecyclerView::Adapter* a = adapter;
+            RecyclerView* list = mList;
+            Preference* pref = preference;
+            const std::string k = key;
+            auto fire = [this, alive, a, list, pref, k]{
+                if (!*alive) return;
+                // one-shot: consume the retry on the first adapter event
+                a->unregisterAdapterDataObserver(mScrollObserver);
+                auto* callback = dynamic_cast<PreferenceGroup::PreferencePositionCallback*>(a);
+                const int position = callback
+                        ? (pref != nullptr ? callback->getPreferenceAdapterPosition(pref)
+                                           : callback->getPreferenceAdapterPosition(k))
+                        : RecyclerView::NO_POSITION;
+                if (position != RecyclerView::NO_POSITION) {
+                    list->scrollToPosition(position);
+                }
+            };
+            mScrollObserver.onChanged = fire;
+            mScrollObserver.onItemRangeChanged = [fire](int,int){ fire(); };
+            mScrollObserver.onItemRangeChangedPayload = [fire](int,int,void*){ fire(); };
+            mScrollObserver.onItemRangeInserted = [fire](int,int){ fire(); };
+            mScrollObserver.onItemRangeRemoved = [fire](int,int){ fire(); };
+            mScrollObserver.onItemRangeMoved = [fire](int,int,int){ fire(); };
+            adapter->registerAdapterDataObserver(mScrollObserver);
         }
     };
     if (mList == nullptr) {

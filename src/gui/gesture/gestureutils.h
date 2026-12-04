@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GESTURE_UTILS_H__
 #define __GESTURE_UTILS_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <cmath>
 #include <gesture/gesturepoint.h>
@@ -26,7 +27,7 @@ namespace cdroid{
 class Instance;
 class IntstanceLearner;
 class GestureStroke;
-class GestureUtils {
+class CDROID_PUBLIC_API GestureUtils {
 private:
     static constexpr float SCALING_THRESHOLD = 0.26f;
     static constexpr float NONUNIFORM_SCALE = 1.4142135623730951f;// (float)std::sqrt(2);

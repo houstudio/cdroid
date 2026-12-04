@@ -33,7 +33,11 @@ using data::DataModel;
 using uidata::UiDataModel;
 
 namespace {
-constexpr int REDRAW_PERIOD_RUNNING = 25;
+// AOSP ticks the hundredths at 25 ms; cdroid's software renderer redraws the
+// whole window per tick, so 25 ms pegs the UI thread at 100% CPU (50 Hz full
+// redraw). 50 ms keeps the hundredths legible at a sustainable cost (user call
+// 2026-09-23: minimum 50).
+constexpr int REDRAW_PERIOD_RUNNING = 50;
 constexpr int REDRAW_PERIOD_PAUSED = 500;
 } // namespace
 
@@ -61,7 +65,12 @@ public:
         // Upstream seeds from android.R.attr.windowBackground — NOT colorAccent —
         // so the band blends the laps list back into the window background.
         // (Same obtainStyledAttributes rationale as the time text colors above.)
-        const uint32_t attrs[] = {0x01010034 /* android:windowBackground */, 0};
+        // Symbolic id, not a hand-typed constant: 0x01010034 is textAppearance
+        // (theme value = @style/TextAppearance.Material, a bag) — getColor on it
+        // logged "Resource 010301ed is a complex map type" and never followed
+        // the real window background.
+        const uint32_t attrs[] = {
+                (uint32_t) internal::R::attr::windowBackground /* 0x01010054 */, 0};
         auto ta = context.obtainStyledAttributes(attrs);
         int windowBackground = ta ? (int) ta->getColor(0, 0xFF303030u) : 0xFF303030;
         updateGradientColors(windowBackground);
@@ -132,7 +141,13 @@ StopwatchFragment::StopwatchFragment() : DeskClockFragment(uidata::Tab::STOPWATC
             mHundredthsTimeText->setAlpha(1.0f);
         }
 
-        if (!stopwatch.isReset()) {
+        // AOSP keeps ticking while the tab is not selected (hardware rendering
+        // absorbs the cost). cdroid's software renderer pays a full-window
+        // traversal per setText, so an invisible 25-50 ms tick pegs the UI
+        // thread (100% CPU on slow hosts; under valgrind the app freezes
+        // outright). Tick only while the tab is selected; mTabWatcher ->
+        // updateUI() -> startUpdatingTime() re-arms when the tab returns.
+        if (!stopwatch.isReset() && isTabSelected()) {
             const int64_t period = stopwatch.isPaused() ? REDRAW_PERIOD_PAUSED : REDRAW_PERIOD_RUNNING;
             const int64_t endTime = Utils::now();
             const int64_t delay = std::max((int64_t) 0, startTime + period - endTime);
@@ -164,13 +179,38 @@ StopwatchFragment::StopwatchFragment() : DeskClockFragment(uidata::Tab::STOPWATC
 }
 
 StopwatchFragment::~StopwatchFragment() {
-    delete mGradientItemDecoration;
+    // Not every teardown path runs onDestroyView/onStop (a FragmentManager
+    // purge can delete fragments directly), and the data models are
+    // process-global singletons: they would keep firing this fragment's
+    // watchers after it dies (autotest SIGSEGV via StopwatchTextController).
+    // remove() drops every match, so this is idempotent with the
+    // onDestroyView/onStop pair.
+    DataModel::getDataModel().removeStopwatchListener(mStopwatchWatcher);
+    UiDataModel::getUiDataModel().removeTabListener(mTabWatcher);
+    // mGradientItemDecoration is owned by the laps RecyclerView once
+    // registered (addItemDecoration sets mOwnerRV) - the RV frees it with the
+    // view tree; a delete here would double-free against ~RecyclerView's
+    // decoration loop. The laps list's teardown walk calls back into its
+    // adapter, so sever that binding before freeing it (the view tree
+    // outlives this derived body).
+    if (mLapsList != nullptr) mLapsList->setAdapter(nullptr);
     delete mLapsAdapter;
     delete mStopwatchTextController;
 }
 
 View* StopwatchFragment::onCreateView(LayoutInflater* inflater, ViewGroup* container,
                                       Bundle* savedInstanceState) {
+    // onCreateView may run again on the same instance; never blindly
+    // overwrite the owned pointers (leak + a controller referencing views
+    // of a dead tree). mLapsLayoutManager is excluded: its ownership moves
+    // to the RecyclerView at setLayoutManager() time; same for
+    // mGradientItemDecoration once addItemDecoration registers it - the OLD
+    // list keeps owning the OLD decoration and frees it with its tree.
+    // The old list is still alive here (the view dies with the fragment), so
+    // sever its adapter binding before dropping the adapter.
+    if (mLapsList != nullptr) mLapsList->setAdapter(nullptr);
+    delete mLapsAdapter;
+    delete mStopwatchTextController;
     mLapsAdapter = new LapsAdapter(*getContext());
     mLapsLayoutManager = new LinearLayoutManager(getContext());
     mGradientItemDecoration = new GradientItemDecoration(*getContext());

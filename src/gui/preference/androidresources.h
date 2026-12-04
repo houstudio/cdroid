@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __PREFERENCE_ANDROID_RESOURCES_H__
 #define __PREFERENCE_ANDROID_RESOURCES_H__
+#include <core/cdroidefs.h>
 
 #include <widget/internal_R.h>
 
@@ -26,7 +27,7 @@ namespace cdroid {
  * Port of androidx.preference.AndroidResources — utility constants for
  * framework resources referenced by the preference library.
  */
-class AndroidResources {
+class CDROID_PUBLIC_API AndroidResources {
 public:
     AndroidResources() = delete;
 

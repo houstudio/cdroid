@@ -26,13 +26,14 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_CYCLE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_CYCLE_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/motion/motionkey.h>
 #include <widgetEx/constraintlayout/core/motion/oscillator.h>
 
 namespace cdroid {
 
-class MotionKeyCycle : public MotionKey {
+class CDROID_PUBLIC_API MotionKeyCycle : public MotionKey {
   public:
     static constexpr int KEY_TYPE = 4;
 

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MENU_ITEM_H__
 #define __MENU_ITEM_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <functional>
 #include <core/context.h>
@@ -28,7 +29,7 @@ class Intent;
 class ColorStateList;
 class ActionProvider;
 class ContextMenuInfo;
-class MenuItem {
+class CDROID_PUBLIC_API MenuItem {
 public:
     /** Never show this item as a button in an Action Bar. */
     static constexpr int SHOW_AS_ACTION_NEVER = 0;

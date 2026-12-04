@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __ANIMATION_KEYFRAME_H__
 #define __ANIMATION_KEYFRAME_H__
+#include <core/cdroidefs.h>
 // Port of android.animation.Keyframe (android-36). AOSP's Object value type
 // maps to AnimateValue; Class mValueType maps to Property::*_TYPE ints.
 #include <animation/property.h>
 #include <animation/interpolators.h>
 namespace cdroid{
 
-class Keyframe{
+class CDROID_PUBLIC_API Keyframe{
 protected:
     bool mHasValue;
     bool mValueWasSetOnStart;
@@ -74,7 +75,7 @@ public:
 
 // AOSP keeps these as package-private static classes inside Keyframe.java;
 // C++ needs them nameable for the ofKeyframe() instanceof dispatch (RTTI).
-class ObjectKeyframe:public Keyframe{
+class CDROID_PUBLIC_API ObjectKeyframe:public Keyframe{
 private:
     AnimateValue mValue;
 public:
@@ -85,7 +86,7 @@ public:
     ObjectKeyframe*clone()const override;
 };
 
-class IntKeyframe:public Keyframe{
+class CDROID_PUBLIC_API IntKeyframe:public Keyframe{
 private:
     int mValue;
 public:
@@ -99,7 +100,7 @@ public:
     IntKeyframe*clone()const override;
 };
 
-class FloatKeyframe:public Keyframe{
+class CDROID_PUBLIC_API FloatKeyframe:public Keyframe{
 private:
     float mValue;
 public:

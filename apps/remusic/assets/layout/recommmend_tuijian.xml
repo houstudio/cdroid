@@ -23,7 +23,7 @@
                 android:layout_alignParentBottom="true"
                 android:layout_marginLeft="10dp"
                 app:imageTint="@color/theme_color_primary"
-                android:background="@mipmap/recommend_mv"
+                android:background="@drawable/recommend_mv"
                 android:scaleType="fitXY" />
 
             <TextView

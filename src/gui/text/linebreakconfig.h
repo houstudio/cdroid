@@ -1,7 +1,8 @@
 #ifndef __LINE_BREAK_CONFIG_H__
 #define __LINE_BREAK_CONFIG_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class LineBreakConfig {
+class CDROID_PUBLIC_API LineBreakConfig {
 public:
     static constexpr int HYPHENATION_UNSPECIFIED = -1;
     static constexpr int HYPHENATION_DISABLED = 0;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VIEWMODELSTOREOWNER_H__
 #define __VIEWMODELSTOREOWNER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.ViewModelStoreOwner.
  *********************************************************************************/
@@ -24,7 +25,7 @@
 namespace cdroid{
 namespace lifecycle{
 
-class ViewModelStoreOwner{
+class CDROID_PUBLIC_API ViewModelStoreOwner{
 public:
     virtual ~ViewModelStoreOwner() = default;
     virtual ViewModelStore& getViewModelStore() = 0;

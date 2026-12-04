@@ -116,24 +116,8 @@ int32_t GFXUnlockSurface(HANDLE surface){
     return ret;
 }
 
-int32_t GFXSurfaceSetOpacity(HANDLE surface,uint8_t alpha){
-    LOGD("==setopacity=%x",alpha);
-#ifdef USE_DIRECTFB
-    IDirectFBSurface*surf=(IDirectFBSurface*)surface;
-    IDirectFBDisplayLayer *dispLayer;
-    directfb->GetDisplayLayer( directfb, DLID_PRIMARY, &dispLayer );
-    if ((g_hw_layer==NULL) && aui_find_dev_by_idx(AUI_MODULE_GFX, AUI_OSD_LAYER_GMA0, &g_hw_layer))
-        aui_gfx_layer_open(AUI_OSD_LAYER_GMA0, (aui_hdl*)(&g_hw_layer));
-    if(g_hw_layer!=NULL)
-       aui_gfx_layer_alpha_set(g_hw_layer,alpha);
-    LOGE_IF(NULL==g_hw_layer,"g_hw_layer is null,global alpha setting failed");
-    return dispLayer->SetOpacity(dispLayer,alpha);
-#else
-    return aui_gfx_layer_alpha_set(g_hw_layer,alpha);
-#endif
-}
 
-int32_t GFXFillRect(HANDLE surface,const GFXRect*rec,uint32_t color){
+int32_t GFXFillRect(HANDLE surface,const GFXRect*rec,uint32_t color,GFXOp op){
 #ifdef USE_DIRECTFB
     IDirectFBSurface*surf=(IDirectFBSurface*)surface;
     GFXRect r={0,0,0,0};
@@ -141,9 +125,24 @@ int32_t GFXFillRect(HANDLE surface,const GFXRect*rec,uint32_t color){
         surf->GetSize(surf,&r.w,&r.h);
     else
         r=*rec;
-    surf->SetColor(surf,(color>>24),(color>>16),(color>>8),color);
+    /* A8R8G8B8 decode: the historic call passed the bytes rotated one
+     * position (alpha took the LOW byte). SetColor takes straight RGBA;
+     * the contract color is premultiplied, so un-premultiply for blend. */
+    uint8_t a = (uint8_t)(color >> 24);
+    uint8_t rr = (color >> 16) & 0xFF, gg = (color >> 8) & 0xFF, bb = color & 0xFF;
+    if (op == GOP_SRC_OVER && a != 0 && a != 255) {
+        rr = (uint8_t)((rr * 255 + a / 2) / a);
+        gg = (uint8_t)((gg * 255 + a / 2) / a);
+        bb = (uint8_t)((bb * 255 + a / 2) / a);
+    }
+    surf->SetColor(surf, rr, gg, bb, a);
+    if (op == GOP_SRC_OVER)
+        surf->SetDrawingFlags(surf, DSDRAW_BLEND);  /* "uses alpha from color" */
+    else
+        surf->SetDrawingFlags(surf, DSDRAW_NOFX);   /* sticky per-surface state */
     surf->FillRectangle(surf,r.x,r.y,r.w,r.h);
 #else
+    if (op == GOP_SRC_OVER) return E_ERROR;   /* aui fill is raw-only */
     aui_osd_rect rc={0,0,0,0};
     uint32_t w,h,f;
     nglGetSurfaceInfo(surface,&w,&h,&f);
@@ -236,8 +235,25 @@ int32_t GFXSetSurfaceColorKey(HANDLE surface,uint32_t color){
 }
 
 #define MIN(x,y) ((x)>(y)?(y):(x))
-int32_t GFXBlit(HANDLE dstsurface,int dx,int dy,HANDLE srcsurface,const GFXRect*srcrect)
+int32_t GFXBlit(HANDLE dstsurface, const GFXRect* dstrect, HANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt)
 {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+    if (dstrect != NULL) {
+        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
+        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
+        if (dstrect->w != sw || dstrect->h != sh)
+            return E_ERROR;   /* scaling needs a scaler - not on this backend */
+    }
+
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
+           ))
+        return E_ERROR;   /* no scaler on this backend */
+    (void)opt;
+
 #ifdef USE_DIRECTFB
      int ret,dw,dh;
      GFXRect rs={0,0};

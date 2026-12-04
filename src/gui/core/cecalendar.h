@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CE_CALENDAR_H__
 #define __CE_CALENDAR_H__
+#include <core/cdroidefs.h>
 #include <core/gregoriancalendar.h>
 
 namespace cdroid {
@@ -24,7 +25,7 @@ namespace cdroid {
 // Shared base for CopticCalendar and EthiopicCalendar (ICU android.icu.util.
 // CECalendar). Both are 13-month calendars (12x30 days + intercalary 5/6);
 // they differ only in the Julian-day epoch offset returned by getJDEpochOffset().
-class CECalendar : public GregorianCalendar {
+class CDROID_PUBLIC_API CECalendar : public GregorianCalendar {
 public:
     CECalendar();
     CECalendar(int year, int month, int date);

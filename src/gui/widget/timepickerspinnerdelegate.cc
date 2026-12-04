@@ -15,10 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <content/dateformat.h>
 #include <widget/timepickerspinnerdelegate.h>
 #include <text/format/dateutils.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 #include <widget/numberpicker.h>
@@ -129,7 +131,23 @@ TimePickerSpinnerDelegate::TimePickerSpinnerDelegate(TimePicker* delegator, Cont
         // DEFERRED: mAmPmSpinnerInput->setImeOptions(EditorInfo::IME_ACTION_DONE);
     }
 
-    // DEFERRED: am/pm reorder for locale (isAmPmAtStart). Default keeps layout order.
+    // AOSP :179-194 — locales whose 12-hour pattern leads with "a" (zh
+    // "ah:mm") move the am/pm control to the beginning of the row, swapping
+    // asymmetric start/end margins (Old Standard Theme vs Holo).
+    if (isAmPmAtStart()) {
+        ViewGroup* amPmParent = (ViewGroup*) mDelegator->findViewById(R::id::timePickerLayout);
+        if (amPmParent != nullptr) {
+            amPmParent->removeView(amPmView);
+            amPmParent->addView(amPmView, 0);
+            MarginLayoutParams* lp = (MarginLayoutParams*) amPmView->getLayoutParams();
+            const int startMargin = lp->getMarginStart();
+            const int endMargin = lp->getMarginEnd();
+            if (startMargin != endMargin) {
+                lp->setMarginStart(endMargin);
+                lp->setMarginEnd(startMargin);
+            }
+        }
+    }
 
     getHourFormatData();
 
@@ -415,12 +433,35 @@ void TimePickerSpinnerDelegate::updateMinuteControl() {
     // DEFERRED: IME options (IME_ACTION_DONE/NEXT) on the minute input.
 }
 
+// AOSP TimePickerSpinnerDelegate.setContentDescriptions (TimePickerSpinnerDelegate.java:550):
+// localized content descriptions on the NumberPicker increment/decrement
+// arrows. The old DEFERRED rationale ("R.string.* not generated") is stale —
+// every name below carries a real framework id in the pool.
 void TimePickerSpinnerDelegate::setContentDescriptions() {
-    // DEFERRED: accessibility content descriptions (R.string.* not generated).
+    // Minute
+    trySetContentDescription(mMinuteSpinner, cdroid::R::id::increment,
+            internal::R::string::time_picker_increment_minute_button);
+    trySetContentDescription(mMinuteSpinner, cdroid::R::id::decrement,
+            internal::R::string::time_picker_decrement_minute_button);
+    // Hour
+    trySetContentDescription(mHourSpinner, cdroid::R::id::increment,
+            internal::R::string::time_picker_increment_hour_button);
+    trySetContentDescription(mHourSpinner, cdroid::R::id::decrement,
+            internal::R::string::time_picker_decrement_hour_button);
+    // AM/PM
+    if (mAmPmSpinner != nullptr) {
+        trySetContentDescription(mAmPmSpinner, cdroid::R::id::increment,
+                internal::R::string::time_picker_increment_set_pm_button);
+        trySetContentDescription(mAmPmSpinner, cdroid::R::id::decrement,
+                internal::R::string::time_picker_decrement_set_am_button);
+    }
 }
 
-void TimePickerSpinnerDelegate::trySetContentDescription(View*, int, int) {
-    // DEFERRED: accessibility content descriptions.
+void TimePickerSpinnerDelegate::trySetContentDescription(View* root, int viewId, int contDescResId) {
+    View* target = root->findViewById(viewId);
+    if (target != nullptr) {
+        target->setContentDescription(mContext->getString(contDescResId));
+    }
 }
 
 }/*endof namespace*/

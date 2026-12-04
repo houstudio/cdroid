@@ -7,6 +7,7 @@
  *********************************************************************************/
 #ifndef __MOVEMENT_METHOD_H__
 #define __MOVEMENT_METHOD_H__
+#include <core/cdroidefs.h>
 namespace cdroid {
 
 class TextView;
@@ -15,7 +16,7 @@ class KeyEvent;
 class MotionEvent;
 
 /** Port of android.text.method.MovementMethod. */
-class MovementMethod {
+class CDROID_PUBLIC_API MovementMethod {
 public:
     virtual ~MovementMethod() = default;
     virtual void initialize(TextView& widget, Spannable& text) {}

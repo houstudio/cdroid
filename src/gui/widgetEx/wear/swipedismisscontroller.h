@@ -17,6 +17,7 @@
 */
 #ifndef __SWIPE_DISMISS_CONTROLLER_H__
 #define __SWIPE_DISMISS_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/dismisscontroller.h>
 #include <widgetEx/wear/dismissibleframelayout.h>
 
@@ -24,7 +25,7 @@ namespace cdroid{
 class DismissibleFrameLayout;
 class BackButtonDismissController;
 class SwipeDismissTransitionHelper;
-class SwipeDismissController:public DismissController {
+class CDROID_PUBLIC_API SwipeDismissController:public DismissController {
 private:
     static constexpr float EDGE_SWIPE_THRESHOLD = 0.1f;
     static constexpr int VELOCITY_UNIT = 1000;

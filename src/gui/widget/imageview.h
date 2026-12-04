@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __UI_IMAGE_VIEW_H__
 #define __UI_IMAGE_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 
 namespace cdroid{
@@ -34,7 +35,7 @@ enum ScaleType{
     CENTER_INSIDE=7
 };
 
-class ImageView : public View {
+class CDROID_PUBLIC_API ImageView : public View {
 private:
     bool mColorMod;
     bool mHasColorFilter;
@@ -42,6 +43,7 @@ private:
     bool mBaselineAlignBottom;
     int mBaseline;
     int mAlpha;
+    bool mHasAlpha = false;   // android-36: alpha applied only once set
     int mViewAlphaScale;
     void initImageView();
     void resolveUri();
@@ -52,6 +54,8 @@ private:
     int resolveAdjustedSize(int desiredSize, int maxSize,int measureSpec);
     void applyImageTint();
     void applyColorMod();
+    void applyColorFilter();
+    void applyAlpha();
     bool isFilledByImage()const;
     /*AOSP ImageDrawableCallback (async apply); empty uri + resId 0 = none*/
     void imageDrawableCallback(Drawable*d,const std::string&uri,int resId);
@@ -116,6 +120,9 @@ public:
     int getMaxWidth()const;
     int getMaxHeight()const;
     Drawable*getDrawable();
+    /** android-36 ImageView.java:1735 - the image itself must not carry
+     *  focus state for the default highlight to be needed. */
+    bool isDefaultFocusHighlightNeeded(const Drawable* background,const Drawable* foreground)const override;
     void setBaseline(int baseline);
     int getBaseline()override;
     void setBaselineAlignBottom(bool aligned);

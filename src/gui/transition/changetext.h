@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_CHANGETEXT_H__
 #define __CDROID_TRANSITION_CHANGETEXT_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -43,7 +44,7 @@ class EditText;
  * UTF-8 std::string at capture time and restores via setText(string). Spans are not
  * preserved across the transition (acceptable for a text-swap animation).
  */
-class ChangeText: public Transition {
+class CDROID_PUBLIC_API ChangeText: public Transition {
   public:
     static constexpr int CHANGE_BEHAVIOR_KEEP  = 0;
     static constexpr int CHANGE_BEHAVIOR_OUT   = 1;

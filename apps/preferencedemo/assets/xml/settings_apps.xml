@@ -2,53 +2,53 @@
 <!-- Port of AOSP 12 Settings res/xml/apps.xml. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="apps_management_screen"
-    android:title="Apps">
+    android:title="@string/running_processes_header_apps_prefix">
 
     <Preference
         android:key="all_apps"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="See all apps" />
+        android:title="@string/notif_listener_excluded_app_title" />
 
-    <PreferenceCategory android:title="Default apps">
+    <PreferenceCategory android:title="@string/app_default_dashboard_title">
 
         <DropDownPreference
             android:key="default_browser"
-            android:title="Browser app"
+            android:title="@string/default_browser_title"
             android:entries="@array/prefdemo_browser_entries"
             android:entryValues="@array/prefdemo_browser_values"
             android:defaultValue="chrome" />
 
         <ListPreference
             android:key="default_assistant"
-            android:title="Digital assistant app"
+            android:title="@string/default_assist_title"
             android:entries="@array/prefdemo_assistant_entries"
             android:entryValues="@array/prefdemo_assistant_values"
             android:defaultValue="assistant" />
 
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="default_sms" android:title="SMS app" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="default_sms" android:title="@string/sms_application_title" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="General">
+    <PreferenceCategory android:title="@string/general_category_title">
 
         <SwitchPreference
             android:key="install_unknown_apps"
-            android:title="Install unknown apps"
-            android:summary="Allow apps from other sources"
+            android:title="@string/prefdemo_install_unknown_apps"
+            android:summary="@string/prefdemo_allow_apps_from_other_sources"
             android:defaultValue="false" />
 
         <EditTextPreference
             android:key="app_pref_device_alias"
-            android:title="Apps alias"
-            android:summary="Not set" />
+            android:title="@string/prefdemo_apps_alias"
+            android:summary="@string/apn_not_set" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Special app access">
+    <PreferenceCategory android:title="@string/special_access">
 
-        <Preference android:key="app_access_notifications" android:title="Notification access" />
-        <Preference android:key="app_access_battery" android:title="Battery optimization" />
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="app_access_data" android:title="Data usage" />
+        <Preference android:key="app_access_notifications" android:title="@string/prefdemo_notification_access" />
+        <Preference android:key="app_access_battery" android:title="@string/high_power_apps" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="app_access_data" android:title="@string/data_usage_summary_title" />
 
     </PreferenceCategory>
 

@@ -15,14 +15,20 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
-#include <widget/internal_R.h>
 #include <cstring>
 #include <algorithm>
 #include <cfloat>
+#include <atomic>
+#include <cstdint>
 #include <cmath>
+#include <stdexcept>
 #include <view/view.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
+#include <widget/internal_R.h>
+#include <view/tooltippopup.h>
 #include <view/ghostview.h>
 #include <view/viewgroup.h>
+#include <drawable/colordrawable.h>   // backgroundColor property entry
 #include <view/floatingactionmode.h>
 #include <widget/framework_styleable.h>
 #include <content/androidfw/resourcetypes.h>  // Res_value (getFocusableAttribute)
@@ -92,6 +98,15 @@ int View::getFocusableAttribute(const TypedArray& a) {
 // TypedArray getters return ints directly (no string→enum map). The legacy string-keyed
 // fallback has been retired (apps are migrated to binary AXML).
 View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRes){
+    // AOSP: the ctor chain derefs the context immediately — View(Context)
+    // reaches ViewConfiguration.get(context) (View.java:5855-5875), so a
+    // null context surfaces as NullPointerException (CTS ButtonTest.java:
+    // 46-59 pins it). The port's UB-deref becomes the same explicit
+    // contract; std::invalid_argument is the tree's NPE translation
+    // (Toast::Toast, TableLayout::generateLayoutParams).
+    if (ctx == nullptr) {
+        throw std::invalid_argument("View: null context (AOSP NPE)");
+    }
     initView();                       // == this(context)
 
     mContext = ctx;
@@ -558,7 +573,10 @@ View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRe
             break;
         }
         case R::styleable::View_tooltipText:
-            setTooltipText(a->getText(attr));
+            // Cold display-text attr on a utf8-stored chain (mTooltipText +
+            // toast display): one boundary conversion here; the full u16
+            // tooltip migration belongs to the eventual View-text sweep.
+            setTooltipText(a->getString(attr));
             break;
         case R::styleable::View_keyboardNavigationCluster:
             setKeyboardNavigationCluster(a->getBoolean(attr, true));
@@ -582,10 +600,27 @@ View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRe
             }
             break;
         }
+        // android-36 View.java:6443-6451: a resource ref loads a custom icon,
+        // an enum int installs the system icon for that type.
+        case R::styleable::View_pointerIcon: {
+            const uint32_t resourceId = a->getResourceId(attr, 0);
+            if (resourceId != 0) {
+                setPointerIcon(PointerIcon::load(mContext, resourceId));
+            } else {
+                const int pointerType = a->getInt(attr, PointerIcon::TYPE_NOT_SPECIFIED);
+                if (pointerType != PointerIcon::TYPE_NOT_SPECIFIED) {
+                    setPointerIcon(PointerIcon::getSystemIcon(mContext, pointerType));
+                }
+            }
+            break;
+        }
         // --- not supported (deps not ported): AOSP structure preserved, no-op ---
-        case R::styleable::View_pointerIcon:                 // PointerIcon not ported
-        case R::styleable::View_outlineSpotShadowColor:      // shadows unsupported
-        case R::styleable::View_outlineAmbientShadowColor:   // shadows unsupported
+        case R::styleable::View_outlineSpotShadowColor:      // View.java:6539
+            setOutlineSpotShadowColor(a->getColor(attr, 0xFF000000));
+            break;
+        case R::styleable::View_outlineAmbientShadowColor:   // View.java:6542
+            setOutlineAmbientShadowColor(a->getColor(attr, 0xFF000000));
+            break;
         case R::styleable::View_forceDarkAllowed:            // RenderNode
         case R::styleable::View_autofillHints:               // AutofillManager not ported
         case R::styleable::View_importantForAutofill:        // AutofillManager not ported
@@ -735,6 +770,8 @@ void View::initView(){
     mViewCount ++;
     LOGV_IF(View::VIEW_DEBUG,"mViewCount=%d",mViewCount);
     mID = mLabelForId = NO_ID;
+    static std::atomic<uint64_t> sUniqueDrawingId(1);
+    mUniqueDrawingId = sUniqueDrawingId.fetch_add(1);
     mLongClickX = NAN;
     mLongClickY = NAN;
     mAutofillViewId = NO_ID;
@@ -774,21 +811,26 @@ void View::initView(){
     mTransientStateCount = 0;
     mWindowAttachCount = 0;
     mFrameContentVelocity = -1;
+    mPreferredFrameRate = REQUESTED_FRAME_RATE_CATEGORY_DEFAULT;
     mClipBounds.setEmpty();
 
-    mLeftPaddingDefined = mRightPaddingDefined =false;
+    mRightPaddingDefined = false;
+    mLeftPaddingDefined = false;
     mUserPaddingLeftInitial = mUserPaddingRightInitial =0;
     mUserPaddingStart = mUserPaddingEnd = UNDEFINED_PADDING;
     mUserPaddingRight = mUserPaddingLeft= UNDEFINED_PADDING;
 
     mLastIsOpaque = false;
     mHasPerformedLongPress = false;
-    mInContextButtonPress  = false;
+    mInContextButtonPress = false;
     mIgnoreNextUpEvent     = false;
     mHoveringTouchDelegate = false;
-    mDefaultFocusHighlightEnabled = false;
+    // android-36 View.java:5343: default focus highlight ENABLED (the
+    // ListView/EditText=false overrides come from their widget styles).
+    mDefaultFocusHighlightEnabled = true;
     mDefaultFocusHighlightSizeChanged = false;
     mBoundsChangedmDefaultFocusHighlightSizeChanged = false;
+    mBackgroundSizeChanged = false;   // Java zero-default; bitfields carry no NSDMI in C++14
 
     mOldWidthMeasureSpec = mOldHeightMeasureSpec = INT_MIN;
     mViewFlags = SOUND_EFFECTS_ENABLED | HAPTIC_FEEDBACK_ENABLED | ENABLED|VISIBLE|FOCUSABLE_AUTO;
@@ -800,12 +842,17 @@ void View::initView(){
                  (PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT)|
                  (IMPORTANT_FOR_ACCESSIBILITY_DEFAULT << PFLAG2_IMPORTANT_FOR_ACCESSIBILITY_SHIFT);
     mScrollCache  = nullptr;
+    // Bitfields cannot carry C++14 NSDMI — zero them here (the old loose
+    // bools had in-class = false).
+    mHasAnimationMatrix = false;
+    mWillNotCacheDrawing = false;
+    mSendingHoverAccessibilityEvents = false;
     mRoundScrollbarRenderer=nullptr;
     mTop = mLeft = mRight = mBottom = 0;
     mOverScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS;
     mVerticalScrollbarPosition = 0;
     mUserPaddingLeft = mUserPaddingRight  = 0;
-    mUserPaddingTop  = mUserPaddingBottom = 0;
+    mUserPaddingBottom = 0;
     mPrivateFlags  = mPrivateFlags3 = 0;
     mPrivateFlags4 = 0;
     mPrivateFlags |= PFLAG_DRAWABLE_STATE_DIRTY;
@@ -835,6 +882,21 @@ View::~View(){
     // reachable — valgrind --auto-test: SIGSEGV in setTransitionVisibility /
     // setTransitionAlpha from Visibility/Fade listeners firing after teardown).
     if (mAliveFlag) *mAliveFlag = false;
+    /* CDROID: pending postOnAnimation posts park on the GLOBAL Choreographer
+     * (token=this view) and outlive the tree. Purge them HERE — the DELETE
+     * path — not at detach: AOSP semantics keep those posts alive across
+     * detach/reattach (RecyclerView recycles views that carry in-flight
+     * DefaultItemAnimator batch starters; killing them at detach strands whole
+     * batches and jams isRunning()), and only a DELETED view's posts dangle.
+     * AOSP's GC makes them harmless; this is the no-GC counterpart. */
+    Choreographer::getInstance().removeCallbacks(Choreographer::CALLBACK_ANIMATION, nullptr, this);
+    // B1 no-GC counterpart: unpark from the disappearing-children lot BEFORE
+    // the object dies (the host clears its back-pointer first in its own dtor,
+    // so a dead host leaves nullptr here and this call never fires late).
+    if (mDisappearingHost != nullptr) {
+        mDisappearingHost->unparkDisappearingView(this);
+        mDisappearingHost = nullptr;
+    }
     mViewCount --;
     LOGD_IF(View::VIEW_DEBUG||(mViewCount>1000),"%p:%d mViewCount=%d",this,mID,mViewCount);
 
@@ -843,6 +905,14 @@ View::~View(){
     mMeasureCache.clear();
     if(mParent)
         mParent->removeViewInternal(this);
+    // B1: a dying-but-still-attached child with a live animation gets PARKED
+    // by its own removal above (removeViewInternal -> addDisappearingView) —
+    // AFTER the early unpark. Unpark again so the parent's list never keeps
+    // this (freed in a moment) pointer.
+    if (mDisappearingHost != nullptr) {
+        mDisappearingHost->unparkDisappearingView(this);
+        mDisappearingHost = nullptr;
+    }
     if(isAttachedToWindow())onDetachedFromWindow();
     if(mBackground)mBackground->setCallback(nullptr);
 
@@ -862,19 +932,31 @@ View::~View(){
     delete mListenerInfo;
     delete mTooltipInfo;
     delete mScrollIndicatorDrawable;
+    /* The focus-highlight cache owns its instance until/unless it is
+     * installed into mDefaultFocusHighlight (they alias from then on, so
+     * only one delete may run). A view that cached but never installed -
+     * or whose highlight was torn down by setDefaultFocusHighlight(nullptr)
+     * while the cache kept the pointer - leaked the cache side (vg
+     * preferencedemo: one 1.3KB RippleState per focusing view). */
+    if (mDefaultFocusHighlightCache != mDefaultFocusHighlight) {
+        delete mDefaultFocusHighlightCache;
+    }
     delete mDefaultFocusHighlight;
     delete mScrollFeedbackProvider;
     delete mInputEventConsistencyVerifier;
     delete mSendViewScrolledAccessibilityEvent;
-    for (auto* action : mAccessibilityActions) delete action;
+    // Lazily-allocated members (AOSP null-until-set shapes) — null-safe deletes.
+    if (mAccessibilityActions) { for (auto* action : *mAccessibilityActions) delete action; delete mAccessibilityActions; }
+    delete mDrawableState;
+    delete mStartActivityRequestWho; delete mTransitionName;
+    delete mContentDescription; delete mStateDescription; delete mAccessibilityPaneTitle;
 
     delete mBackground;
     delete mBackgroundTint;
     delete mLayoutParams;
     delete mRoundScrollbarRenderer;
-    // One Animation serves exactly one View (it holds per-run state), so the View
-    // owns its current animation and frees it here.
-    delete mCurrentAnimation;
+    // One Animation serves exactly one View (it holds per-run state); the View's
+    // sp<Animation> member releases its single reference here.
     delete mTransformationInfo;
     delete mStateListAnimator;
     delete mOverlay;
@@ -907,6 +989,16 @@ int View::dipsToPixels(int dips)const{
 View* View::findViewById(int id){
     if (id == NO_ID) return nullptr;
     return findViewTraversal(id);
+}
+
+// AOSP requireViewById: findViewById that throws when the id resolves to
+// nothing (IllegalArgumentException upstream).
+View* View::requireViewById(int id) {
+    View* view = findViewById(id);
+    if (view == nullptr) {
+        throw std::invalid_argument("ID does not reference a View inside this View");
+    }
+    return view;
 }
 
 View* View::findViewTraversal(int id){
@@ -1269,7 +1361,7 @@ void View::setPaddingRelative(int start,int top,int end,int bottom){
     resetResolvedPaddingInternal();
     mUserPaddingStart = start;
     mUserPaddingEnd = end;
-    mLeftPaddingDefined  = true;
+    mLeftPaddingDefined = true;
     mRightPaddingDefined = true;
     switch(getLayoutDirection()){
     case LAYOUT_DIRECTION_RTL:
@@ -1529,10 +1621,13 @@ bool View::gatherTransparentRegion(const Cairo::RefPtr<Cairo::Region>& region){
 }
 
 Animation* View::getAnimation()const{
-    return mCurrentAnimation;
+    return mCurrentAnimation.get();
 }
 
 void View::startAnimation(Animation* animation) {
+    if (animation == nullptr) {
+        throw std::invalid_argument("animation must not be null");
+    }
     animation->setStartTime(Animation::START_ON_FIRST_FRAME);
     setAnimation(animation);
     invalidateParentCaches();
@@ -1542,20 +1637,22 @@ void View::startAnimation(Animation* animation) {
 void View::clearAnimation() {
     if (mCurrentAnimation ) {
         mCurrentAnimation->detach();
-        delete mCurrentAnimation;
     }
+    // Assigning null through sp<Animation> releases the previous reference
+    // (the View keeps the same single-reference ownership it had with the
+    // raw delete) while detach() still runs before the release.
     mCurrentAnimation = nullptr;
     invalidateParentIfNeeded();
     invalidate();
 }
 
 void View::setAnimation(Animation* animation) {
-    // The View owns its current animation (one Animation per View); free the previous
-    // one on overwrite. Guard against re-setting the same instance.
-    if (animation != mCurrentAnimation) {
-        delete mCurrentAnimation;
+    // sp<Animation>::operator=(T*) incs the new pointer and releases the old
+    // one on overwrite; the same-instance guard stays (behavior-equivalent
+    // under sp assignment, kept for a zero-diff port of the raw-pointer form).
+    if (mCurrentAnimation != animation) {
+        mCurrentAnimation = animation;
     }
-    mCurrentAnimation = animation;
     if (animation) {
         // If the screen is off assume the animation start time is now instead of
         // the next frame we draw. Keeping the START_ON_FIRST_FRAME start time
@@ -1818,7 +1915,10 @@ void View::transformFromViewToWindowSpace(int*inOutLocation){
         inOutLocation[0] = inOutLocation[1] = 0;
         return;
     }
-    if(!hasIdentityMatrix()){
+    /* Root (window) start site: same compose-only matrix exemption as the
+     * ancestor loop below — the starting view IS the window when called on
+     * the decor itself (getLocationInWindow on the root). */
+    if(mParent != nullptr && !hasIdentityMatrix()){
         getMatrix().transform_point(position[0],position[1]);
     }
     position[0] += mLeft;
@@ -1827,11 +1927,26 @@ void View::transformFromViewToWindowSpace(int*inOutLocation){
     while (view) {
         position[0] -= view->mScrollX;
         position[1] -= view->mScrollY;
-        if (!view->hasIdentityMatrix()) {
+        /* ...and its MATRIX is compose-only: the root view IS the window,
+         * whose RenderNode translation (surface slide) / scale live in the
+         * compositor, not in view geometry (AOSP window animations ride the
+         * SurfaceControl, never the decor matrix). Applying it here made
+         * every in-window coordinate see the mid-animation offset. Same
+         * exemption shape as the left/top rule below; scale (wave 2) rides
+         * this same gate. */
+        if (view->mParent != nullptr && !view->hasIdentityMatrix()) {
             view->getMatrix().transform_point(position[0],position[1]);
         }
-        position[0] += view->mLeft;
-        position[1] += view->mTop;
+        /* The ROOT view (no parent) IS the window: its left/top carry the
+         * window's placement on the display, not an in-window offset. AOSP
+         * window space starts at the decor's (0,0) — including the root's
+         * frame made getLocationInWindow report the window's screen offset
+         * for every view inside a moved window (popups, dialogs), and the
+         * CTS cross-window position formulas then missed by that offset. */
+        if (view->mParent != nullptr) {
+            position[0] += view->mLeft;
+            position[1] += view->mTop;
+        }
         view = view->mParent;
     }
     inOutLocation[0]=(int)position[0];
@@ -1844,7 +1959,7 @@ void View::mapRectFromViewToScreenCoords(RectF& rect, bool clipToParent){
     // every transformed view reported garbage bounds (a11y dumps showed the
     // scaled SLA tab at INT_MIN). Same trap and pattern as getHitRect below.
     Rectangle tmp;
-    if (!hasIdentityMatrix()) {
+    if (mParent != nullptr && !hasIdentityMatrix()) {   /* root = compose-only matrix (see the walker note) */
         tmp.x = rect.left; tmp.y = rect.top; tmp.width = rect.width; tmp.height = rect.height;
         getMatrix().transform_rectangle(tmp);
         rect.set((float)tmp.x, (float)tmp.y, (float)tmp.width, (float)tmp.height);
@@ -1862,12 +1977,21 @@ void View::mapRectFromViewToScreenCoords(RectF& rect, bool clipToParent){
             rect.width= std::min(rect.width,(float)parentView->getWidth());//rect.right = std::min(rect.right, parentView->getWidth());
             rect.height=std::min(rect.height,(float)parentView->getHeight());//rect.bottom = std::min(rect.bottom, parentView->getHeight());
         }
-        if (!parentView->hasIdentityMatrix()) {
+        /* Root matrix = compose-only (window RenderNode translation/scale
+         * live in the compositor — see transformFromViewToWindowSpace). */
+        if (parentView->mParent != nullptr && !parentView->hasIdentityMatrix()) {
             tmp.x = rect.left; tmp.y = rect.top; tmp.width = rect.width; tmp.height = rect.height;
             parentView->getMatrix().transform_rectangle(tmp);
             rect.set((float)tmp.x, (float)tmp.y, (float)tmp.width, (float)tmp.height);
         }
-        rect.offset(parentView->mLeft, parentView->mTop);
+        /* Root view = the window: its left/top are the window's placement
+         * (restored below via AttachInfo), not an in-window offset — the
+         * same conflation transformFromViewToWindowSpace had (doubling the
+         * origin for views inside WM-moved windows once moveWindow began
+         * syncing mWindowLeft/Top). */
+        if (parentView->mParent != nullptr) {
+            rect.offset(parentView->mLeft, parentView->mTop);
+        }
         parent = parentView->mParent;
     }
     /*if (parent instanceof ViewRootImpl) {
@@ -1878,6 +2002,9 @@ void View::mapRectFromViewToScreenCoords(RectF& rect, bool clipToParent){
 }
 
 void View::getLocationOnScreen(int*outLocation){
+    if (outLocation == nullptr) {
+        throw std::invalid_argument("outLocation must not be null");
+    }
     getLocationInWindow(outLocation);
 
     if (mAttachInfo) {
@@ -1887,6 +2014,9 @@ void View::getLocationOnScreen(int*outLocation){
 }
 
 void View::getLocationInWindow(int* outLocation) {
+    if (outLocation == nullptr) {
+        throw std::invalid_argument("outLocation must not be null");
+    }
     outLocation[0] = 0;
     outLocation[1] = 0;
     transformFromViewToWindowSpace(outLocation);
@@ -1947,12 +2077,61 @@ void View::postUpdate(const Runnable& r) {
 }
 
 void View::updateSystemGestureExclusionRects() {
-    if (mAttachInfo != nullptr) {
-        //mAttachInfo->mRootView->updateSystemGestureExclusionRectsForView(this);
+    /* Root aggregation + VTO notify (AOSP does this ViewRootImpl-side and
+     * hands the rects to WMS; the port's observable stop is the VTO
+     * listener with window-coord rects). */
+    if (mAttachInfo != nullptr && mAttachInfo->mRootView != nullptr) {
+        std::vector<Rect> aggregated;
+        gatherSystemGestureExclusionRects(*mAttachInfo->mRootView, aggregated);
+        if (mAttachInfo->mTreeObserver != nullptr) {
+            mAttachInfo->mTreeObserver->dispatchOnSystemGestureExclusionRectsChanged(aggregated);
+        }
+    }
+}
+
+/* Collect `view`'s own exclusion rects plus (for groups) every child's,
+ * transformed into the parent's coordinate space (AOSP gathers in window
+ * coords; this is the standard child-position minus parent-scroll step). */
+void View::gatherSystemGestureExclusionRects(View& view, std::vector<Rect>& out) {
+    /* AOSP: hidden views' exclusion rects do not count (the system ignores
+     * them). */
+    if (view.getVisibility() != VISIBLE) {
+        return;
+    }
+    if (view.mListenerInfo != nullptr) {
+        for (const Rect& r : view.mListenerInfo->mSystemGestureExclusionRects) {
+            out.push_back(r);
+        }
+    }
+    ViewGroup* group = dynamic_cast<ViewGroup*>(&view);
+    if (group != nullptr) {
+        for (View* child : group->mChildren) {
+            const float dx = child->mLeft - group->mScrollX;
+            const float dy = child->mTop - group->mScrollY;
+            std::vector<Rect> childRects;
+            gatherSystemGestureExclusionRects(*child, childRects);
+            for (Rect& r : childRects) {
+                r.offset((int)dx, (int)dy);
+                out.push_back(r);
+            }
+        }
     }
 }
 
 void View::setSystemGestureExclusionRects(const std::vector<Rect>&rects){
+    /* AOSP View.java:12889-12903: store a deep copy, climb to the root on
+     * change. The WMS hand-off (system gesture avoidance) has no port - the
+     * observable surface is getSystemGestureExclusionRects + the VTO
+     * OnSystemGestureExclusionRectsChanged listener with the aggregated
+     * window-coord rects. */
+    if (rects.empty() && mListenerInfo == nullptr) return;
+
+    ListenerInfo* info = getListenerInfo();
+    const bool rectsChanged = (info->mSystemGestureExclusionRects != rects);
+    if (rectsChanged) {
+        info->mSystemGestureExclusionRects = rects;
+        post([this] { updateSystemGestureExclusionRects(); });
+    }
 }
 
 std::vector<Rect> View::getSystemGestureExclusionRects(){
@@ -2079,7 +2258,7 @@ void View::dispatchAttachedToWindow(AttachInfo*info,int visibility){
         // could mutate the list by calling the various add/remove methods. This prevents
         // the array from being modified while we iterate it.
         for (OnAttachStateChangeListener listener : listeners) {
-            listener.onViewAttachedToWindow(*this);
+            if (listener.onViewAttachedToWindow) listener.onViewAttachedToWindow(*this);
         }
     }
 
@@ -2125,8 +2304,15 @@ void View::dispatchDetachedFromWindow(){
     }
 
     if(mListenerInfo){
-        for(auto& l:mListenerInfo->mOnAttachStateChangeListeners){
-            if(l.onViewDetachedFromWindow)l.onViewDetachedFromWindow(*this);
+        // Snapshot like dispatchAttachedToWindow (AOSP iterates a
+        // CopyOnWriteArrayList): a listener may remove itself or release its
+        // own keep-alive from the callback (LayoutTransition's detach()
+        // resets mAttachStateCleanup), and iterating the live vector would
+        // both invalidate the iterator and let the executing closure die.
+        std::vector<View::OnAttachStateChangeListener> listeners =
+                mListenerInfo->mOnAttachStateChangeListeners;
+        for (OnAttachStateChangeListener& listener : listeners) {
+            if(listener.onViewDetachedFromWindow)listener.onViewDetachedFromWindow(*this);
         }
     }
 	
@@ -2141,6 +2327,14 @@ void View::dispatchDetachedFromWindow(){
         removeCallbacks(mScrollCache->mRunner);
         //mScrollCache->mRunner.reset();
         /*reset will caused crash on remove views in some case*/
+    }
+    /* CDROID: the pending window-content-changed accessibility post may
+     * still hold this view as its merge source; AOSP's GC keeps a removed
+     * view readable, but we DELETE removed views — forget the source at
+     * detach (SendWindowContentChangedAccessibilityEvent::dropDetachedSource). */
+    if(mAttachInfo && mAttachInfo->mRootView){
+        Window* win = dynamic_cast<Window*>(mAttachInfo->mRootView);
+        if(win) win->dropPendingA11ySource(this);
     }
     mAttachInfo = nullptr;
     if(mOverlay){
@@ -2168,7 +2362,8 @@ void View::onDetachedFromWindowInternal() {
     destroyDrawingCache();
 
     cleanupDraw();
-    delete mCurrentAnimation;
+    // sp<Animation> assignment releases the current animation (same single
+    // reference the raw delete held).
     mCurrentAnimation = nullptr;
 
     if ((mViewFlags & TOOLTIP) == TOOLTIP) {
@@ -2216,11 +2411,11 @@ void View::dispatchSaveInstanceState(SparseArray<Parcelable*>& container){
 
 Parcelable* View::onSaveInstanceState(){
     mPrivateFlags |= PFLAG_SAVE_STATE_CALLED;
-    if (mStartActivityRequestWho.size() || isAutofilled()
+    if ((mStartActivityRequestWho && !mStartActivityRequestWho->empty()) || isAutofilled()
             || mAutofillViewId > LAST_APP_AUTOFILL_ID) {
         BaseSavedState* state = new BaseSavedState(&AbsSavedState::EMPTY_STATE);
 
-        if (mStartActivityRequestWho.size()) {
+        if (mStartActivityRequestWho && !mStartActivityRequestWho->empty()) {
             state->mSavedData |= BaseSavedState::START_ACTIVITY_REQUESTED_WHO_SAVED;
         }
 
@@ -2232,9 +2427,11 @@ Parcelable* View::onSaveInstanceState(){
             state->mSavedData |= BaseSavedState::AUTOFILL_ID;
         }
 
-        state->mStartActivityRequestWhoSaved = mStartActivityRequestWho;
+        state->mStartActivityRequestWhoSaved = new std::string(
+                mStartActivityRequestWho ? *mStartActivityRequestWho : std::string());
         state->mIsAutofilled = isAutofilled();
         state->mAutofillViewId = mAutofillViewId;
+        state->setParcelName("android.view.View$BaseSavedState");
         return state;
     }
     return &BaseSavedState::EMPTY_STATE;
@@ -2263,7 +2460,9 @@ void View::onRestoreInstanceState(Parcelable& state){
     BaseSavedState* baseState = dynamic_cast<BaseSavedState*>(&state);
     if (baseState != nullptr) {
         if ((baseState->mSavedData & BaseSavedState::START_ACTIVITY_REQUESTED_WHO_SAVED) != 0)
-            mStartActivityRequestWho = baseState->mStartActivityRequestWhoSaved;
+            delete mStartActivityRequestWho;
+            mStartActivityRequestWho = baseState->mStartActivityRequestWhoSaved
+                    ? new std::string(*baseState->mStartActivityRequestWhoSaved) : nullptr;
         if ((baseState->mSavedData & BaseSavedState::IS_AUTOFILLED) != 0)
             setAutofilled(baseState->mIsAutofilled);
         if ((baseState->mSavedData & BaseSavedState::AUTOFILL_ID) != 0)
@@ -2606,7 +2805,7 @@ void View::setHorizontalScrollBarEnabled(bool horizontalScrollBarEnabled){
 }
 
 bool View::isScrollContainer()const{
-    return (mPrivateFlags & PFLAG_SCROLL_CONTAINER_ADDED) != 0;
+    return (mPrivateFlags & PFLAG_SCROLL_CONTAINER) != 0;
 }
 
 void View::setScrollContainer(bool isScrollContainer){
@@ -3148,6 +3347,10 @@ void View::setOnClickListener(const OnClickListener& l){
     getListenerInfo()->mOnClickListener=l;
 }
 
+bool View::hasOnLongClickListeners()const{
+    return mListenerInfo && static_cast<bool>(mListenerInfo->mOnLongClickListener);
+}
+
 bool View::hasOnClickListeners()const{
     return mListenerInfo&&(mListenerInfo->mOnClickListener!=nullptr);
 }
@@ -3177,8 +3380,15 @@ void View::setOnFocusChangeListener(const OnFocusChangeListener& listtener){
     getListenerInfo()->mOnFocusChangeListener = listtener;
 }
 
+View::OnFocusChangeListener View::getOnFocusChangeListener() const{
+    return mListenerInfo != nullptr ? mListenerInfo->mOnFocusChangeListener
+                                    : OnFocusChangeListener();
+}
+
 void View::addOnLayoutChangeListener(const OnLayoutChangeListener& listener){
-    getListenerInfo()->mOnLayoutChangeListeners.push_back(listener);
+    auto& listeners = getListenerInfo()->mOnLayoutChangeListeners;
+    if (std::find(listeners.begin(), listeners.end(), listener) != listeners.end()) return;
+    listeners.push_back(listener);
 }
 
 void View::removeOnLayoutChangeListener(const OnLayoutChangeListener& listener){
@@ -3193,13 +3403,13 @@ void View::addOnAttachStateChangeListener(const OnAttachStateChangeListener& lis
     ListenerInfo* li = getListenerInfo();
     if (li) {
         std::vector<OnAttachStateChangeListener>&ls = li->mOnAttachStateChangeListeners;
+        // first match), so an unnoticed duplicate would strand one copy on a
+        // long-lived view (11-05 +133/h creep). Deliberate robustness delta.
+        if (std::find(ls.begin(), ls.end(), listener) != ls.end()) {
+            return;
+        }
         ls.push_back(listener);
     }
-}
-
-static bool operator == (const View::OnAttachStateChangeListener& left, const View::OnAttachStateChangeListener& right){
-    return (left.onViewAttachedToWindow==right.onViewAttachedToWindow) &&
-           (left.onViewDetachedFromWindow==right.onViewDetachedFromWindow);
 }
 
 void View::removeOnAttachStateChangeListener(const OnAttachStateChangeListener& listener) {
@@ -3214,13 +3424,14 @@ void View::removeOnAttachStateChangeListener(const OnAttachStateChangeListener& 
 }
 
 void View::startActivityForResult(Intent intent, int requestCode){
-    mStartActivityRequestWho="cdroid:view";
+    if (mStartActivityRequestWho) *mStartActivityRequestWho = "cdroid:view";
+    else mStartActivityRequestWho = new std::string("cdroid:view");
 }
 
 bool View::dispatchActivityResult(const std::string& who, int requestCode, int resultCode, Intent data){
-    if (mStartActivityRequestWho.compare(who)==0) {
+    if (mStartActivityRequestWho && mStartActivityRequestWho->compare(who)==0) {
         onActivityResult(requestCode, resultCode, data);
-        mStartActivityRequestWho.erase();
+        if (mStartActivityRequestWho) mStartActivityRequestWho->clear();
         return true;
     }
     return false;
@@ -3477,6 +3688,10 @@ void View::draw(Canvas&canvas){
     const bool dirtyOpaque = (privateFlags & PFLAG_DIRTY_MASK) == PFLAG_DIRTY_OPAQUE &&
                     (mAttachInfo == nullptr || !mAttachInfo->mIgnoreDirtyState);
     mPrivateFlags = (privateFlags & ~PFLAG_DIRTY_MASK) | PFLAG_DRAWN;
+    // android-36 resets the frame-content velocity when the content is
+    // re-recorded (updateDisplayListIfDirty reuse path, View.java:~23964) -
+    // the value lives one frame; the draw entry is the port's anchor.
+    mFrameContentVelocity = -1;
 
     /*
      * Draw traversal performs several drawing steps which must be executed
@@ -3800,16 +4015,21 @@ bool View::draw(Canvas&canvas,ViewGroup*parent,int64_t drawingTime){
                     parent->mGroupFlags |= ViewGroup::FLAG_CLEAR_TRANSFORMATION;
                 }
             }
+            // hwui RenderNodeDrawable (libs/hwui/pipeline/skia/
+            // RenderNodeDrawable.cpp:349-366) composes translate, THEN
+            // concat(animationMatrix), THEN concat(propertyMatrix) - device
+            // space is T·A·P·p (property innermost). cairo applies the
+            // LATER transform first to user coords, so the animation block
+            // must come BEFORE the property block in code to land P
+            // innermost (the previous order composed T·P·A).
+            if (mHasAnimationMatrix && !drawingWithRenderNode) {
+                canvas.translate(-transX, -transY);
+                canvas.transform(*mAnimationMatrix);
+                canvas.translate(transX, transY);
+            }
             if (!childHasIdentityMatrix && !drawingWithRenderNode) {
                 canvas.translate(-transX, -transY);
                 canvas.transform(getMatrix());//concat(getMatrix());
-                canvas.translate(transX, transY);
-            }
-            // Animation matrix (ChangeTransform): composited AFTER the property matrix,
-            // same two-layer model as android RenderNode (final = property × animation).
-            if (mHasAnimationMatrix && !drawingWithRenderNode) {
-                canvas.translate(-transX, -transY);
-                canvas.transform(mAnimationMatrix);
                 canvas.translate(transX, transY);
             }
         }
@@ -4067,13 +4287,49 @@ void View::setNextClusterForwardId(int nextClusterForwardId){
     mNextClusterForwardId = nextClusterForwardId;
 }
 
+
+// android-36 View.java:20437-20441/:20466-20470 — the RenderNode slot
+// folds onto the fields; a change invalidates (the view-property inval
+// collapses to the plain form headless).
+void View::setOutlineSpotShadowColor(int color) {
+    if (mOutlineSpotShadowColor != color) {
+        mOutlineSpotShadowColor = color;
+        invalidate();
+    }
+}
+
+int View::getOutlineSpotShadowColor() const {
+    return mOutlineSpotShadowColor;
+}
+
+void View::setOutlineAmbientShadowColor(int color) {
+    if (mOutlineAmbientShadowColor != color) {
+        mOutlineAmbientShadowColor = color;
+        invalidate();
+    }
+}
+
+int View::getOutlineAmbientShadowColor() const {
+    return mOutlineAmbientShadowColor;
+}
+
 PointerIcon* View::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
+    // android-36 View.java:30957-30971: the scrollbar arm uses the DEFAULT
+    // pointer icon (null at view level — the system substitutes the arrow
+    // cursor); the property icon only serves mouse-sourced events, styluses
+    // see null. (The old body returned an ARROW instance for the scrollbar
+    // arm and served mPointerIcon regardless of source.)
     const float x = event.getX(pointerIndex);
     const float y = event.getY(pointerIndex);
     if (isDraggingScrollBar() || isOnScrollbarThumb(x, y)) {
-        return PointerIcon::getSystemIcon(mContext, PointerIcon::TYPE_ARROW);
+        return nullptr;
     }
-    return mPointerIcon;
+    // A drawing tablet carries both SOURCE_MOUSE and SOURCE_STYLUS but uses
+    // TOOL_TYPE_STYLUS; treat it like a mouse/touchpad, as upstream does.
+    if (event.isFromSource(InputDevice::SOURCE_MOUSE)) {
+        return mPointerIcon;
+    }
+    return nullptr;
 }
 
 void View::setPointerIcon(PointerIcon* pointerIcon) {
@@ -4089,7 +4345,7 @@ PointerIcon* View::getPointerIcon() {
 }
 
 bool View::hasPointerCapture()const{
-    ViewGroup* viewRootImpl = getRootView();//getViewRootImpl();
+    ViewGroup* viewRootImpl = getRootView();
     if (viewRootImpl == nullptr) {
         return false;
     }
@@ -4097,16 +4353,18 @@ bool View::hasPointerCapture()const{
 }
 
 void View::requestPointerCapture(){
-    ViewGroup* viewRootImpl = getRootView();//getViewRootImpl();
+    /* AOSP View.java:31061: forward to the ViewRoot; the port's root-group
+     * carries the machinery (requestPointerCaptureInternal). */
+    ViewGroup* viewRootImpl = getRootView();
     if (viewRootImpl != nullptr) {
-        viewRootImpl->requestPointerCapture(true);
+        viewRootImpl->requestPointerCaptureInternal(true);
     }
 }
 
 void View::releasePointerCapture(){
-    ViewGroup* viewRootImpl = getRootView();//getViewRootImpl();
+    ViewGroup* viewRootImpl = getRootView();
     if (viewRootImpl != nullptr) {
-        viewRootImpl->requestPointerCapture(false);
+        viewRootImpl->requestPointerCaptureInternal(false);
     }
 }
 
@@ -4243,14 +4501,14 @@ int View::getAvailableActionId(const std::string& label) const {
     // androidx getAvailableActionIdFromResources: reuse the id of an existing
     // action with the same label, else the first free custom-action id.
     int result = View::NO_ID;
-    for (const auto* action : mAccessibilityActions) {
+    if (mAccessibilityActions) for (const auto* action : *mAccessibilityActions) {
         if (action->getLabel() == label) {
             return action->getId();
         }
     }
     for (int id : ACCESSIBILITY_ACTIONS_RESOURCE_IDS) {
         bool idAvailable = true;
-        for (const auto* action : mAccessibilityActions) {
+        if (mAccessibilityActions) for (const auto* action : *mAccessibilityActions) {
             idAvailable &= (action->getId() != id);
         }
         if (idAvailable) {
@@ -4262,10 +4520,10 @@ int View::getAvailableActionId(const std::string& label) const {
 }
 
 void View::removeActionWithId(int actionId) {
-    for (size_t i = 0; i < mAccessibilityActions.size(); i++) {
-        if (mAccessibilityActions[i]->getId() == actionId) {
-            delete mAccessibilityActions[i]; // CDROID: the view owns its list entries
-            mAccessibilityActions.erase(mAccessibilityActions.begin() + i);
+    if (mAccessibilityActions) for (size_t i = 0; i < mAccessibilityActions->size(); i++) {
+        if ((*mAccessibilityActions)[i]->getId() == actionId) {
+            delete (*mAccessibilityActions)[i]; // CDROID: the view owns its list entries
+            mAccessibilityActions->erase(mAccessibilityActions->begin() + i);
             break;
         }
     }
@@ -4275,7 +4533,8 @@ void View::addAccessibilityAction(AccessibilityNodeInfo::AccessibilityAction* ac
     // androidx private addAccessibilityAction(view, action)
     ensureAccessibilityDelegateForActions();
     removeActionWithId(action->getId());
-    mAccessibilityActions.push_back(action);
+    if (!mAccessibilityActions) mAccessibilityActions = new std::vector<AccessibilityNodeInfo::AccessibilityAction*>();
+    mAccessibilityActions->push_back(action);
     notifyViewAccessibilityStateChangedIfNeeded(
             AccessibilityEvent::CONTENT_CHANGE_TYPE_UNDEFINED);
 }
@@ -4310,7 +4569,7 @@ void View::replaceAccessibilityAction(const AccessibilityNodeInfo::Accessibility
 bool View::dispatchViewCommandAction(int action, Bundle* arguments) {
     // androidx AccessibilityDelegateCompat.performAccessibilityAction: the
     // matching action's command runs before the delegate/internal handling.
-    for (auto* candidate : mAccessibilityActions) {
+    if (mAccessibilityActions) for (auto* candidate : *mAccessibilityActions) {
         if (candidate->getId() != action) continue;
         AccessibilityViewCommand* command = candidate->getCommand();
         if (command == nullptr) return false; // matched, but nothing to run here
@@ -4351,8 +4610,9 @@ int View::getAccessibilityWindowId()const{
 }
 
 void View::setContentDescription(const std::string& contentDescription){
-    if(mContentDescription== contentDescription)return;
-    mContentDescription = contentDescription;
+    if(mContentDescription && *mContentDescription == contentDescription)return;
+    if (mContentDescription) *mContentDescription = contentDescription;
+    else mContentDescription = new std::string(contentDescription);
     const bool nonEmptyDesc = contentDescription.length() > 0;
     if (nonEmptyDesc && getImportantForAccessibility() == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -4363,14 +4623,15 @@ void View::setContentDescription(const std::string& contentDescription){
 }
 
 std::string View::getContentDescription()const{
-    return mContentDescription;
+    return mContentDescription ? *mContentDescription : std::string();
 }
 
 void View::setStateDescription(const std::string& stateDescription) {
-    if (mStateDescription==stateDescription) {
+    if (mStateDescription && *mStateDescription == stateDescription) {
         return;
     }
-    mStateDescription = stateDescription;
+    if (mStateDescription) *mStateDescription = stateDescription;
+    else mStateDescription = new std::string(stateDescription);
     if (!stateDescription.empty()
             && getImportantForAccessibility() == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -4384,7 +4645,7 @@ void View::setStateDescription(const std::string& stateDescription) {
 }
 
 std::string View::getStateDescription() const{
-    return mStateDescription;
+    return mStateDescription ? *mStateDescription : std::string();
 }
 
 void View::announceForAccessibility(const std::string& text) {
@@ -4394,9 +4655,18 @@ void View::announceForAccessibility(const std::string& text) {
     if (AccessibilityManager::getInstance(mContext).isEnabled() && mParent != nullptr) {
         AccessibilityEvent* event = AccessibilityEvent::obtain(
                 AccessibilityEvent::TYPE_ANNOUNCEMENT);
-        onInitializeAccessibilityEventInternal(*event);
+        // AOSP View.java:8971-8978: route through the delegate-aware public
+        // initializer, add the text, then clear the content description the
+        // initialize pass just copied (a service reading the description
+        // first would speak the stale view description, not the announcement).
+        onInitializeAccessibilityEvent(*event);
         event->getText().push_back(text);
-        mParent->requestSendAccessibilityEvent(this, *event);
+        event->setContentDescription(std::string());
+        if (!mParent->requestSendAccessibilityEvent(this, *event)) {
+            // Dropped in the bubble — recycle (obtain-then-drop), matching
+            // sendAccessibilityEventInternal's handling below.
+            event->recycle();
+        }
     }
 }
 
@@ -4576,7 +4846,7 @@ bool View::performAccessibilityActionInternal(int action, Bundle* arguments) {
             const int granularity = arguments->getInt(
                     AccessibilityNodeInfo::ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT);
             // Java's getBoolean(key) defaults to false when the key is absent;
-            // the single-arg CDROID getter throws instead, so pass the default.
+            // both CDROID getter forms now match that AOSP contract.
             const bool extendSelection = arguments->getBoolean(
                     AccessibilityNodeInfo::ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN, false);
             return traverseAtGranularity(granularity, true, extendSelection);
@@ -4839,18 +5109,16 @@ ActionMode* View::startActionMode(const ActionMode::Callback& callback){
 }
 
 ActionMode* View::startActionMode(const ActionMode::Callback& callback, int type){
-    // Android 模型: 上浮到根 (Window) 创建, 而非叶子 View 直接建。
-    if(mParent != nullptr)
-        return mParent->startActionModeForChild(this, callback, type);
-    // Root view (no parent, e.g. Window): create a floating ActionMode and show it.
-    // onCreateActionMode returning false aborts. (Android bubbles to the Window/DecorView.)
-    FloatingActionMode* mode = new FloatingActionMode(getContext(), callback, this);
-    mode->setType(type);
-    if(!mode->show()){
-        delete mode;
-        return nullptr;
-    }
-    return mode;
+    // android-36 View.java:8284-8297: bubble to the parent; a parentless
+    // (detached) view returns null BEFORE any mode is built. (AOSP also
+    // catches AbstractMethodError for old custom views exposing only the
+    // 1-arg startActionModeForChild — every ViewGroup here implements the
+    // 3-arg face, so no analogue is needed.) The former parentless branch
+    // built a FloatingActionMode directly — an invention whose
+    // FloatingToolbar ctor dereferenced the null root; detached callers
+    // must see nullptr, which is what CTS asserts.
+    if (mParent == nullptr) return nullptr;
+    return mParent->startActionModeForChild(this, callback, type);
 }
 
 int View::getWidth()const{
@@ -4859,6 +5127,17 @@ int View::getWidth()const{
 
 int View::getHeight()const{
     return mBottom - mTop;
+}
+
+// AOSP ActionMode.java:364-369 — Callback2 default content rect: the whole
+// originating view, or empty when there is none. Rect::set here is (x, y, w, h),
+// the port's shape of AOSP's (left, top, right, bottom).
+void ActionMode::Callback2::onGetContentRect(ActionMode& mode, View* view, Rect& outRect){
+    if (view != nullptr) {
+        outRect.set(0, 0, view->getWidth(), view->getHeight());
+    } else {
+        outRect.set(0, 0, 0, 0);
+    }
 }
 
 bool View::getGlobalVisibleRect(Rect& r, Point* globalOffset) {
@@ -4997,6 +5276,14 @@ bool View::isAttachedToWindow()const{
     return mAttachInfo!=nullptr; 
 }
 
+void View::setWillNotCacheDrawing(bool willNotCache) {
+    mWillNotCacheDrawing = willNotCache;
+}
+
+bool View::getOverlappingRendering() const {
+    return hasOverlappingRendering();
+}
+
 void View::setWillNotDraw(bool willNotDraw) {
     setFlags(willNotDraw ? WILL_NOT_DRAW : 0, DRAW_MASK);
 }
@@ -5125,6 +5412,13 @@ bool View::willNotDraw()const{
     return (mViewFlags & DRAW_MASK) == WILL_NOT_DRAW;
 }
 
+void View::setRawLayoutDirection(int layoutDirection){
+    /* AOSP View.setRawLayoutDirection: mask-write the raw bits, nothing else. */
+    mPrivateFlags2 &= ~PFLAG2_LAYOUT_DIRECTION_MASK;
+    mPrivateFlags2 |= (layoutDirection << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT)
+            & PFLAG2_LAYOUT_DIRECTION_MASK;
+}
+
 void View::setLayoutDirection(int layoutDirection){
     if (getRawLayoutDirection() != layoutDirection) {
         // Reset the current layout direction and the resolved one
@@ -5218,16 +5512,19 @@ const Rect View::getClientRect()const{
     return Rect::Make(0,0,getWidth(),getHeight());
 }
 
-void View::getHitRect(Rect& outRect){
+void View::getHitRect(Rect* outRect){
+    if (outRect == nullptr) {
+        throw std::invalid_argument("outRect must not be null");
+    }
     if(hasIdentityMatrix()||(mAttachInfo==nullptr)){
-        outRect.set(mLeft,mTop,getWidth(),getHeight());
+        outRect->set(mLeft,mTop,getWidth(),getHeight());
     }else{
         // transform_rectangle writes a cairo_rectangle_t (4 doubles, 32B); casting a RectF (4 floats,
         // 16B) to Rectangle& would overflow tmpRect's storage. Use a real Rectangle instead.
         Rectangle tmp;
         tmp.x = 0; tmp.y = 0; tmp.width = getWidth(); tmp.height = getHeight();
         getMatrix().transform_rectangle(tmp);
-        outRect.set((int)(tmp.x + mLeft), (int)(tmp.y + mTop), (int)tmp.width, (int)tmp.height);
+        outRect->set((int)(tmp.x + mLeft), (int)(tmp.y + mTop), (int)tmp.width, (int)tmp.height);
     }
 }
 
@@ -5305,12 +5602,12 @@ std::vector<int>View::onCreateDrawableState(int extraSpace){
     if ((privateFlags2 & PFLAG2_DRAG_HOVERED) != 0) {
         viewStateIndex |= StateSet::VIEW_STATE_DRAG_HOVERED;
     }
+
     return StateSet::get(viewStateIndex);
 }
 
 std::vector<int>& View::mergeDrawableStates(std::vector<int>&baseState,const std::vector<int>&additionalState) {
-    const int N = baseState.size();
-    int i = N - 1;
+    int i = (int)baseState.size()-1;
     while ((i >= 0) && (baseState[i] == 0)) {
         i--;
     }
@@ -5376,12 +5673,14 @@ void View::refreshDrawableState(){
     }
 }
 
-const std::vector<int>View::getDrawableState(){
-    if(!(mPrivateFlags & PFLAG_DRAWABLE_STATE_DIRTY))
-        return mDrawableState;
-    mDrawableState = onCreateDrawableState(0);
-    mPrivateFlags &= ~PFLAG_DRAWABLE_STATE_DIRTY;
-    return mDrawableState;
+const std::vector<int>& View::getDrawableState(){
+    static const std::vector<int> kEmptyState;   // AOSP EMPTY_ARRAY face before first refresh
+    if (mPrivateFlags & PFLAG_DRAWABLE_STATE_DIRTY) {
+        if (mDrawableState) *mDrawableState = onCreateDrawableState(0);
+        else mDrawableState = new std::vector<int>(onCreateDrawableState(0));
+        mPrivateFlags &= ~PFLAG_DRAWABLE_STATE_DIRTY;
+    }
+    return mDrawableState ? *mDrawableState : kEmptyState;
 }
 
 int View::getSolidColor()const{
@@ -5559,6 +5858,16 @@ void View::onFocusChanged(bool gainFocus,int direct,Rect*previouslyFocusedRect){
         onFocusLost();
     } else if ((imm!=nullptr)&& mAttachInfo && mAttachInfo->mHasWindowFocus) {
         imm->focusIn(this);
+        // android-37.1 View.java:8957-8972 (flag REQUEST_RECTANGLE_WITH_
+        // SOURCE): on a window-focused gain, request the visible rect with
+        // the INPUT_FOCUS source. The fixFocusScrollingOffsets rect choice
+        // folds to getLocalVisibleRect (the pre-flag offset behavior).
+        if (sRequestRectangleWithSource) {
+            Rect r;
+            getLocalVisibleRect(r);
+            requestRectangleOnScreen(r, false,
+                    RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS);
+        }
     }
 
     invalidate();
@@ -5644,8 +5953,9 @@ void View::notifyEnterOrExitForAutoFillIfNeeded(bool enter) {
 }
 
 void View::setAccessibilityPaneTitle(const std::string& accessibilityPaneTitle) {
-    if (accessibilityPaneTitle!=mAccessibilityPaneTitle) {
-        mAccessibilityPaneTitle = accessibilityPaneTitle;
+    if (!mAccessibilityPaneTitle || *mAccessibilityPaneTitle != accessibilityPaneTitle) {
+        if (mAccessibilityPaneTitle) *mAccessibilityPaneTitle = accessibilityPaneTitle;
+        else mAccessibilityPaneTitle = new std::string(accessibilityPaneTitle);
         notifyViewAccessibilityStateChangedIfNeeded(AccessibilityEvent::CONTENT_CHANGE_TYPE_PANE_TITLE);
     }
 }
@@ -5658,11 +5968,11 @@ void View::setAccessibilityPaneTitle(const std::string& accessibilityPaneTitle) 
  * {@see #setAccessibilityPaneTitle}.
  */
 std::string View::getAccessibilityPaneTitle() const{
-    return mAccessibilityPaneTitle;
+    return mAccessibilityPaneTitle ? *mAccessibilityPaneTitle : std::string();
 }
 
 bool View::isAccessibilityPane() const{
-    return !mAccessibilityPaneTitle.empty();
+    return mAccessibilityPaneTitle && !mAccessibilityPaneTitle->empty();
 }
 
 std::string View::getAccessibilityClassName()const{
@@ -5770,8 +6080,13 @@ void View::applyForegroundTint() {
 Drawable* View::getDefaultFocusHighlightDrawable() {
     if (mDefaultFocusHighlightCache == nullptr) {
         if (mContext) {
-             //int[] attrs = new int[] { android.R.attr.selectableItemBackground };
-             mDefaultFocusHighlightCache=new ColorDrawable(0x80FF0000);//todo loadresource;
+            /* View.java:26178. CDROID themes do not define
+             * selectableItemBackground yet, so this resolves null (no
+             * highlight) — the old red placeholder here painted 50% red
+             * over every focused view. */
+            static const uint32_t kAttrs[] = { R::attr::selectableItemBackground, 0 };
+            auto ta = mContext->obtainStyledAttributes(kAttrs);
+            if (ta) mDefaultFocusHighlightCache = ta->getDrawable(0);
         }
     }
     return mDefaultFocusHighlightCache;
@@ -5807,6 +6122,28 @@ bool View::canTakeFocus()const{
             && ((mViewFlags & FOCUSABLE) == FOCUSABLE)
             && ((mViewFlags & ENABLED_MASK) == ENABLED)
             && (/*sCanFocusZeroSized ||*/ !isLayoutValid() || hasSize());
+}
+
+void View::setSaveEnabled(bool enabled) {
+    setFlags(enabled ? 0 : SAVE_DISABLED, SAVE_DISABLED_MASK);
+}
+
+uint64_t View::getUniqueDrawingId() const {
+    return mUniqueDrawingId;
+}
+
+bool View::isSaveEnabled() const {
+    return (mViewFlags & SAVE_DISABLED_MASK) != SAVE_DISABLED;
+}
+
+// android-36 View.java:12315-12324 / :12352-12355 — two one-line flag-word
+// delegations (@Deprecated there; the cache system itself stays stubbed).
+int View::getDrawingCacheQuality() const {
+    return mViewFlags & DRAWING_CACHE_QUALITY_MASK;
+}
+
+void View::setDrawingCacheQuality(int quality) {
+    setFlags(quality, DRAWING_CACHE_QUALITY_MASK);
 }
 
 void View::setFlags(int flags,int mask) {
@@ -6056,6 +6393,11 @@ void View::processScrollEventForRotaryEncoderHaptics() {
 }
 
 void View::onAttachedToWindow(){
+    // AOSP View.java:22537-22540 — a view carrying a pending transparent-
+    // region request from before attach relays it up the chain here.
+    if (mParent != nullptr && (mPrivateFlags & PFLAG_REQUEST_TRANSPARENT_REGIONS) != 0) {
+        mParent->requestTransparentRegion(this);
+    }
     mPrivateFlags3 &= ~PFLAG3_IS_LAID_OUT;
     jumpDrawablesToCurrentState();
     resetSubtreeAccessibilityStateChanged();
@@ -6064,7 +6406,65 @@ void View::onAttachedToWindow(){
     if(isFocused()){
         InputMethodManager*imm = InputMethodManager::peekInstance();
         if(imm!=nullptr)imm->focusIn((View*)this);
-    } 
+    }
+}
+
+// AOSP View.java:28227 debugIndent: (depth*2+3)*2 spaces.
+std::string View::debugIndent(int depth) {
+    const size_t spaces = (size_t)((depth * 2) + 3) * 2;
+    return std::string(spaces, ' ');
+}
+
+// AOSP View.java:28158 @hide debug(int depth): the per-view dump line — the
+// ViewHierarchyEncoder-era text logger. The AOSP tail prints flags through
+// ViewDebug's string tables (printFlags/printPrivateFlags), which the port
+// has no face for; those two lines print raw hex instead (the structure and
+// every numeric line stay verbatim).
+void View::debug(int depth) {
+    std::string output = debugIndent(depth - 1);
+    output += "+ View " + std::to_string((uintptr_t)this);
+    const int id = getId();
+    if (id != NO_ID) {
+        output += " (id=" + std::to_string(id) + ")";
+    }
+    const void* tag = getTag();
+    if (tag != nullptr) {
+        output += " (tag=" + std::to_string((uintptr_t)tag) + ")";
+    }
+    LOGD("%s", output.c_str());
+
+    if ((mPrivateFlags & PFLAG_FOCUSED) != 0) {
+        LOGD("%s", (debugIndent(depth) + " FOCUSED").c_str());
+    }
+
+    output = debugIndent(depth);
+    output += "frame={" + std::to_string(mLeft) + ", " + std::to_string(mTop)
+            + ", " + std::to_string(mRight) + ", " + std::to_string(mBottom)
+            + "} scroll={" + std::to_string(mScrollX) + ", " + std::to_string(mScrollY) + "} ";
+    LOGD("%s", output.c_str());
+
+    if (mPaddingLeft != 0 || mPaddingTop != 0 || mPaddingRight != 0 || mPaddingBottom != 0) {
+        output = debugIndent(depth);
+        output += "padding={" + std::to_string(mPaddingLeft) + ", " + std::to_string(mPaddingTop)
+                + ", " + std::to_string(mPaddingRight) + ", " + std::to_string(mPaddingBottom) + "}";
+        LOGD("%s", output.c_str());
+    }
+
+    output = debugIndent(depth);
+    output += "mMeasureWidth=" + std::to_string(mMeasuredWidth)
+            + " mMeasureHeight=" + std::to_string(mMeasuredHeight);
+    LOGD("%s", output.c_str());
+
+    output = debugIndent(depth);
+    output += (mLayoutParams == nullptr) ? std::string("BAD! no layout params")
+            : ("layoutParams={" + std::to_string(mLayoutParams->width)
+               + ", " + std::to_string(mLayoutParams->height) + "}");
+    LOGD("%s", output.c_str());
+
+    output = debugIndent(depth);
+    output += "flags={" + std::to_string(mViewFlags) + "} privateFlags={"
+            + std::to_string(mPrivateFlags) + "}";
+    LOGD("%s", output.c_str());
 }
 
 void View::onDetachedFromWindow(){
@@ -6133,7 +6533,27 @@ void View::setFocusedByDefault(bool isFocusedByDefault){
 }
 
 void View::setVisibility(int visibility) {
+    const int oldVisibility = getVisibility();
     setFlags(visibility, VISIBILITY_MASK);
+    /* AOSP: a visibility change re-aggregates the system gesture exclusion
+     * rects (hidden views' rects stop counting; the position/visibility
+     * update listener drives the same updateSystemGestureExclusionRects
+     * run that setSystemGestureExclusionRects posts). Only views that
+     * HAVE rects can change the aggregate. */
+    if (visibility != oldVisibility) {
+        /* Unconditional: hiding an ANCESTOR also drops the subtree's rects
+         * (the case the per-view condition missed); the dispatch-side
+         * dedup (ViewTreeObserver) keeps no-op flips silent, mirroring
+         * AOSP's does-not-dispatch-when-unchanged contract. The posted
+         * run must not outlive the view (a flip on a dying view would
+         * drain into freed memory - the alive-flag GC seam, AdapterView::
+         * performItemClick idiom). */
+        auto alive = getAliveFlag();
+        post([this, alive] {
+            auto flag = alive.lock();
+            if (flag && *flag) updateSystemGestureExclusionRects();
+        });
+    }
 }
 
 int View::getVisibility() const {
@@ -6307,6 +6727,8 @@ void View::setEnabled(bool enable) {
     if (!enable) {
         cancelPendingInputEvents();
     }
+    notifyViewAccessibilityStateChangedIfNeeded(
+            AccessibilityEvent::CONTENT_CHANGE_TYPE_ENABLED);
 }
 
 bool View::isEnabled() const {
@@ -6365,6 +6787,10 @@ void View::setLongClickable(bool longClickable){
 }
 
 bool View::isContextClickable()const{
+    return (mViewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE;
+}
+
+bool View::getContextClickable() const {
     return (mViewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE;
 }
 
@@ -6467,13 +6893,28 @@ void View::getWindowVisibleDisplayFrame(Rect& outRect){
         // XXX This is really broken, and probably all needs to be done
         // in the window manager, and we need to know more about whether
         // we want the area behind or in front of the IME.
-        const DisplayMetrics& metrics= mContext->getDisplayMetrics();
-        outRect.set(0,0,metrics.widthPixels,metrics.heightPixels);
+        /* Popup display frames are the app's LOGICAL screen: Display::getSize
+         * is rotation-aware (swapped under 90/270), DisplayMetrics is not
+         * (deliberately physical). Feeding metrics here clamped popup
+         * placement against the unrotated width — a right-anchored overflow
+         * menu landed mid-screen under rotation (invokePopup(317,...) =
+         * 480-163 on a 720-wide view). */
+        Point sz;
+        WindowManager::getInstance().getDefaultDisplay().getSize(sz);
+        outRect.set(0,0,sz.x,sz.y);
         const Rect& insets = mAttachInfo->mVisibleInsets;
         outRect.left += insets.left;
         outRect.top += insets.top;
         outRect.width -= (insets.width+insets.left);
         outRect.height-= (insets.height+insets.top);
+        /* AOSP ViewRootImpl gets this rect from WMS per window, already
+         * excluding system decor (the containing-frame policy). The port's
+         * display-size shortcut gains that policy layer here: intersect with
+         * the registered content frame so every popup clamp
+         * (PopupWindow::findDropDownPosition / getMaxAvailableHeight, the
+         * cascading-menu and tooltip helpers) respects the decor area.
+         * Unregistered = full display — a no-op intersection. */
+        outRect.intersect(WindowManager::getInstance().getContentFrame());
         return;
     }
     // The view is not attached to a display so we don't have a context.
@@ -6483,6 +6924,9 @@ void View::getWindowVisibleDisplayFrame(Rect& outRect){
     Point sz;
     WindowManager::getInstance().getDefaultDisplay().getSize(sz);
     outRect.set(0,0,sz.x,sz.y);
+    /* Same policy layer as the attached branch: the WMS answer never includes
+     * system decor, and a registered content frame is the decor exclusion. */
+    outRect.intersect(WindowManager::getInstance().getContentFrame());
 }
 
 void View::getWindowDisplayFrame(Rect& outRect) {
@@ -6497,6 +6941,12 @@ void View::getWindowDisplayFrame(Rect& outRect) {
     Point sz;
     WindowManager::getInstance().getDefaultDisplay().getSize(sz);
     outRect.set(0,0,sz.x,sz.y);
+    /* Deliberately NO content-frame intersect (r2-critic GAP 2): AOSP
+     * View.java:17228-17235 defines this as the FULL display frame
+     * "WITHOUT ANY INSETS" — the exact contrast with the inset-aware
+     * getWindowVisibleDisplayFrame above. Its framework consumer
+     * (PopupWindow::getMaxAvailableHeight) implements
+     * ignoreBottomDecorations by sourcing bottom() from this full frame. */
 }
 
 void View::dispatchConfigurationChanged(Configuration& newConfig){
@@ -7052,14 +7502,24 @@ ViewTreeObserver*View::getViewTreeObserver(){
     return mFloatingTreeObserver;
 }
 
-ViewGroup*View::getRootView()const{
-    if( mAttachInfo && mAttachInfo->mRootView)
-        return dynamic_cast<ViewGroup*>(mAttachInfo->mRootView);
-    View* parent = (View*)this;
-    while (parent->mParent != nullptr) {
-        parent =parent->mParent;
+// AOSP View.sanitizeFloatPropertyValue (sThrowOnInvalidFloatProperties is
+// true for P+ targets): reject NaN and infinities on transform properties.
+static float sanitizeFloatProperty(float value, const char* propertyName) {
+    if (std::isnan(value) || std::isinf(value)) {
+        throw std::invalid_argument(std::string("Cannot set '") + propertyName
+                + "' to a NaN or infinite value");
     }
-    return dynamic_cast<ViewGroup*>(parent);
+    return value;
+}
+
+ViewGroup* View::getRootView()const{
+    if (mAttachInfo && mAttachInfo->mRootView)
+        return dynamic_cast<ViewGroup*>(mAttachInfo->mRootView);
+    View* root = (View*)this;
+    while (root->mParent != nullptr) {
+        root = root->mParent;
+    }
+    return dynamic_cast<ViewGroup*>(root);
 }
 
 bool View::toGlobalMotionEvent(MotionEvent& ev){
@@ -7091,7 +7551,11 @@ void View::transformMatrixToGlobal(Matrix& matrix){
         matrix.translate(-vp->mScrollX, -vp->mScrollY);
     }
     matrix.translate(mLeft, mTop);
-    if (!hasIdentityMatrix()) {
+    /* Root (window) matrix is compose-only: translation/scale ride the
+     * compositor, NOT view geometry (cross-window forwarding and transition
+     * alignment must not see the mid-animation offset). left/top stay — the
+     * window origin is part of this matrix's screen-space semantics. */
+    if (mParent != nullptr && !hasIdentityMatrix()) {
         Matrix mtx=getMatrix();
         matrix.multiply(matrix,mtx);
     }
@@ -7104,7 +7568,7 @@ void View::transformMatrixToLocal(Matrix& matrix){
         matrix.translate(vp->mScrollX, vp->mScrollY);
     }
     matrix.translate(-mLeft, -mTop);
-    if (!hasIdentityMatrix()) {
+    if (mParent != nullptr && !hasIdentityMatrix()) {   /* root = compose-only matrix */
         Matrix inv=getInverseMatrix();
         matrix.multiply(matrix,inv);
     }
@@ -7116,7 +7580,17 @@ View*View::focusSearch(int direction)const{
     return nullptr;
 }
 
+// android-37.1 aconfig fold (FLAG_REQUEST_RECTANGLE_WITH_SOURCE): ship-off.
+bool View::sRequestRectangleWithSource = false;
+
 bool View::requestRectangleOnScreen(Rect& rectangle, bool immediate){
+    // android-37.1 View.java:8665: the original API infers UNDEFINED.
+    return requestRectangleOnScreen(rectangle, immediate,
+            RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED);
+}
+
+bool View::requestRectangleOnScreen(Rect& rectangle, bool immediate, int source){
+    // android-37.1 View.java:8714-8738: the source-bearing ancestor walk.
     if (mParent == nullptr) {
         return false;
     }
@@ -7133,7 +7607,7 @@ bool View::requestRectangleOnScreen(Rect& rectangle, bool immediate){
         rectangle.set((int) position.left, (int) position.top,
                (int) position.width, (int) position.height);
 
-        scrolled |= parent->requestChildRectangleOnScreen(child, rectangle, immediate);
+        scrolled |= parent->requestChildRectangleOnScreen(child, rectangle, immediate, source);
 
         //if (!(parent instanceof View)) { break; }
         // move it from child's content coordinate space to parent's content coordinate space
@@ -7302,7 +7776,7 @@ void View::onInitializeAccessibilityEventInternal(AccessibilityEvent& event){
     event.setClassName(getAccessibilityClassName());
     event.setPackageName(mContext->getPackageName());
     event.setEnabled(isEnabled());
-    event.setContentDescription(mContentDescription);
+    event.setContentDescription(mContentDescription ? *mContentDescription : std::string());
 
     switch (event.getEventType()) {
         case AccessibilityEvent::TYPE_VIEW_FOCUSED: {
@@ -7354,7 +7828,7 @@ void View::onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo& info){
     }
     // androidx AccessibilityDelegateCompat's bridge appends the ViewCompat
     // action list (custom + replacement actions) after the standard population.
-    for (AccessibilityNodeInfo::AccessibilityAction* action : mAccessibilityActions) {
+    if (mAccessibilityActions) for (AccessibilityNodeInfo::AccessibilityAction* action : *mAccessibilityActions) {
         info.addAction(action);
     }
 }
@@ -7384,9 +7858,12 @@ void View::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info
         }
         if ((mAttachInfo->mAccessibilityFetchFlags
                & AccessibilityNodeInfo::FLAG_REPORT_VIEW_IDS) != 0
-               /*&& Resources.resourceHasPackage(mID)*/) {
+               && Resources::resourceHasPackage(mID)) {
             // AOSP Resources.getResourceName(mID) — the same string
-            // findAccessibilityNodeInfosByViewId matches on.
+            // findAccessibilityNodeInfosByViewId matches on. The package
+            // guard is AOSP's too: programmatic setId(n) ids (n < 0x1000000)
+            // are not resource ids and must not reach FindEntry (the
+            // "Invalid ID 0x0000000n" auto-test spam).
             std::string viewId;
             if (getResources().getResourceName(mID, &viewId)) {
                 info.setViewIdResourceName(viewId);
@@ -7483,7 +7960,7 @@ void View::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info
     }
     info.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_SHOW_ON_SCREEN);
     populateAccessibilityNodeInfoDrawingOrderInParent(info);
-    info.setPaneTitle(mAccessibilityPaneTitle);
+    info.setPaneTitle(mAccessibilityPaneTitle ? *mAccessibilityPaneTitle : std::string());
     info.setHeading(isAccessibilityHeading());
 }
 
@@ -7660,11 +8137,15 @@ bool View::requestFocusNoSearch(int direction,Rect*previouslyFocusedRect) {
 }
 
 bool View::requestFocusFromTouch(){
-   if(isInTouchMode()){
-       ViewGroup* viewRoot = (ViewGroup*)getRootView();
-       if(viewRoot)viewRoot->ensureTouchMode(false);
-   }
-   return requestFocus(View::FOCUS_DOWN);
+    /* AOSP View.java:15440-15450: leave touch mode if we are in it, then a
+     * plain FOCUS_DOWN request (the old port passed ensureTouchMode(true)
+     * unconditionally — inverted, a plain-focusable view could never take
+     * focus through this path while in touch mode). */
+    if (isInTouchMode()) {
+        ViewGroup* viewRoot = getRootView();
+        if (viewRoot) viewRoot->ensureTouchMode(false);
+    }
+    return requestFocus(View::FOCUS_DOWN);
 }
 
 int View::getImportantForAccessibility() const{
@@ -7906,7 +8387,13 @@ void View::updateFocusedInCluster(View* oldFocus,int direction){
     }
 }
 
-void View::addTouchables(std::vector<View*>& views){
+std::vector<View*> View::getTouchables() const{
+    std::vector<View*> result;
+    addTouchables(result);
+    return result;
+}
+
+void View::addTouchables(std::vector<View*>& views) const{
     const int viewFlags = mViewFlags;
     if (((viewFlags & CLICKABLE) == CLICKABLE || (viewFlags & LONG_CLICKABLE) == LONG_CLICKABLE
             || (viewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE)
@@ -7943,6 +8430,8 @@ bool View::isKeyboardNavigationCluster()const{
 }
 
 bool View::isInTouchMode()const{
+    // AOSP: detached views read config_defaultInTouchMode; the port's
+    // resource default is a non-touch device (false).
     return mAttachInfo && mAttachInfo->mInTouchMode;
 }
 
@@ -8168,10 +8657,30 @@ bool View::shouldDrawRoundScrollbar()const{
     return true;
 }
 
+View::TooltipInfo::~TooltipInfo() {
+    delete mTooltipPopup;
+}
+
+View* View::getTooltipView() {
+    if (mTooltipInfo == nullptr || mTooltipInfo->mTooltipPopup == nullptr) {
+        return nullptr;
+    }
+    return mTooltipInfo->mTooltipPopup->getContentView();
+}
+
 void View::setTooltipText(const std::string& tooltipText) {
     if (tooltipText.empty()){//TextUtils::isEmpty(tooltipText)) {
         setFlags(0, TOOLTIP);
         hideTooltip();
+        // AOSP drops the reference for GC; the port owns TooltipInfo (its
+        // runnables capture this) — free it or every clear leaked one
+        // (valgrind: 112B per setTooltipText("")). Also stop any posted
+        // tooltip runnables first: they capture this.
+        if (mTooltipInfo != nullptr) {
+            removeCallbacks(mTooltipInfo->mShowTooltipRunnable);
+            removeCallbacks(mTooltipInfo->mHideTooltipRunnable);
+        }
+        delete mTooltipInfo;
         mTooltipInfo = nullptr;
     } else {
         setFlags(TOOLTIP, TOOLTIP);
@@ -8221,8 +8730,9 @@ void View::hideTooltip(){
     if (mTooltipInfo->mTooltipPopup == nullptr) {
         return;
     }
-    //mTooltipInfo->mTooltipPopup->hide();
-    //mTooltipInfo->mTooltipPopup = nullptr;
+    mTooltipInfo->mTooltipPopup->hide();
+    delete mTooltipInfo->mTooltipPopup;   // AOSP nulls and lets GC free; the port owns it
+    mTooltipInfo->mTooltipPopup = nullptr;
     mTooltipInfo->mTooltipFromLongClick = false;
     mTooltipInfo->clearAnchorPos();
     if (mAttachInfo != nullptr) {
@@ -8254,9 +8764,9 @@ bool View::showTooltip(int x, int y, bool fromLongClick){
     }
     hideTooltip();
     mTooltipInfo->mTooltipFromLongClick = fromLongClick;
-    //mTooltipInfo->mTooltipPopup = new TooltipPopup(getContext());
-    //const bool fromTouch = (mPrivateFlags3 & PFLAG3_FINGER_DOWN) == PFLAG3_FINGER_DOWN;
-    //mTooltipInfo->mTooltipPopup->show(this, x, y, fromTouch, mTooltipInfo.mTooltipText);
+    mTooltipInfo->mTooltipPopup = new TooltipPopup(getContext());
+    const bool fromTouch = (mPrivateFlags3 & PFLAG3_FINGER_DOWN) == PFLAG3_FINGER_DOWN;
+    mTooltipInfo->mTooltipPopup->show(this, x, y, fromTouch, mTooltipInfo->mTooltipText);
     mAttachInfo->mTooltipHost = this;
     // The available accessibility actions have changed
     notifyViewAccessibilityStateChangedIfNeeded(AccessibilityEvent::CONTENT_CHANGE_TYPE_UNDEFINED);
@@ -8279,10 +8789,14 @@ void View::layout(int l, int t, int w, int h){
             if(mRoundScrollbarRenderer == nullptr)
                 mRoundScrollbarRenderer = new RoundScrollbarRenderer(this);
         } else {
+            delete mRoundScrollbarRenderer;
             mRoundScrollbarRenderer = nullptr;
         }
         if(mListenerInfo){
-            for(auto& ls:mListenerInfo->mOnLayoutChangeListeners){
+            // lost clone vs AOSP View.java:25643, snapshot-then-dispatch: a listener may
+            // add/remove mid-walk (LayoutTransition's change listener self-removes).
+            std::vector<View::OnLayoutChangeListener> listeners = mListenerInfo->mOnLayoutChangeListeners;
+            for(auto& ls:listeners){
                 ls(*this,l, t, w, h,oldL,oldT,oldW,oldH);
             }
         }
@@ -8383,6 +8897,11 @@ KeyEvent::DispatcherState* View::getKeyDispatcherState()const{
     return mAttachInfo ? &mAttachInfo->mKeyDispatchState : nullptr;
 }
 
+bool View::dispatchKeyEventPreIme(KeyEvent& event){
+    // AOSP View.java:16518
+    return onKeyPreIme(event.getKeyCode(), event);
+}
+
 bool View::dispatchKeyEvent(KeyEvent&event){
     if(mInputEventConsistencyVerifier)
         mInputEventConsistencyVerifier->onKeyEvent(event,0);
@@ -8462,6 +8981,8 @@ bool View::hasUnhandledKeyListener()const{
 
 void View::addOnUnhandledKeyEventListener(const OnUnhandledKeyEventListener& listener) {
     std::vector<OnUnhandledKeyEventListener>& listeners = getListenerInfo()->mUnhandledKeyListeners;
+    // Same-identity dedup (single-entry remove; see addOnLayoutChangeListener).
+    if (std::find(listeners.begin(), listeners.end(), listener) != listeners.end()) return;
     listeners.push_back(listener);
     if (listeners.size() == 1 && mParent) {
         mParent->incrementChildUnhandledKeyListeners();
@@ -8474,7 +8995,9 @@ void View::removeOnUnhandledKeyEventListener(const OnUnhandledKeyEventListener& 
         auto it=std::find(listeners.begin(),listeners.end(),listener);
         if(it!=listeners.end())
             listeners.erase(it);
-        if (listeners.size()==0) {
+        if (listeners.size()==0 && mParent) {
+            // AOSP null-checks mParent here - a detached view removing its
+            // last fallback listener must not deref (was a null crash).
             mParent->decrementChildUnhandledKeyListeners();
         }
     }
@@ -8513,6 +9036,78 @@ float View::getFrameContentVelocity() const{
     return 0;
 }
 
+// android-36 View.java:2474-2475 / ViewGroup.java:9528 — aconfig reads,
+// folded to static bools defaulting flag-on.
+bool View::sToolkitSetFrameRateReadOnlyFlagValue = true;
+bool View::sToolkitViewGroupFrameRateApiFlagValue = true;
+// android-36 aconfig Flags.enableArrowIconOnHoverWhenClickable() (read by
+// Button/ImageButton/Spinner/TabWidget) — folded to a public static
+// defaulting flag-on so the flag-off CTS flavors can arrange it.
+bool View::sEnableArrowIconOnHoverWhenClickable = true;
+
+/**
+ * Set the preferred frame rate of the view (touch boosting / view velocity /
+ * TextureView input to the frame-rate strategy). android-36 View.java:34427-
+ * 34437: forced-override skip and self-requested flag under the ViewGroup
+ * flag, the store under the read-only flag.
+ */
+void View::setRequestedFrameRate(float frameRate) {
+    if (sToolkitViewGroupFrameRateApiFlagValue && getForcedOverrideFrameRateFlag()) {
+        return;
+    }
+    if (sToolkitSetFrameRateReadOnlyFlagValue) {
+        mPreferredFrameRate = frameRate;
+    }
+    if (sToolkitViewGroupFrameRateApiFlagValue) {
+        // NaN means default — only mark self-requested for real values.
+        setSelfRequestedFrameRateFlag(!std::isnan(mPreferredFrameRate));
+    }
+}
+
+/**
+ * Get the current preferred frame rate — a CATEGORY_* constant or a positive
+ * rate. android-36 View.java:34452-34457: the member under the flag, else 0.
+ */
+float View::getRequestedFrameRate() const {
+    if (sToolkitSetFrameRateReadOnlyFlagValue) {
+        return mPreferredFrameRate;
+    }
+    return 0;
+}
+
+// android-36 View.java:34459-34490 — the propagation seam (ViewGroup
+// overrides to fan out to children) and the two PFLAG4 accessors.
+void View::overrideFrameRate(float frameRate, bool forceOverride) {
+    setForcedOverrideFrameRateFlag(forceOverride);
+    if (forceOverride || !getSelfRequestedFrameRateFlag()) {
+        mPreferredFrameRate = frameRate;
+    }
+}
+
+void View::setForcedOverrideFrameRateFlag(bool forcedOverride) {
+    if (forcedOverride) {
+        mPrivateFlags4 |= PFLAG4_FORCED_OVERRIDE_FRAME_RATE;
+    } else {
+        mPrivateFlags4 &= ~PFLAG4_FORCED_OVERRIDE_FRAME_RATE;
+    }
+}
+
+bool View::getForcedOverrideFrameRateFlag() const {
+    return (mPrivateFlags4 & PFLAG4_FORCED_OVERRIDE_FRAME_RATE) != 0;
+}
+
+void View::setSelfRequestedFrameRateFlag(bool selfRequested) {
+    if (selfRequested) {
+        mPrivateFlags4 |= PFLAG4_SELF_REQUESTED_FRAME_RATE;
+    } else {
+        mPrivateFlags4 &= ~PFLAG4_SELF_REQUESTED_FRAME_RATE;
+    }
+}
+
+bool View::getSelfRequestedFrameRateFlag() const {
+    return (mPrivateFlags4 & PFLAG4_SELF_REQUESTED_FRAME_RATE) != 0;
+}
+
 /** This method is the last chance for the focused view and its ancestors to
   * respond to an arrow key. This is called when the focused view did not
   * consume the key internally, nor could the view system find a new view in
@@ -8529,7 +9124,7 @@ bool View::onKeyShortcut(int keyCode, KeyEvent& event){
     return false;
 }
 
-bool View::onCheckIsTextEditor(){
+bool View::onCheckIsTextEditor() const{
     return false;
 }
 
@@ -8557,6 +9152,13 @@ void View::createContextMenu(ContextMenu& menu) {
     if (mParent != nullptr) {
         mParent->createContextMenu(menu);
     }
+}
+
+void View::createContextMenu(ContextMenu* menu) {
+    if (menu == nullptr) {
+        throw std::invalid_argument("menu must not be null");
+    }
+    createContextMenu(*menu);
 }
 
 ContextMenuInfo* View::getContextMenuInfo() {
@@ -8804,6 +9406,16 @@ bool View::dispatchTouchEvent(MotionEvent&event){
     }
 
     const int actionMasked = event.getActionMasked();
+    // AOSP ViewRootImpl:7918: any ACTION_DOWN hides the window's active
+    // tooltip BEFORE the event reaches the view tree (the tooltip host may
+    // be a different view than the dispatch target) - the CTS
+    // long-click-tooltip-hides-on-click(-elsewhere) arms ride exactly this.
+    if (actionMasked == MotionEvent::ACTION_DOWN && mAttachInfo != nullptr
+            && mAttachInfo->mTooltipHost != nullptr) {
+        View* host = mAttachInfo->mTooltipHost;
+        mAttachInfo->mTooltipHost = nullptr;   // detach first: hideTooltip's
+        host->hideTooltip();                   // teardown re-reads the slot
+    }
     if (mInputEventConsistencyVerifier)
         mInputEventConsistencyVerifier->onTouchEvent(event, 0);
 
@@ -9041,10 +9653,21 @@ bool View::callOnClick() {
 }
 
 bool View::performLongClickInternal(float x, float y){
-    bool handled = false;
+    // android-36 View.java:8157-8183: capture the listener pair BEFORE the
+    // invoke (the callback may remove itself — :8161-8162), then the haptic
+    // gate rides the default-method override (empty = the default's true).
     sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_LONG_CLICKED);
-    if(mListenerInfo && mListenerInfo->mOnLongClickListener){
-        handled = mListenerInfo->mOnLongClickListener(*this);
+    const OnLongClickListener listener = (mListenerInfo != nullptr)
+            ? mListenerInfo->mOnLongClickListener : OnLongClickListener();
+    bool handled = false;
+    bool shouldPerformHapticFeedback = true;
+    if (listener) {
+        handled = listener(*this);
+        if (handled) {
+            // the default method: EMPTY slot = true.
+            shouldPerformHapticFeedback = listener.onLongClickUseDefaultHapticFeedback
+                    ? listener.onLongClickUseDefaultHapticFeedback(*this) : true;
+        }
     }
     if (!handled) {
         const bool isAnchored = !std::isnan(x) && !std::isnan(y);
@@ -9053,11 +9676,15 @@ bool View::performLongClickInternal(float x, float y){
     if((mViewFlags & TOOLTIP)==TOOLTIP){
         if(!handled)handled = showLongClickTooltip((int) x, (int) y);
     }
-    if (handled) {
+    // android-36 :8180-8182 — the gate (menu-shown handled keeps the
+    // default-true arm; only a listener-handled click consults the
+    // override).
+    if (handled && shouldPerformHapticFeedback) {
         performHapticFeedback(HapticFeedbackConstants::LONG_PRESS);
     }
     return handled;
 }
+
 
 bool View::performLongClick(){
    return performLongClickInternal(mLongClickX,mLongClickY);
@@ -9092,12 +9719,16 @@ bool View::performContextClick() {
     return handled;
 }
 
+/* AOSP guards the parent hop (View.java:7615/:7650 - 'mParent != null &&
+ * ...'); the port's unguarded deref crashed every parentless
+ * performLongClick/showContextMenu (the CTS haptic pair's null-parent
+ * arms). */
 bool View::showContextMenu(){
-    return mParent->showContextMenuForChild(this);
+    return mParent != nullptr && mParent->showContextMenuForChild(this);
 }
 
 bool View::showContextMenu(float x, float y){
-    return mParent->showContextMenuForChild(this, x, y);
+    return mParent != nullptr && mParent->showContextMenuForChild(this, x, y);
 }
 
 void View::getHotspotBounds(Rect& outRect) {
@@ -9144,11 +9775,12 @@ void View::checkForLongClick(int delayOffset,int x,int y){
 }
 
 void View::removeTapCallback() {
+    // AOSP View.java:16235 only removeCallbacks — the object is reused for the
+    // next press (the LongPress twin below already kept its object). Deleting
+    // here cost one new/delete pair per tap; ~View frees it (:895).
     if (mPendingCheckForTap != nullptr) {
         mPrivateFlags &= ~PFLAG_PREPRESSED;
         mPendingCheckForTap->removeCallbacks();
-        delete mPendingCheckForTap;
-        mPendingCheckForTap = nullptr;
     }
 }
 
@@ -9378,8 +10010,10 @@ bool View::onTouchEvent(MotionEvent& event){
             mPrivateFlags |= PFLAG_PREPRESSED;
             if(mPendingCheckForTap == nullptr){
                 mPendingCheckForTap = new CheckForTap(this);//Runnable;
-                mPendingCheckForTap->setAnchor(x,y);
             }
+            // Re-anchor EVERY down (AOSP :16085-16087 assigns outside the
+            // null check) — a reused object must not keep tap 1's hotspot.
+            mPendingCheckForTap->setAnchor(x,y);
             mPendingCheckForTap->postDelayed(ViewConfiguration::getTapTimeout());
         }else{
             setPressed(true,x,y);
@@ -9438,7 +10072,13 @@ bool View::onTouchEvent(MotionEvent& event){
 
 void View::postOnAnimation(const Runnable& action){
     if(mAttachInfo){
-        Choreographer::getInstance().postCallback(Choreographer::CALLBACK_ANIMATION,action,nullptr);
+        /* Token = this view: the post parks on the GLOBAL Choreographer queue,
+         * which outlives the tree. AOSP's GC keeps the runnable harmless after
+         * the view dies, but CDROID deletes removed views — View::removeCallbacks
+         * pairs by the same token, and dispatchDetachedFromWindow purges pending
+         * posts by it (a queued ViewPropertyAnimator starter would otherwise run
+         * on freed memory next frame). */
+        Choreographer::getInstance().postCallback(Choreographer::CALLBACK_ANIMATION,action,this);
     }else{
         getRunQueue()->post(action);
     }
@@ -9446,7 +10086,8 @@ void View::postOnAnimation(const Runnable& action){
 
 void View::postOnAnimationDelayed(const Runnable& action, long delayMillis){
     if(mAttachInfo){
-        Choreographer::getInstance().postCallbackDelayed(Choreographer::CALLBACK_ANIMATION,action,nullptr,delayMillis);
+        /* See postOnAnimation: token=this view for removeCallbacks/detach purge. */
+        Choreographer::getInstance().postCallbackDelayed(Choreographer::CALLBACK_ANIMATION,action,this,delayMillis);
     }else{
         getRunQueue()->postDelayed(action,delayMillis);
     }
@@ -9486,7 +10127,9 @@ bool View::removeCallbacks(const Runnable& what){
     if(what!=nullptr){
         if(mAttachInfo){
             mAttachInfo->mHandler->removeCallbacks(what);
-            Choreographer::getInstance().removeCallbacks(Choreographer::CALLBACK_ANIMATION,&what, nullptr);
+            /* Pair with postOnAnimation's token=this (drawable schedules keep
+             * their own &who token — untouched here). */
+            Choreographer::getInstance().removeCallbacks(Choreographer::CALLBACK_ANIMATION,&what,this);
         }
         getRunQueue()->removeCallbacks(what);
     }
@@ -9512,6 +10155,7 @@ ViewOverlay*View::getOverlay(){
 //   For Layout support
 
 void View::requestLayout(){
+    mMeasureCache.clear();
     if(mAttachInfo && mAttachInfo->mViewRequestingLayout==nullptr){
         ViewGroup*viewRoot = getRootView();
         if(viewRoot && viewRoot->isInLayout()){
@@ -9674,25 +10318,37 @@ bool View::resolveLayoutDirection(){
     if (hasRtlSupport()) {
         // Set resolved depending on layout direction
         switch ((mPrivateFlags2 & PFLAG2_LAYOUT_DIRECTION_MASK) >> PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT) {
-        case LAYOUT_DIRECTION_INHERIT:
-            // We cannot resolve yet. LTR is by default and let the resolution happen again
-            // later to get the correct resolved value
-            if (!canResolveLayoutDirection()) return false;
-
-            // Parent has not yet resolved, LTR is still the default
-            if (!mParent->isLayoutDirectionResolved()) return false;
-            if (mParent->getLayoutDirection() == LAYOUT_DIRECTION_RTL) {
+        /* INHERIT resolves from the parent WITHOUT touching the raw field
+         * (AOSP View.java:5914 resolves into mResolvedLayoutDirection and
+         * keeps layoutDirection==INHERIT). The old code wrote the inherited
+         * value into the raw field, destroying the INHERIT marker — the
+         * parent's later RTL change then skipped this child in
+         * ViewGroup::resolveLayoutDirection's isLayoutDirectionInherited()
+         * walk (LayoutDirectionCts.DirectionInheritance red). Parent
+         * unresolved -> LTR (the PFLAG2_LAYOUT_DIRECTION_RESOLVED_LTR bit is
+         * 0, i.e. the cleared state); root -> LOCALE. */
+        case LAYOUT_DIRECTION_INHERIT: {
+            // Root: LOCALE — the real per-locale direction (AOSP root
+            // resolution rides the locale; the early port stubbed this to
+            // permanent LTR because the locale pipeline postdated it).
+            const int resolved = (mParent != nullptr)
+                    ? mParent->getLayoutDirection()
+                    : TextUtils::getLayoutDirectionFromLocale(Locale::getDefault());
+            if (resolved == LAYOUT_DIRECTION_RTL) {
                 mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
             }
             break;
+        }
         case LAYOUT_DIRECTION_RTL:
             mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
             break;
         case LAYOUT_DIRECTION_LOCALE:
-            /*if((LAYOUT_DIRECTION_RTL ==
-                    TextUtils.getLayoutDirectionFromLocale(Locale.getDefault()))) {
+            // Early-port stub (permanent LTR) now wired to the real helper —
+            // the locale pipeline existed but this branch was never connected.
+            if (LAYOUT_DIRECTION_RTL ==
+                    TextUtils::getLayoutDirectionFromLocale(Locale::getDefault())) {
                 mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
-            }*/
+            }
             break;
         default:break;// Nothing to do, LTR by default
         }
@@ -10041,7 +10697,7 @@ bool View::dispatchDragEvent(DragEvent&event){
         (event.mAction == DragEvent::ACTION_DROP) ) {
         // About to deliver an event with coordinates to this view. Notify that now this view
         // has drag focus. This will send exit/enter events as needed.
-        getRootView()->setDragFocus(this, event);
+        ((ViewGroup*)getRootView())->setDragFocus(this, event);
     }
     return callDragEventHandler(event);
 }
@@ -10190,7 +10846,8 @@ Matrix& View::getInverseMatrix() {
 void View::setAnimationMatrix(const Cairo::Matrix* matrix){
     invalidateViewProperty(true, false); // invalidate old bounds
     if (matrix != nullptr){
-        mAnimationMatrix = *matrix;
+        if (mAnimationMatrix) *mAnimationMatrix = *matrix;
+        else mAnimationMatrix.reset(new Cairo::Matrix(*matrix));
         mHasAnimationMatrix = true;
     } else {
         mHasAnimationMatrix = false;
@@ -10203,7 +10860,8 @@ bool View::hasAnimationMatrix() const {
 }
 
 const Cairo::Matrix& View::getAnimationMatrix() const {
-    return mAnimationMatrix;
+    static const Cairo::Matrix kIdentity{1,0,0,1,0,0};
+    return mAnimationMatrix ? *mAnimationMatrix : kIdentity;
 }
 
 float View::getX()const{
@@ -10273,6 +10931,7 @@ void View::setY(float y){
 }
 
 void View::setScaleX(float scaleX){
+    scaleX = sanitizeFloatProperty(scaleX, "ScaleX");
     if(scaleX != getScaleX()){
         scaleX = sanitizeFloatPropertyValue(scaleX, "scaleX");
         invalidateViewProperty(true,false);
@@ -10287,6 +10946,7 @@ float View::getScaleX()const{
 }
 
 void View::setScaleY(float scaleY){
+    scaleY = sanitizeFloatProperty(scaleY, "ScaleY");
     if(scaleY!=getScaleY()){
         scaleY = sanitizeFloatPropertyValue(scaleY, "scaleY");
         invalidateViewProperty(true,false);
@@ -10301,6 +10961,7 @@ float View::getScaleY()const{
 }
 
 void View::setTranslationX(float x){
+    x = sanitizeFloatProperty(x, "TranslationX");
     if(x != getTranslationX()){
         invalidateViewProperty(true,false);
         mRenderNode->setTranslationX(x);
@@ -10316,6 +10977,7 @@ float View::getTranslationX()const{
 }
 
 void View::setTranslationY(float y){
+    y = sanitizeFloatProperty(y, "TranslationY");
     if(y!=getTranslationY()){
         invalidateViewProperty(true,false);
         mRenderNode->setTranslationY(y); 
@@ -10489,11 +11151,13 @@ void View::setTransitionAlpha(float alpha){
 }
 
 const std::string& View::getTransitionName()const{
-    return mTransitionName;
+    static const std::string kEmpty;   // unset callers bind a stable empty (audited: no cross-change storage)
+    return mTransitionName ? *mTransitionName : kEmpty;
 }
 
 void View::setTransitionName(const std::string& name){
-    mTransitionName = name;
+    if (mTransitionName) *mTransitionName = name;
+    else mTransitionName = new std::string(name);
 }
 
 void* View::getWindowId()const{
@@ -10639,7 +11303,8 @@ void View::measure(int widthMeasureSpec, int heightMeasureSpec){
     }
 
     // Suppress sign extension for the low bytes
-    const uint64_t key =(uint64_t(widthMeasureSpec)<<32)|heightMeasureSpec;
+    const int64_t key = ((int64_t)widthMeasureSpec << 32)
+                      | ((int64_t)heightMeasureSpec & 0xffffffffLL);
 
     const bool forceLayout = (mPrivateFlags & PFLAG_FORCE_LAYOUT) == PFLAG_FORCE_LAYOUT;
 
@@ -10658,15 +11323,16 @@ void View::measure(int widthMeasureSpec, int heightMeasureSpec){
         mPrivateFlags &= ~PFLAG_MEASURED_DIMENSION_SET;
 
         resolveRtlPropertiesIfNeeded();
-        auto itc = mMeasureCache.find(key);
-        if ( (itc == mMeasureCache.end()) || forceLayout || sIgnoreMeasureCache ) {
+        const int cacheIndex = (forceLayout || sIgnoreMeasureCache)
+                ? -1 : mMeasureCache.indexOfKey(key);
+        if (cacheIndex < 0) {
             // measure ourselves, this should set the measured dimension flag back
             onMeasure(widthMeasureSpec, heightMeasureSpec);
             mPrivateFlags3 &= ~PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT;
         } else {
-            uint64_t value =itc->second;// mMeasureCache.valueAt(cacheIndex);
+            const int64_t value = mMeasureCache.valueAt(cacheIndex);
             // Casting a long to int drops the high 32 bits, no mask needed
-            setMeasuredDimensionRaw((value>>32),(value&0xFFFFFFFF));
+            setMeasuredDimensionRaw((int)(value >> 32), (int)value);
             mPrivateFlags3 |= PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT;
         }
 
@@ -10680,9 +11346,8 @@ void View::measure(int widthMeasureSpec, int heightMeasureSpec){
 
     mOldWidthMeasureSpec = widthMeasureSpec;
     mOldHeightMeasureSpec = heightMeasureSpec;
-    const uint64_t szMeasured = (uint64_t(mMeasuredWidth)<<32)| mMeasuredHeight;
-    mMeasureCache[key] = szMeasured;//
-    //mMeasureCache.insert(std::pair<Size,Size>(key,szMeasured)); // suppress sign extension
+    mMeasureCache.put(key, ((int64_t)mMeasuredWidth << 32)
+                          | ((int64_t)mMeasuredHeight & 0xffffffffLL));
 }
 
 View::AttachInfo::InvalidateInfo::InvalidateInfo(){
@@ -10732,7 +11397,7 @@ View::AttachInfo::AttachInfo(Context*ctx){
     mDisplay = nullptr;
     mHardwareAccelerated =false;
     mWindowVisibility = VISIBLE;
-    mHasWindowFocus   = true;
+    mHasWindowFocus   = false;   // AOSP AttachInfo default; Window::dispatchWindowFocusChanged maintains it
     mApplicationScale = 1.0f;
     mScalingRequired  = false;
     mIgnoreDirtyState = false;
@@ -11005,7 +11670,12 @@ const std::string View::MeasureSpec::toString(int measureSpec) {
     const int mode = getMode(measureSpec);
     const int size = getSize(measureSpec);
 
+    // AOSP View.java:31471 seeds the builder with "MeasureSpec: ". NOTE:
+    // the seeded-ctor ostringstream makes libstdc++ OVERWRITE the seed from
+    // position 0 (the old "EXACTLY 1ec: " garbage was the seed's tail
+    // surviving the overwrite) - stream the prefix instead.
     std::ostringstream sb;
+    sb << "MeasureSpec: ";
     if (mode == UNSPECIFIED)  sb<<"UNSPECIFIED ";
     else if (mode == EXACTLY) sb<<"EXACTLY ";
     else if (mode == AT_MOST) sb<<"AT_MOST ";
@@ -11017,7 +11687,7 @@ const std::string View::MeasureSpec::toString(int measureSpec) {
 View::BaseSavedState::BaseSavedState(Parcel& source)
     :AbsSavedState(source){
     mSavedData = source.readInt();
-    mStartActivityRequestWhoSaved = source.readString();
+    mStartActivityRequestWhoSaved = new std::string(source.readString());
     mIsAutofilled = source.readBoolean();
     mHideHighlight = source.readBoolean();
     mAutofillViewId = source.readInt();
@@ -11027,14 +11697,38 @@ View::BaseSavedState::BaseSavedState(Parcelable* superState)
    :AbsSavedState(superState){
 }
 
+/* AOSP's null-Parcel forms (View_BaseSavedStateTest.testConstructorNullParcel /
+ * testConstructorNullParcelAndLoader) throw NullPointerException. C++ spells the
+ * null face through pointer overloads; both funnel into the reference ctor after
+ * the null check, so the parse/validation lives in exactly one place. */
+namespace {
+Parcel& requireSavedStateParcel(Parcel* source) {
+    if (source == nullptr) {
+        throw std::invalid_argument("source must not be null");
+    }
+    return *source;
+}
+}
+
+View::BaseSavedState::BaseSavedState(Parcel* source)
+   :BaseSavedState(requireSavedStateParcel(source)){
+}
+
 void View::BaseSavedState::writeToParcel(Parcel& out, int flags) {
     AbsSavedState::writeToParcel(out, flags);
     out.writeInt(mSavedData);
-    out.writeString(mStartActivityRequestWhoSaved);
+    out.writeString(mStartActivityRequestWhoSaved ? *mStartActivityRequestWhoSaved : std::string());
     out.writeBoolean(mIsAutofilled);
     out.writeBoolean(mHideHighlight);
     out.writeInt(mAutofillViewId);
 }
+
+/* AOSP View.BaseSavedState.CREATOR ("android.view.View$BaseSavedState");
+ * ViewTest.testConstructors/CREATOR round-trips through it. The superState
+ * arm reads back as null (AbsSavedState's writeParcelable of EMPTY_STATE
+ * serializes the empty name = VAL_NULL's observable result). */
+REGISTER_PARCEL_CREATOR_NESTED(View::BaseSavedState, ViewBaseSavedState,
+        "android.view.View$BaseSavedState")
 
 ///////////////////////////////////////////////////////////////////////////
 
@@ -11127,6 +11821,15 @@ AccessibilityNodeInfo* View::AccessibilityDelegate::createAccessibilityNodeInfo(
     return host.createAccessibilityNodeInfoInternal();
 }
 
+/* View's own property table — one per owner class (the per-Class registry,
+ * PVH.java:102 shape): TextView/ViewGroup/Drawable hold theirs in their TUs.
+ * The base virtual ofProperty queries this one only. */
+static ClassLoader<Property>& viewProperties() {
+    static ClassLoader<Property> table;
+    return table;
+}
+#define REGISTER_VIEW_PROPERTY(key, expr) REGISTER_PROPERTY_IN(viewProperties, key, expr)
+
 #define VIEW_PROPERTY(PROPNAME, METHOD, PROJ)               \
 namespace {                                                 \
 class prop_##PROJ : public FloatProperty {                  \
@@ -11139,7 +11842,8 @@ public:                                                     \
 };                                                          \
 static  prop_##PROJ INST_##PROJ;        \
 }                                       \
-const FloatProperty*const View::PROJ =&INST_##PROJ;
+const FloatProperty*const View::PROJ =&INST_##PROJ;         \
+REGISTER_VIEW_PROPERTY(PROPNAME, &INST_##PROJ)
 
 VIEW_PROPERTY("translationX",TranslationX, TRANSLATION_X);
 VIEW_PROPERTY("translationY",TranslationY, TRANSLATION_Y);
@@ -11157,5 +11861,116 @@ VIEW_PROPERTY("y",Y, Y);
 VIEW_PROPERTY("z",Z, Z);
 VIEW_PROPERTY("alpha",Alpha, ALPHA);
 VIEW_PROPERTY("transitionAlpha",TransitionAlpha, TRANSITION_ALPHA);
+
+/* Setter-bound entries — AOSP animates these by KVC string (e.g.
+ * ChangeScroll.java's ObjectAnimator.ofInt(view, "scrollX", ...); View.java
+ * defines no Property objects for them). The no-reflection port binds the
+ * names to View's public setters, here in the owner TU. */
+#define DEFINE_FLOATPROPERTY(PROPNAME, METHOD, PROJ)        \
+namespace {                                                 \
+class prop_##PROJ : public Property {                       \
+public:                                                     \
+    prop_##PROJ() : Property(PROPNAME,FLOAT_TYPE) {}        \
+    void set(void*obj,const AnimateValue& v)const override{ \
+        ((View*)obj)->set##METHOD(GET_VARIANT(v,float));    \
+    }                                                       \
+    AnimateValue get(void*obj)const override                \
+            { return ((View*)obj)->get##METHOD(); }         \
+};                                                          \
+static const prop_##PROJ PROJ;        \
+}                                       \
+REGISTER_VIEW_PROPERTY(PROPNAME, (Property*)&PROJ)
+
+#define DEFINE_INTPROPERTY(PROPNAME, METHOD, PROJ)          \
+namespace {                                                 \
+class prop_##PROJ : public Property {                       \
+public:                                                     \
+    prop_##PROJ() : Property(PROPNAME,INT_TYPE) {}          \
+    void set(void*obj,const AnimateValue& v)const override{ \
+        ((View*)obj)->set##METHOD(GET_VARIANT(v,int));      \
+    }                                                       \
+    AnimateValue get(void*obj)const override                \
+            { return ((View*)obj)->get##METHOD(); }         \
+};                                                          \
+static const prop_##PROJ PROJ;        \
+}                                       \
+REGISTER_VIEW_PROPERTY(PROPNAME, (Property*)&PROJ)
+
+DEFINE_FLOATPROPERTY("elevation",Elevation,ELEVATION);
+DEFINE_FLOATPROPERTY("pivotX",PivotX,PIVOT_X);
+DEFINE_FLOATPROPERTY("pivotY",PivotY,PIVOT_Y);
+
+DEFINE_INTPROPERTY("left",Left,LEFT);
+DEFINE_INTPROPERTY("top",Top,TOP);
+DEFINE_INTPROPERTY("right",Right,RIGHT);
+DEFINE_INTPROPERTY("bottom",Bottom,BOTTOM);
+DEFINE_INTPROPERTY("scrollX",ScrollX,SCROLL_X);
+DEFINE_INTPROPERTY("scrollY",ScrollY,SCROLL_Y);
+
+namespace {
+class __BACKGROUND_COLOR:public Property{
+public:
+    __BACKGROUND_COLOR():Property("backgroundColor",COLOR_TYPE){}
+    AnimateValue get(void* object)const override{
+        ColorDrawable*cd = dynamic_cast<ColorDrawable*>(((View*)object)->getBackground());
+        if (cd == nullptr) {
+            LOGE("backgroundColor property: background is not a ColorDrawable");
+            return 0;
+        }
+        return cd->getColor();
+    }
+    void set(void* object,const AnimateValue& value)const override{
+        ColorDrawable*cd = dynamic_cast<ColorDrawable*>(((View*)object)->getBackground());
+        if (cd == nullptr) return;
+        cd->mutate()->setColor(GET_VARIANT(value,int));
+    }
+};
+const __BACKGROUND_COLOR BACKGROUND_COLOR;
+
+class __CLIP_BOUNDS:public Property{
+public:
+    __CLIP_BOUNDS():Property("clipBounds"){}
+    AnimateValue get(void* object)const override{
+        Rect r;
+        ((View*)object)->getClipBounds(r);
+        return r;
+    }
+    void set(void* object,const AnimateValue& value)const override{
+        Rect r = GET_VARIANT(value, Rect);
+        ((View*)object)->setClipBounds(&r);
+    }
+};
+const __CLIP_BOUNDS CLIP_BOUNDS;
+}
+REGISTER_VIEW_PROPERTY("backgroundColor", (Property*)&BACKGROUND_COLOR);
+REGISTER_VIEW_PROPERTY("clipBounds", (Property*)&CLIP_BOUNDS);
+
+/* Base-class lookup: View's own registry only. Derived classes probing their
+ * extra registries fall back here explicitly (the dispatch never re-enters
+ * the base impl on its own). */
+const Property* View::ofProperty(const std::string& propertyName) const {
+    if (propertyName.empty()) return nullptr;
+    const auto* f = viewProperties().find(propertyName);
+    return f ? (*f)() : nullptr;
+}
+
+/* Default-resolver shim: the vtable IS the runtime-class lookup — AOSP
+ * PVH.java:102 keys its cache on target.getClass(); here the virtual
+ * ofProperty dispatch selects the most-derived registry chain. */
+static const Property* viewFamilyProperty(void* target, const std::string& name) {
+    return target ? static_cast<const View*>(target)->ofProperty(name) : nullptr;
+}
+
+/* Static-init handoff: the animation layer's default by-name resolver (the
+ * string-form PVH paths) cannot reach view.h; View seeds the slot instead. */
+static const bool cdroid_view_default_resolver_seeded = [](){
+    Property::defaultResolver = &viewFamilyProperty;
+    return true;
+}();
+
+bool View::registerPropertyForName(const std::string& key,
+        const std::function<Property*()>& factory) {
+    return viewProperties().registerFunction(key, factory);
+}
 
 }//endof namespace

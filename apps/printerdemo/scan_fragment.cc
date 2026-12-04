@@ -3,6 +3,9 @@
  * scan_start -> scan_end), start/stop, and the scan counter (recordScan).
  *********************************************************************************/
 #include <cdroid.h>
+#include "R.h"
+#include "printer_common.h"
+#include <widget/R.h>
 #include <functional>
 #include <fragment/fragment.h>
 #include <fragment/fragmentfactory.h>
@@ -33,14 +36,22 @@ class ScanFragment : public cdroid::Fragment{
     // the dead fragment. The flag is refcounted with its captured copies and flipped in
     // onDestroyView, so a stale callback no-ops without touching `this`.
     std::shared_ptr<bool> mAliveFlag;
-    // DPI Spinner adapter — app-owned (the AdapterView keeps a raw pointer),
-    // freed in onDestroy once the view tree (and its popup ListView) is gone.
-    // onDestroy can be skipped when a back-stack fragment is destroyed without
-    // its full lifecycle, so the dtor frees it too (valgrind: 232B lost at
-    // onViewCreated's `new ArrayAdapter`).
+    // DPI Spinner adapter — app-owned (the AdapterView keeps a raw pointer).
+    // mDpiSpinner is the DETACH HANDLE for it (HomeFragment's printer bar
+    // pattern): non-null only while this view tree is alive — onDestroyView
+    // nulls it when the tree dies (tab-switch retain included; a stale raw
+    // view pointer in the dtor is a virtual call into a freed Spinner).
+    // In the destructor a live handle means the fragment is dying BEFORE its
+    // tree (app exit on this page): setAdapter(nullptr) unregisters both the
+    // AdapterView and the popup's wrap while the adapter is provably alive
+    // and nulls the view's data pointer, so the delete is contract-clean.
     cdroid::ArrayAdapter<std::string>* mDpiAdapter = nullptr;
+    cdroid::Spinner* mDpiSpinner = nullptr;
 public:
-    ~ScanFragment() override { delete mDpiAdapter; }
+    ~ScanFragment() override {
+        if (mDpiSpinner != nullptr) mDpiSpinner->setAdapter(nullptr);
+        delete mDpiAdapter;
+    }
     void onCreate(cdroid::Bundle* savedInstanceState) override{
         cdroid::Fragment::onCreate(savedInstanceState);
         setEnterTransition(new cdroid::Slide(cdroid::Gravity::END));
@@ -52,11 +63,13 @@ public:
     }
     void onViewCreated(cdroid::View* view, cdroid::Bundle*) override{
         cdroid::Fragment::onViewCreated(view, nullptr);
+        mDpiSpinner = nullptr;   // re-derived below; a stale handle must not survive the tree swap
         // DPI Spinner: dropdown of scan resolutions; the selection re-renders the
         // summary line ("彩色 · 300 dpi · PDF").
         cdroid::Spinner* dpi = (cdroid::Spinner*)view->findViewById(printerdemo::R::id::spinner_dpi);
         cdroid::TextView* summary = (cdroid::TextView*)view->findViewById(printerdemo::R::id::scan_summary);
         if(dpi && summary){
+            mDpiSpinner = dpi;   // dtor's detach handle — valid until onDestroyView
             delete mDpiAdapter;   // view re-created: the previous adapter's tree is gone
             mDpiAdapter = new cdroid::ArrayAdapter<std::string>(
                     getContext(), printerdemo::R::layout::spinner_item,
@@ -68,8 +81,8 @@ public:
             dpi->setSelection(kScanDpiDefault);
 
             cdroid::AdapterView::OnItemSelectedListener dpiListener;
-            dpiListener.onItemSelected = [summary](cdroid::AdapterView&, cdroid::View&, int position, long){
-                summary->setText(std::string("彩色 · ") + kScanDpiChoices[position] + " · PDF");
+            dpiListener.onItemSelected = [this, summary](cdroid::AdapterView&, cdroid::View&, int position, long){
+                summary->setText(getContext()->getString(printerdemo::R::string::scan_color, {kScanDpiChoices[position]}) + " · PDF");
             };
             dpi->setOnItemSelectedListener(dpiListener);
         }
@@ -95,17 +108,17 @@ public:
             btn->setOnClickListener([this, ml, btn, status](cdroid::View&){
                 if(!mScanning){
                     mScanning = true;
-                    btn->setText("停止扫描");
-                    status->setText("扫描中…");
-                    status->setTextColor(0xFF188038);
+                    btn->setText(getContext()->getString(printerdemo::R::string::scan_stop));
+                    status->setText(getContext()->getString(printerdemo::R::string::scan_scanning));
+                    status->setTextColor(themedColor(*getContext(), ::printerdemo::R::attr::scanActive, 0xFF188038));
                     mSweep();
                 } else {
                     mScanning = false;
                     ml->setProgressInstant(0.f);
-                    btn->setText("开始扫描");
-                    status->setText("就绪 · Ready");
-                    status->setTextColor(0xFF8A929C);
-                    cdroid::Toast::makeText(getContext(), "扫描完成 · 已保存为 PDF")->show();
+                    btn->setText(getContext()->getString(printerdemo::R::string::scan_start_btn));
+                    status->setText(getContext()->getString(printerdemo::R::string::scan_ready));
+                    status->setTextColor(themedColor(*getContext(), cdroid::R::attr::textColorSecondary, 0xFF8A929C));
+                    cdroid::Toast::makeText(getContext(), getContext()->getString(printerdemo::R::string::scan_done))->show();
                     if(auto* vm = sharedPrinterVM(this)) vm->recordScan(); // bump scan counter
                 }
             });
@@ -114,13 +127,8 @@ public:
     void onDestroyView() override{
         mScanning = false;   // halt the sweep so any pending callback bails before touching ml
         if(mAliveFlag) *mAliveFlag = false;   // ... and that bail itself must not read the dead fragment
+        mDpiSpinner = nullptr;   // tree dying (retain included): retire the dtor's detach handle
         cdroid::Fragment::onDestroyView();
-    }
-    void onDestroy() override{
-        // After the view tree (Spinner + its popup ListView) is destroyed.
-        delete mDpiAdapter;
-        mDpiAdapter = nullptr;
-        cdroid::Fragment::onDestroy();
     }
 };
 REGISTER_FRAGMENT(ScanFragment);

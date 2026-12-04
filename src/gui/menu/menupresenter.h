@@ -1,12 +1,13 @@
 #ifndef __MENU_PRESENTER_H__
 #define __MENU_PRESENTER_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <view/viewgroup.h>
 namespace cdroid{
 class MenuView;
 class MenuBuilder;
 class SubMenuBuilder;
-class MenuPresenter {
+class CDROID_PUBLIC_API MenuPresenter {
 public:
     virtual ~MenuPresenter()=default;
     /**

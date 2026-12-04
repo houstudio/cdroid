@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SAFEITERABLEMAP_H__
 #define __SAFEITERABLEMAP_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.FastSafeIterableMap (internal).
  *
@@ -42,7 +43,7 @@ namespace lifecycle{
 template<typename K, typename V>
 class SafeIterableMap{
 public:
-    struct Entry{
+    struct CDROID_PUBLIC_API Entry{
         K key;
         V value;
         Entry* next = nullptr;

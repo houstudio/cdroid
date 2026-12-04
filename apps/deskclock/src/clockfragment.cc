@@ -5,7 +5,8 @@
 
 #include <content/Locale.h>
 #include <core/calendar.h>
-#include <core/intent.h>
+#include <core/timezone.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 #include <widget/button.h>
 #include <widget/textview.h>
@@ -160,7 +161,7 @@ public:
             // Compute if the city week day matches the weekday of the current timezone.
             std::unique_ptr<Calendar> localCal = Calendar::getInstance();
             std::unique_ptr<Calendar> cityCal = Calendar::getInstance();
-            cityCal->setTimeZone(city.timeZone.getRawOffset() / 1000);
+            cityCal->setTimeZone(*cdroid::TimeZone::getTimeZone(city.timeZone.getID()));
             const bool displayDayOfWeek =
                     localCal->get(Calendar::DAY_OF_WEEK) != cityCal->get(Calendar::DAY_OF_WEEK);
 
@@ -250,6 +251,10 @@ ClockFragment::~ClockFragment() {
     // both null out mCityAdapter.
     uidata::UiDataModel::getUiDataModel().removePeriodicCallback(mQuarterHourUpdater);
     if (mCityAdapter != nullptr) {
+        // The view tree outlives this body (Fragment::~Fragment frees it, and
+        // onDestroyView runs before that too) and the city list's teardown
+        // walk calls back into its adapter - sever the binding before freeing.
+        if (mCityList != nullptr) mCityList->setAdapter(nullptr);
         DataModel::getDataModel().removeCityListener(mCityAdapter->getCityListener());
         delete mCityAdapter;
         mCityAdapter = nullptr;
@@ -323,6 +328,10 @@ void ClockFragment::onDestroyView() {
     DeskClockFragment::onDestroyView();
     uidata::UiDataModel::getUiDataModel().removePeriodicCallback(mQuarterHourUpdater);
     if (mCityAdapter != nullptr) {
+        // The view tree outlives this body (Fragment::~Fragment frees it, and
+        // onDestroyView runs before that too) and the city list's teardown
+        // walk calls back into its adapter - sever the binding before freeing.
+        if (mCityList != nullptr) mCityList->setAdapter(nullptr);
         DataModel::getDataModel().removeCityListener(mCityAdapter->getCityListener());
         delete mCityAdapter;
         mCityAdapter = nullptr;

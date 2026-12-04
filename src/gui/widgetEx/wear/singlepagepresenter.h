@@ -17,6 +17,7 @@
 */
 #ifndef __SINGLE_PAGE_PRESENTER_H__
 #define __SINGLE_PAGE_PRESENTER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/wearablenavigationdrawerpresenter.h>
 #include <string>
 namespace cdroid{
@@ -28,7 +29,7 @@ class Drawable;
 /** Provides a WearableNavigationDrawerPresenter implementation that is designed
  *  for the single page navigation drawer.
  *  androidx.wear.internal.widget.drawer.SinglePagePresenter.java (lines 34-167). */
-class SinglePagePresenter : public WearableNavigationDrawerPresenter {
+class CDROID_PUBLIC_API SinglePagePresenter : public WearableNavigationDrawerPresenter {
 public:
     /** Controls the user interface of a single-page WearableNavigationDrawerView.
         (lines 47-90) */

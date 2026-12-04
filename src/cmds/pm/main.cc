@@ -151,15 +151,27 @@ static bool doInstall(const std::string& pakPath, bool replace) {
     }
 
     // Stage: the binary out of bin/<exe> (0755), the pak itself beside it as
-    // <exe>.pak — the exact pair App probes in its own directory.
-    if (!extractEntry(pakPath, "bin/" + info.exeName, codePath + "/" + info.exeName, 0755)) {
-        removeTree(codePath);
-        return false;
-    }
-    if (!copyFile(pakPath, codePath + "/" + info.exeName + ".pak")) {
-        fprintf(stderr, "Error: cannot stage pak into %s\n", codePath.c_str());
-        removeTree(codePath);
-        return false;
+    // <exe>.pak — the exact pair App probes in its own directory. APK-shaped
+    // payloads with no bin/ entry (ARTEMIS's accessibility helper) stage the
+    // artifact itself as base.apk — AOSP's name for an installed payload —
+    // and register exe-less: nothing am-starts them, the registry entry IS
+    // the product (dumpsys package reads versionCode= out of it).
+    if (info.exeName.empty()) {
+        if (!copyFile(pakPath, codePath + "/base.apk")) {
+            fprintf(stderr, "Error: cannot stage payload into %s\n", codePath.c_str());
+            removeTree(codePath);
+            return false;
+        }
+    } else {
+        if (!extractEntry(pakPath, "bin/" + info.exeName, codePath + "/" + info.exeName, 0755)) {
+            removeTree(codePath);
+            return false;
+        }
+        if (!copyFile(pakPath, codePath + "/" + info.exeName + ".pak")) {
+            fprintf(stderr, "Error: cannot stage pak into %s\n", codePath.c_str());
+            removeTree(codePath);
+            return false;
+        }
     }
 
     // db.add overwrites the existing entry IN PLACE (existing points into the
@@ -368,6 +380,7 @@ int main(int argc, char** argv) {
         printf("package:%s\n", e->pakPath().c_str());
         return 0;
     }
+    // (list -f also prints pakPath() — apk-only entries answer base.apk)
     usage();
     return 1;
 }

@@ -61,15 +61,17 @@ static constexpr int kMaxMessageSize=2048;
 static char msgBoddy[kMaxMessageSize];
 
 static void LogInit() {
-    // A redirected stdout (file/pipe: autotest soaks, valgrind, CI) defaults to
-    // full 4K buffering — a healthy-but-quiet GUI then presents as a hung main
-    // loop and has been misdiagnosed as a deadlock more than once. A tty is
-    // line-buffered already; match that for non-tty sinks (cout rides stdio
-    // while sync_with_stdio holds, so the async path is covered too).
-    static std::once_flag sStdoutMode;
-    std::call_once(sStdoutMode, []() {
-        if (!isatty(fileno(stdout)))
-            setvbuf(stdout, nullptr, _IOLBF, 0);
+    // Diagnostics go to stderr, never stdout: on Android ALOGx writes to
+    // logd and stdout stays the program's own output channel, and CDROID's
+    // adb-facing CLI tools (pm/am/dumpsys — and any tool linking libcdroid)
+    // get their pipes grepped by adb clients. Library static-init logs used
+    // to ride stdout and polluted those pipes before main() could say
+    // anything; stderr is the faithful and safe sink. A redirected stderr
+    // (file/pipe: autotest soaks, valgrind, CI) is unbuffered by C, so a
+    // healthy-but-quiet GUI still cannot present as a hung main loop.
+    static std::once_flag sStderrMode;
+    std::call_once(sStderrMode, []() {
+        setvbuf(stderr, nullptr, _IOLBF, 0);
     });
 #if defined(ASYNC_LOG)&&ASYNC_LOG
     static std::once_flag sInit;
@@ -84,13 +86,36 @@ static void LogInit() {
                 std::string msg;
                 if(dbgMessages.size()==0)dbgMessages.wait_and_pop(msg,INT_MAX);
                 else dbgMessages.try_and_pop(msg);
-                std::cout<<msg;
+                std::cerr<<msg;
             }
         });
         th.detach();
     });
 #endif
 }
+
+namespace cdlog {
+bool LogEnabled(int level, const char* file) {
+    LogInit();
+    if (sModules.empty())
+        return level >= sLogLevel;
+    // Same tag splitFileName derives (basename, extension stripped); the
+    // temporary is short enough for SSO for every real module name.
+    const char* base = file;
+    const char* lastSep = nullptr;
+    for (const char* p = file; *p; ++p)
+        if (*p == '/' || *p == '(' || *p == '\\')
+            lastSep = p;
+    base = lastSep ? lastSep + 1 : file;
+    const char* lastDot = nullptr;
+    for (const char* p = base; *p; ++p)
+        if (*p == '.')
+            lastDot = p;
+    const std::string tag(base, lastDot ? (size_t)(lastDot - base) : strlen(base));
+    auto it = sModules.find(tag);
+    return level >= ((it != sModules.end()) ? it->second : sLogLevel);
+}
+} // namespace cdlog
 
 void LogPrintf(int level,const char*file,const char*func,int line,const char*format,...) {
     va_list args;
@@ -105,14 +130,27 @@ void LogPrintf(int level,const char*file,const char*func,int line,const char*for
     clock_gettime(CLOCK_MONOTONIC,&ts);
     int len1=snprintf(msgBoddy,kMaxMessageSize,"%010ld.%06ld \033[0;32m[%s]\033[0;34m \%s:%d %s",
                       ts.tv_sec,ts.tv_nsec/1000, tag.c_str(),func,line, colors[level]);
+    /* snprintf family returns the WOULD-BE length on truncation: an
+     * unclamped len1 makes the vsnprintf below write past msgBoddy with a
+     * negative (as size_t: huge) bound, and the strcat after it lands in
+     * whatever follows msgBoddy in BSS. On this build that is devs/
+     * screenMargin/devSurfaces (nm-verified, 96 bytes away) — the "%.2f"-ish
+     * garbage that corrupted pool kbuffers and killed processes at window
+     * birth came through here. Clamp after EVERY call; skip the suffix
+     * entirely when there is no room for it. */
+    if(len1<0) len1=0;
+    else if(len1>=kMaxMessageSize) len1=kMaxMessageSize-1;
     va_start(args, format);
-    len1+=vsnprintf(msgBoddy+len1,kMaxMessageSize-len1,format, args);
+    int len2=vsnprintf(msgBoddy+len1,kMaxMessageSize-len1,format, args);
     va_end(args);
-    strcat(msgBoddy+len1,"\033[0m\r\n");
+    if(len2<0) len2=0;
+    else if(len2>=kMaxMessageSize-len1) len2=kMaxMessageSize-len1-1;
+    if(len1+len2 < kMaxMessageSize-8)
+        strcat(msgBoddy+len1+len2,"\033[0m\r\n");
 #if defined(ASYNC_LOG )&&ASYNC_LOG
     dbgMessages.push(msgBoddy);
 #else
-    printf("%s",msgBoddy);
+    fprintf(stderr,"%s",msgBoddy);
 #endif
 }
 
@@ -212,7 +250,7 @@ LogMessage::~LogMessage() {
 #if defined(ASYNC_LOG)&&ASYNC_LOG
         dbgMessages.push(log_entry_);
 #else
-	printf("%s",log_entry_.c_str());
+	fprintf(stderr, "%s", log_entry_.c_str());
 #endif
     }
 }

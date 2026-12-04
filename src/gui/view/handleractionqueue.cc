@@ -42,8 +42,12 @@ void HandlerActionQueue::removeCallbacks(const Runnable& action) {
     size_t j = 0;
     for (size_t i = 0; i < count; i++) {
         if (mActions[i]->matches(action)) {
-            // Remove this action by overwriting it within
-            // this loop or nulling it out later.
+            // Java drops the reference and lets GC collect; here the queue
+            // owns the entry, so free it the moment it is skipped. Freeing
+            // the tail after the compaction loop instead would delete the
+            // stale copies left behind by "mActions[j] = mActions[i]" and
+            // leave dangling survivors in the vector (double free later).
+            delete mActions[i];
             continue;
         }
         if (j != i) {
@@ -55,13 +59,7 @@ void HandlerActionQueue::removeCallbacks(const Runnable& action) {
     }
 
     // The "new" list only has j entries.
-    // Null out any remaining entries.
-    const int finalCount = j;
-    for (; j < count; j++) {
-        delete mActions[j];
-        mActions[j] = nullptr;
-    }
-    mActions.resize(finalCount);
+    mActions.resize(j);
 }
 
 void HandlerActionQueue::executeActions(Handler& handler) {

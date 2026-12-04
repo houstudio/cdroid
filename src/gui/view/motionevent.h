@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MOTION_EVENT_H__
 #define __MOTION_EVENT_H__
+#include <core/cdroidefs.h>
 #include <view/inputevent.h>
 #include <cairomm/matrix.h>
 #include <core/bitset.h>
@@ -34,7 +35,7 @@ namespace cdroid{
 #error "Unsupported compiler"
 #endif
 
-struct PointerCoords {
+struct CDROID_PUBLIC_API PointerCoords {
     enum { MAX_AXES = 30 }; // 30 so that sizeof(PointerCoords) == 128
 
     // Bitfield of axes that are present in this structure.
@@ -42,10 +43,16 @@ struct PointerCoords {
     bool isResampled;
     // Values of axes that are stored in this structure packed in order by axis id
     // for each axis that is present in the structure according to 'bits'.
-    float values[MAX_AXES];
+    float values[MAX_AXES] = {};   // Java zero-init: clear() only zeroes the bit set
 
     void clear();
     bool isEmpty() const;
+
+    // Java zero-initializes every field (JVM object init), so a default
+    // construction is all-zeroes — the stack-garbage "axis structure full"
+    // family died here (POD members left indeterminate otherwise; the
+    // PointerProperties sibling got the same treatment).
+    PointerCoords() { clear(); }
 
     float getAxisValue(int32_t axis) const;
     int setAxisValue(int32_t axis, float value);
@@ -65,7 +72,7 @@ private:
 };
 
 /* Pointer property data.*/
-struct PointerProperties {
+struct CDROID_PUBLIC_API PointerProperties {
     // The id of the pointer.
     int32_t id;
 
@@ -79,9 +86,9 @@ struct PointerProperties {
     void copyFrom(const PointerProperties& other);
 };
 
-std::ostream& operator<<(std::ostream& out, const PointerProperties& properties);
+CDROID_PUBLIC_API std::ostream& operator<<(std::ostream& out, const PointerProperties& properties);
 
-class MotionEvent:public InputEvent{
+class CDROID_PUBLIC_API MotionEvent:public InputEvent{
 public:
     static constexpr size_t MAX_POINTERS = 16;
     enum{
@@ -174,6 +181,10 @@ public:
     };
     enum MotionEventFlag{
         FLAG_WINDOW_IS_OBSCURED = 0x01,
+        /* AOSP MotionEventFlag.CANCELED (MotionEvent.java:523): the pointer
+         * going up was an unintentional touch; setAction(ACTION_CANCEL)
+         * sets it, any other (non ACTION_POINTER_UP) action clears it. */
+        FLAG_CANCELED = 0x20,
         FLAG_WINDOW_IS_PARTIALLY_OBSCURED = 0x2,//static_cast<int32_t>(android::os::MotionEventFlag::WINDOW_IS_PARTIALLY_OBSCURED),
         FLAG_HOVER_EXIT_PENDING = 0x4,//static_cast<int32_t>(android::os::MotionEventFlag::HOVER_EXIT_PENDING),
         FLAG_IS_GENERATED_GESTURE = 0x8,//static_cast<int32_t>(android::os::MotionEventFlag::IS_GENERATED_GESTURE),
@@ -227,6 +238,9 @@ public:
     MotionEvent();
     MotionEvent(const MotionEvent&m);
     MotionEvent*copy()const override{return obtain(*this);}
+    int describeContents() override { return 0; }
+    void writeToParcel(Parcel& dest, int flags) override;
+    static MotionEvent* createFromParcel(Parcel& source);
     void initialize(int deviceId,int source,int displayId,int action,int actionButton,
         int flags, int edgeFlags,int metaState, int buttonState, int classification,
         float xoffset,float yoffset,float xPrecision, float yPrecision,
@@ -273,7 +287,7 @@ public:
     MotionEvent*split(int idBits);
     void setSource(int32_t)override;
     int getType()const override{return INPUT_EVENT_TYPE_MOTION;}
-    inline void setAction(int32_t action) { mAction = action; }
+    void setAction(int32_t action);
     inline int32_t getActionMasked() const { return mAction &ACTION_MASK; }
     int getActionIndex()const{
         return (mAction & ACTION_POINTER_INDEX_MASK) >>  ACTION_POINTER_INDEX_SHIFT;
@@ -284,7 +298,11 @@ public:
     inline nsecs_t getDownTime()const{return mDownTime;}
     inline void setDownTime(nsecs_t downTime){mDownTime = downTime;}
     inline size_t getPointerCount() const { return mPointerProperties.size(); }
-    inline int32_t getFlags() const { return mFlags; }
+    inline int32_t getFlags() const {
+        // 36's nativeGetFlags strips the PRIVATE bits (the orientation
+        // machinery rides in mFlags but is not public-flag surface).
+        return mFlags & ~PRIVATE_FLAG_MASK;
+    }
     inline void setFlags(int32_t flags) { mFlags = flags; }
     inline bool isTainted()const override{return (mFlags&FLAG_TAINTED)!=0;}
     inline void setTainted(bool tainted)override{
@@ -356,8 +374,7 @@ public:
     //////////////////////////////////////////////////////////////////////////////////////////    
     int getPointerProperties(size_t pointerIndex,PointerProperties&pp) const;
     void addSample(nsecs_t eventTime,const PointerCoords*);
-    void offsetLocation(float xOffset, float yOffset);
-    void setLocation(float x,float y);
+    void offsetLocation(float xOffset, float yOffset);    void setLocation(float x,float y);
     void scale(float scaleFactor);
 
     // Apply 3x3 perspective matrix transformation.
@@ -377,6 +394,10 @@ public:
         return mPointerProperties[pointerIndex].toolType;
     }
     inline nsecs_t getEventTime() const override{ return mSampleEventTimes[getHistorySize()]; }
+    /** android-36 MotionEvent.java:2629-2631: the ns face of the CURRENT
+     *  (last) sample - the base reads the first sample's mEventTime, which
+     *  addSample never advances (stale-sample defect, unit-map 2026-10-15). */
+    inline nsecs_t getEventTimeNanos() const override{ return getEventTime()*NS_PER_MS; }
     inline float getPressure(size_t pointerIndex) const {
         return getAxisValue(AXIS_PRESSURE, pointerIndex);
     }
@@ -417,7 +438,7 @@ public:
     static std::string classificationToString(int);
 };
 
-std::ostream& operator<<(std::ostream& out, const MotionEvent& event);
+CDROID_PUBLIC_API std::ostream& operator<<(std::ostream& out, const MotionEvent& event);
 
 }/*endof namespace*/
 #endif/*__MOTION_EVENT_H__*/

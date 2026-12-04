@@ -1,3 +1,4 @@
+#include <core/timezone.h>
 #include <utils.h>
 
 #include <R.h>
@@ -189,7 +190,7 @@ int64_t getNextDay(int64_t timeMillis, const std::vector<int>& zoneRawOffsetMill
     int64_t next = INT64_MAX;
     for (int rawOffset : zoneRawOffsetMillis) {
         std::unique_ptr<Calendar> c = Calendar::getInstance();
-        c->setTimeZone(rawOffset / 1000);
+        c->setTimeZone(*cdroid::TimeZone::getTimeZone(rawOffset));
         c->setTimeInMillis(timeMillis);
 
         // Advance to the next day.

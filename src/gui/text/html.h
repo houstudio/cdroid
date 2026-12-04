@@ -1,5 +1,6 @@
 #ifndef __CDROID_HTML_H__
 #define __CDROID_HTML_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <sstream>
 #include <functional>
@@ -8,7 +9,7 @@ namespace cdroid{
 class Drawable;
 class Editable;
 class XMLReader;
-class Html {
+class CDROID_PUBLIC_API Html {
 public:
     /**
      * Retrieves images for HTML &lt;img&gt; tags.

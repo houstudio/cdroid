@@ -41,7 +41,11 @@ std::map<std::string, std::vector<std::string>> gAppliedDnsLines;
 std::vector<std::string> rewriteResolvConf(const std::vector<std::string>& remove,
                                            const std::vector<std::string>& append) {
     std::vector<std::string> stored;
-    if (access("/etc/resolv.conf", W_OK) != 0) return stored;
+    /* No access() pre-flight: on a read-only rootfs (the SSD2351 image) it
+     * failed silently and the DNS half NEVER applied — name resolution died
+     * with "bad address" while the lease looked healthy. Write directly and
+     * fail LOUDLY instead: when the platform binds a writable resolv.conf
+     * over /etc (tmpfs bind mount) the same write succeeds. */
     std::ifstream in("/etc/resolv.conf");
     std::stringstream existing;
     if (in.is_open()) existing << in.rdbuf();
@@ -70,9 +74,30 @@ std::vector<std::string> rewriteResolvConf(const std::vector<std::string>& remov
         }
         stored.push_back(line);
     }
-    std::ofstream out("/etc/resolv.conf", std::ios::trunc);
-    if (!out.is_open()) return std::vector<std::string>();
+    /* Atomic replace: write a sibling temp file and rename over the target.
+     * A truncating open would destroy the machine's DNS config FIRST — a
+     * failed/short write (full disk, EROFS surfacing late) would leave 0
+     * usable bytes, strictly worse than not writing at all. rename(2) on
+     * the same directory is atomic; on failure the original stands. */
+    const char* const kTarget = "/etc/resolv.conf";
+    const char* const kTemp = "/etc/resolv.conf.cdnet-tmp";
+    std::ofstream out(kTemp, std::ios::trunc);
+    if (!out.is_open()) {
+        IPA_LOGE("resolv.conf: cannot write %s (errno=%d %s) — on a "
+                 "read-only rootfs mount a writable file at %s "
+                 "(e.g. tmpfs bind) or this interface stays DNS-less",
+                 kTemp, errno, strerror(errno), kTarget);
+        return std::vector<std::string>();
+    }
     out << rebuilt;
+    out.flush();
+    out.close();
+    if (!out.good() || rename(kTemp, kTarget) != 0) {
+        IPA_LOGE("resolv.conf: write/rename failed (errno=%d %s); original "
+                 "left untouched", errno, strerror(errno));
+        unlink(kTemp);
+        return std::vector<std::string>();
+    }
     return stored;
 }
 
@@ -240,11 +265,17 @@ void runLeaseRenewalLoop(DhcpClient* client, DhcpClient::Lease& lease,
             std::this_thread::sleep_for(std::chrono::seconds(1));
         if (stop.load()) break;
         DhcpClient::Lease renewed;
-        if (client->renewLease(lease, renewed)) {
+        /* stop propagates INTO the engine: a renewal in flight must yield
+         * promptly so a disconnect-side join never waits out the window. */
+        if (client->renewLease(lease, renewed, 5000, &stop)) {
             lease = renewed;
             applyLease(lease);
-        } else if (client->requestLease(lease)) {
+        } else if (stop.load()) {
+            break;
+        } else if (client->requestLease(lease, 20000, &stop)) {
             applyLease(lease);
+        } else if (stop.load()) {
+            break;
         } else if (onRenewalFailure) {
             onRenewalFailure();
         }

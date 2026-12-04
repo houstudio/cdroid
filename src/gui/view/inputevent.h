@@ -17,10 +17,13 @@
  *********************************************************************************/
 #ifndef __INPUT_EVENT_H__
 #define __INPUT_EVENT_H__
+#include <core/cdroidefs.h>
+#include <core/parcelable.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
 #include <queue>
+#include <mutex>
 typedef int64_t nsecs_t;
 namespace cdroid{
 /*
@@ -81,9 +84,13 @@ enum {
     POLICY_FLAG_PASS_TO_USER = 0x40000000,
 };
 
-class InputEvent{
+class CDROID_PUBLIC_API InputEvent : public Parcelable{
 protected:
-    static constexpr long NS_PER_MS = 1000000;
+    static constexpr int PARCEL_TOKEN_MOTION_EVENT = 1;
+    static constexpr int PARCEL_TOKEN_KEY_EVENT = 2;
+    // Same debt family as SystemClock::NANOS_PER_MS: Java long is 64-bit,
+    // so the port's constant must not ride the C++ long word size.
+    static constexpr int64_t NS_PER_MS = 1000000;
     int32_t mDeviceId;
     int32_t mDisplayId;
     int32_t mSource;
@@ -92,6 +99,9 @@ protected:
     long mSeq;
     static int mNextSeq;
     nsecs_t mEventTime;
+    /* AOSP InputEvent.mRecycled: recycle() throws on a double call; the
+     * flag is cleared again on the obtain path (prepareForReuse). */
+    bool mRecycled = false;
 protected:
     void prepareForReuse();
 public:
@@ -127,14 +137,14 @@ public:
     static std::string sourceToString(int32_t source);
 };
 
-std::ostream& operator<<(std::ostream& out, const InputEvent& event);
+CDROID_PUBLIC_API std::ostream& operator<<(std::ostream& out, const InputEvent& event);
 
 class KeyEvent;
 class MotionEvent;
 /*
  * Input event factory.
  */
-class InputEventFactoryInterface {
+class CDROID_PUBLIC_API InputEventFactoryInterface {
 protected:
     virtual ~InputEventFactoryInterface() { }
 
@@ -148,9 +158,10 @@ public:
 /*
  * An input event factory implementation that maintains a pool of input events.
  */
-class PooledInputEventFactory : public InputEventFactoryInterface {
+class CDROID_PUBLIC_API PooledInputEventFactory : public InputEventFactoryInterface {
 public:
-    PooledInputEventFactory(size_t maxPoolSize = 20);
+    /* AOSP cap is 10 (android-36 KeyEvent.java:1856, MotionEvent.java:1795). */
+    PooledInputEventFactory(size_t maxPoolSize = 10);
     virtual ~PooledInputEventFactory();
 
     virtual KeyEvent* createKeyEvent();
@@ -159,12 +170,27 @@ public:
     void recycle(InputEvent* event);
     static PooledInputEventFactory& getInstance();
 private:
+    /*AOSP model: the Java-level recycler (MotionEvent.java gRecyclerTop
+      under gRecyclerLock, MAX_RECYCLED=10) — one process-wide pool, lock
+      guarded, because obtain/recycle legitimately span threads there
+      (instrumentation injects from test threads). The native
+      PooledInputEventFactory (Input.cpp) stays lock-free only because
+      InputTransport confines it to a single consumer Looper thread — a
+      confinement CDROID does not have: the input-reader thread obtains,
+      the main looper recycles, and the uiautomation/autotest/artemishelper
+      injectors run on their own threads. The former thread_local pools
+      were race-free but never balanced across that flow — producer-thread
+      pools drained to empty (fresh new per event) while the main-thread
+      pool filled once and every recycle past the cap logged "outOf" and
+      deleted. One shared pool restores the reuse cycle; the lock holds
+      for a queue pop/push only, uncontended on the input hot path.*/
     const size_t mMaxPoolSize;
     std::queue<KeyEvent*> mKeyEventPool;
     std::queue<MotionEvent*> mMotionEventPool;
+    mutable std::mutex mPoolLock;
 };
 
-class IdGenerator {
+class CDROID_PUBLIC_API IdGenerator {
 private:
     static constexpr uint32_t SOURCE_SHIFT = 30;
 

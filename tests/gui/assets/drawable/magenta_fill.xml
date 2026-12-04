@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/drawable/magenta_fill.xml (Apache 2.0) — verbatim shape body.
+     The four Icon-setter CTS cases (setDial/setHourHand/setMinuteHand/
+     setSecondHand) all load this drawable. -->
+<shape
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#F0F" />
+</shape>

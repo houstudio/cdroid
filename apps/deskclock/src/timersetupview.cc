@@ -57,12 +57,17 @@ void TimerSetupView::onFinishInflate() {
     int colorControlDisabled = 0xFF757575;
     {
         TypedValue value;
+        // Symbolic ids, not hand-typed constants: the previous 0x01010436/
+        // 0x01010437 were nestedScrollingEnabled (a boolean — value.data 0/1
+        // dyed the divider transparent-black) and windowEnterTransition.
         if (dividerContext.getTheme().resolveAttribute(
-                0x01010436 /* android:colorControlActivated */, &value, true)) {
+                (int) internal::R::attr::colorControlActivated /* 0x0101042a */,
+                &value, true)) {
             colorControlActivated = value.data;
         }
         if (dividerContext.getTheme().resolveAttribute(
-                0x01010437 /* android:colorControlNormal */, &value, true)) {
+                (int) internal::R::attr::colorControlNormal /* 0x01010429 */,
+                &value, true)) {
             colorControlDisabled = value.data;
         }
     }

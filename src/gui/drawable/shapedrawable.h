@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __SHAPE_DRAWABLE_H__
 #define __SHAPE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <drawable/shape.h>
 #include <content/typedarray.h>
 
 namespace cdroid{
 
-class ShapeDrawable:public Drawable{
+class CDROID_PUBLIC_API ShapeDrawable:public Drawable{
 private:
     class ShapeState:public std::enable_shared_from_this<ShapeState>,public ConstantState{
     public:

@@ -32,6 +32,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_LAYOUT_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_LAYOUT_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -47,10 +48,10 @@
 #include <widgetEx/constraintlayout/core/motion/motion.h>
 #include <view/choreographer.h> // FrameCallback — drives the spring by real frame time
 #include <widgetEx/constraintlayout/core/motion/motionwidget.h>
+#include <animation/valueanimator.h>
 
 namespace cdroid {
 
-class ValueAnimator;
 class MotionEvent;
 class SpringStopEngine;
 class StopLogicEngine;
@@ -58,7 +59,7 @@ class MotionKeyAttributes;
 class MotionKeyPosition;
 class KeyFrames;
 
-class MotionLayout : public ConstraintLayout {
+class CDROID_PUBLIC_API MotionLayout : public ConstraintLayout {
   public:
     MotionLayout(Context*ctx);   // AOSP MotionLayout(Context)
     MotionLayout(Context* ctx, const AttributeSet* attrs);
@@ -269,10 +270,10 @@ class MotionLayout : public ConstraintLayout {
     int mEndState = -1;     // current transition's end ConstraintSet id
     float mProgress = 0.0f;
     int64_t mTransitionDuration = 400;
-    ValueAnimator* mAnimator = nullptr;
-    // Generation token for animateTo's completion listener: cancel() fires onAnimationEnd
-    // synchronously, so replacing the animator must retire the old listener (its "completion"
-    // would teleport the progress to the abandoned target and fire a bogus transitionCompleted).
+    sp<ValueAnimator> mAnimator;
+    // Generation token for animateTo's completion listener: a superseded
+    // end event must not teleport the progress to the abandoned target
+    // (fires a bogus transitionCompleted).
     int64_t mAnimatorGeneration = 0;
     std::unique_ptr<SpringStopEngine> mSpringEngine;
     // The spring is driven by a Choreographer frame callback (real frame time), not a ValueAnimator.

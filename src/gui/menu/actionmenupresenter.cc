@@ -23,11 +23,54 @@
 #include <menu/actionmenuview.h>
 #include <menu/actionmenuitemview.h>
 #include <menu/actionmenupresenter.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/handler.h>
 #include <core/looper.h>
 namespace cdroid{
 using namespace cdroid::internal;
+
+ActionMenuPresenter::~ActionMenuPresenter() {
+    // No GC. Popups first: a showing overflow/submenu popup self-deletes only
+    // through its dismiss listener, so dismiss it here while the container
+    // and menu are still alive (both outlive this delete in ~ActionMenuView).
+    // A still-queued open-runnable means its popup was never shown — pull the
+    // post and free the popup the closure captured raw.
+    if (mPostedOpenRunnable != nullptr && mContainer != nullptr) {
+        mContainer->removeCallbacks(mPostedOpenRunnable);
+    }
+    // The last setMenuView registration: setMenuView only removes when a NEW
+    // view replaces the old one, so the presenter dying with a live menu view
+    // stranded one copy on it (+68 attach13 ledger, 11-05).
+    if (mContainer != nullptr) {
+        mContainer->removeOnAttachStateChangeListener(mAttachStateChangeListener);
+    }
+    mPostedOpenRunnable = nullptr;
+    delete mPendingPopup;
+    mPendingPopup = nullptr;
+    if (mOverflowPopup != nullptr) mOverflowPopup->dismiss();
+    if (mActionButtonPopup != nullptr) mActionButtonPopup->dismiss();
+
+    // The overflow button: if it never got attached (updateMenuView), the
+    // ActionMenuView's child sweep never sees it — free it here. While
+    // attached the container owns it (the sweep in ~ViewGroup runs after
+    // ~ActionMenuView's delete of this presenter, so deleting an attached
+    // button here would double-free in that sweep).
+    if (mOverflowButton != nullptr && mOverflowButton->getParent() == nullptr) {
+        delete mOverflowButton;
+    }
+
+    // In-flight item animations: AOSP lets GC reclaim the infos (and their
+    // animators). The vector is emptied BEFORE the cancels — each cancel
+    // fires its end listener, which would otherwise erase from the vector
+    // this loop walks. The info's sp frees its animator.
+    std::vector<ItemAnimationInfo*> running = mRunningItemAnimations;
+    mRunningItemAnimations.clear();
+    for (ItemAnimationInfo* info : running) {
+        info->animator->cancel();
+        delete info;
+    }
+}
 
 ActionMenuPresenter::ActionMenuPresenter(Context* context)
     :BaseMenuPresenter(context, R::layout::action_menu_layout, R::layout::action_menu_item_layout){
@@ -36,6 +79,10 @@ ActionMenuPresenter::ActionMenuPresenter(Context* context)
     mOpenSubMenuId = 0;
     mWidthLimitSet = false;
     mStrictWidthLimit= false;
+    // AOSP field default (ActionMenuPresenter.java:79): Java false. Missed by
+    // this ctor's manual defaults; flagActionItems() reads it before any
+    // setExpandedActionViewsExclusive() call on the never-configured path.
+    mExpandedActionViewsExclusive = false;
     mReserveOverflow = false;
     mPendingOverflowIconSet = false;
     mOverflowButton= nullptr;
@@ -89,22 +136,21 @@ void ActionMenuPresenter::initForMenu(Context* context, MenuBuilder* menu) {
         }
         width -= mOverflowButton->getMeasuredWidth();
     } else {
-        mOverflowButton = nullptr;
+        // AOSP nulls the reference; without GC this presenter keeps owning
+        // the button it created — detach (the container's sweep stops
+        // covering it) and free it here.
+        if (mOverflowButton != nullptr) {
+            ViewGroup* parent = (ViewGroup*) mOverflowButton->getParent();
+            if (parent != nullptr) parent->removeView(mOverflowButton);
+            delete mOverflowButton;
+            mOverflowButton = nullptr;
+        }
     }
 
     mActionItemWidthLimit = width;
 
     mMinCellSize = (int) (ActionMenuView::MIN_CELL_SIZE * context->getDisplayMetrics().density);
 }
-
-/*void ActionMenuPresenter::onConfigurationChanged(Configuration newConfig) {
-    if (!mMaxItemsSet) {
-        mMaxItems = context->getDisplayMetrics().widthPixels/120;//ActionBarPolicy.get(mContext).getMaxActionButtons();
-    }
-    if (mMenu != nullptr) {
-        mMenu->onItemsChanged(true);
-    }
-}*/
 
 void ActionMenuPresenter::setWidthLimit(int width, bool strict) {
     mWidthLimit = width;
@@ -255,7 +301,9 @@ void ActionMenuPresenter::runItemAnimations() {
                 als.onAnimationEnd =[this](Animator&animation,bool isReverse){
                     for (auto it= mRunningItemAnimations.begin();it!=mRunningItemAnimations.end(); it++) {
                         if ((*it)->animator == &animation) {
+                            ItemAnimationInfo* done = *it;
                             mRunningItemAnimations.erase(it);
+                            delete done;   // frees the animator too (info dtor)
                             break;
                         }
                     }
@@ -284,7 +332,9 @@ void ActionMenuPresenter::runItemAnimations() {
             als.onAnimationEnd=[this,menuItemLayoutInfoPre](Animator&animation,bool isReverse){
                 for (auto it=mRunningItemAnimations.begin();it!=mRunningItemAnimations.end(); it++) {
                     if ((*it)->animator == &animation) {
+                        ItemAnimationInfo* done = *it;
                         mRunningItemAnimations.erase(it);
+                        delete done;   // frees the animator too (info dtor)
                         break;
                     }
                 }
@@ -316,7 +366,9 @@ void ActionMenuPresenter::runItemAnimations() {
             als.onAnimationEnd=[this](Animator&animation,bool isReverse){
                 for (auto it=mRunningItemAnimations.begin(); it != mRunningItemAnimations.end(); it++) {
                     if ((*it)->animator == &animation) {
+                        ItemAnimationInfo* done = *it;
                         mRunningItemAnimations.erase(it);
+                        delete done;   // frees the animator too (info dtor)
                         break;
                     }
                 }
@@ -463,6 +515,7 @@ bool ActionMenuPresenter::showOverflowMenu() {
     if (mReserveOverflow && !isOverflowMenuShowing() && (mMenu != nullptr) && (mMenuView != nullptr) &&
             (mPostedOpenRunnable == nullptr) && !mMenu->getNonActionItems().empty()) {
         OverflowPopup* popup = new OverflowPopup(mContext, mMenu, mOverflowButton, this,true);
+        mPendingPopup = popup;
         mPostedOpenRunnable = [this,popup](){//new OpenOverflowRunnable(popup);
             if (mMenu != nullptr) {
                 mMenu->changeMenuMode();
@@ -470,7 +523,12 @@ bool ActionMenuPresenter::showOverflowMenu() {
             View* menuView = (View*) mMenuView;
             if (menuView != nullptr && /*menuView->getWindowToken() != nullptr &&*/ popup->tryShow()) {
                 mOverflowPopup = popup;
+            } else {
+                // Never shown: this closure was its only owner (AOSP leans
+                // on GC) — free it instead of orphaning it.
+                delete popup;
             }
+            mPendingPopup = nullptr;
             mPostedOpenRunnable = nullptr;
         };
         // Post this for later; we might still need a layout for the anchor to be right.
@@ -494,6 +552,10 @@ bool ActionMenuPresenter::hideOverflowMenu() {
     if ((mPostedOpenRunnable != nullptr) && (mMenuView != nullptr)) {
         /*((View*) mMenuView)*/mContainer->removeCallbacks(mPostedOpenRunnable);
         mPostedOpenRunnable = nullptr;
+        // The queued closure was the popup's only owner (AOSP drops the
+        // runnable and lets GC take it).
+        delete mPendingPopup;
+        mPendingPopup = nullptr;
         return true;
     }
 
@@ -607,6 +669,13 @@ bool ActionMenuPresenter::flagActionItems() {
                 seenGroups.put(groupId, true);
             }
             item->setIsActionButton(true);
+            /* AOSP's GC discards this measure-only probe view once
+             * flagActionItems returns; here the probe is freed on the spot -
+             * unless getItemView handed back the item's OWN setActionView
+             * instance (that one belongs to the item, not to us). */
+            if (item->getActionView() == nullptr || item->hasCollapsibleActionView()) {
+                delete v;
+            }
         } else if (item->requestsActionButton()) {
             // Items in a group with other items that already have an action slot
             // can break the max actions rule, but not the width limit.
@@ -631,6 +700,12 @@ bool ActionMenuPresenter::flagActionItems() {
                 widthLimit -= measuredWidth;
                 if (firstActionWidth == 0) {
                     firstActionWidth = measuredWidth;
+                }
+                /* Same measure-only probe ownership as the requires arm
+                 * above: free the fresh view; the item's own actionView
+                 * instance (when one is set) is the item's to keep. */
+                if (item->getActionView() == nullptr || item->hasCollapsibleActionView()) {
+                    delete v;
                 }
 
                 if (mStrictWidthLimit) {
@@ -673,21 +748,32 @@ void ActionMenuPresenter::onCloseMenu(MenuBuilder* menu, bool allMenusAreClosing
 }
 
 Parcelable* ActionMenuPresenter::onSaveInstanceState() {
-    //SavedState* state = new SavedState();
-    //state->openSubMenuId = mOpenSubMenuId;
-    return nullptr;//state;
+    // AOSP ActionMenuPresenter.java:774 — a bare SavedState, no super chain.
+    SavedState* state = new SavedState();
+    state->openSubMenuId = mOpenSubMenuId;
+    state->setParcelName("android.widget.ActionMenuPresenter$SavedState");
+    return state;
 }
 
 void ActionMenuPresenter::onRestoreInstanceState(Parcelable& state) {
-    /*SavedState& saved = (SavedState&) state;
-    if (saved.openSubMenuId > 0) {
-        MenuItem* item = mMenu->findItem(saved.openSubMenuId);
+    // AOSP casts raw (a wrong type would CCE); the port lenient-casts and
+    // skips — same observable result for the states this presenter writes.
+    auto* saved = dynamic_cast<SavedState*>(&state);
+    if (saved == nullptr) return;
+    if (saved->openSubMenuId > 0 && mMenu != nullptr) {
+        MenuItem* item = mMenu->findItem(saved->openSubMenuId);
         if (item != nullptr) {
-            SubMenuBuilder* subMenu = (SubMenuBuilder*) item->getSubMenu();
-            onSubMenuSelected(subMenu);
+            SubMenuBuilder* subMenu = dynamic_cast<SubMenuBuilder*>(item->getSubMenu());
+            if (subMenu != nullptr) {
+                onSubMenuSelected(subMenu);
+            }
         }
-    }*/
+    }
 }
+
+// AOSP ActionMenuPresenter.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(ActionMenuPresenter::SavedState, ActionMenuPresenterSavedState,
+        "android.widget.ActionMenuPresenter$SavedState")
 
 void ActionMenuPresenter::onSubUiVisibilityChanged(bool isVisible) {
     if (isVisible) {
@@ -919,10 +1005,16 @@ ActionMenuPresenter::MenuItemLayoutInfo::MenuItemLayoutInfo(View* view, bool pre
     this->view = view;
 }
 
-ActionMenuPresenter::ItemAnimationInfo::ItemAnimationInfo(int id, MenuItemLayoutInfo* info, Animator* anim, int animType) {
+ActionMenuPresenter::ItemAnimationInfo::ItemAnimationInfo(int id, MenuItemLayoutInfo* info, sp<Animator> anim, int animType) {
     this->id = id;
     menuItemLayoutInfo = info;
-    animator = anim;
+    animator = std::move(anim);
     this->animType = animType;
+}
+
+ActionMenuPresenter::ItemAnimationInfo::~ItemAnimationInfo() {
+    // animator is sp-held: released here (the end-listener's `delete done`
+    // path) after the end unwind — the base's conditional self-pin owns
+    // the dispatch window.
 }
 }/*endof namespace*/

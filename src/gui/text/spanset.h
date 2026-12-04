@@ -1,8 +1,9 @@
 #ifndef __SPAN_SET_H__
 #define __SPAN_SET_H__
+#include <core/cdroidefs.h>
 #include <core/predicate.h>
 namespace cdroid{
-class SpanSet{
+class CDROID_PUBLIC_API SpanSet{
 public:
     int numberOfSpans;
     const SpanFilter classType;
@@ -10,13 +11,17 @@ public:
     std::vector<int> spanStarts;
     std::vector<int> spanEnds;
     std::vector<int> spanFlags;
+private:
+    // Reused getSpans scratch (by-value API cost a temp vector per init).
+    std::vector<const ParcelableSpan*> mAllSpans;
 public:
     SpanSet(const SpanFilter&type):classType(type){
         numberOfSpans = 0;
     }
 
     void init(Spanned* spanned, int start, int limit) {
-        auto allSpans = spanned->getSpans(start, limit, classType);
+        spanned->getSpansInto(start, limit, classType, mAllSpans);
+        const auto& allSpans = mAllSpans;
         const auto length = allSpans.size();
 
         if (length > 0 && (spans.empty() || spans.size() < length)) {
@@ -77,6 +82,7 @@ public:
         if (!spans.empty()) {
             std::fill(spans.begin(),spans.end(),nullptr);
         }
+        mAllSpans.clear();   // drop stale span pointers (capacity kept)
     }
 };
 }/**/

@@ -20,13 +20,11 @@
 #include <gui_features.h>
 #include <cstring>
 
-#ifdef ENABLE_I18N
 // The i18n engine stays behind this translation unit: nothing below leaks
 // past the public header (apps include <content/dateformatsymbols.h> only).
 #include <content/i18nbridge.h>
 #include <content/i18n/data_resource.h>
 #include <content/i18n/date_time_data.h>
-#endif
 
 namespace cdroid{
 
@@ -151,13 +149,13 @@ void DateFormatSymbols::loadDefaults() {
     tinyStandAloneWeekdays = tinyWeekdays;
 }
 
-#ifdef ENABLE_I18N
 void DateFormatSymbols::loadFromI18n(const Locale& locale) {
     // Same loading sequence as i18n's DateTimeFormatImpl::Init: DataResource
     // pulls the locale's pools out of i18n.dat, DateTimeData splits them.
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return;
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return;
+    const i18n::DataResource& resource = localeResource->resource;
 
     char* timeSeparator = resource.GetString(i18n::DataResourceType::TIME_SEPARATOR);
     char* defaultHour   = resource.GetString(i18n::DataResourceType::DEFAULT_HOUR);
@@ -225,11 +223,6 @@ void DateFormatSymbols::loadFromI18n(const Locale& locale) {
     tinyStandAloneWeekdays = tinyWeekdays;
     // Era names (BC/AD) have no pool in i18n.dat; the English table stands.
 }
-#else
-void DateFormatSymbols::loadFromI18n(const Locale&) {
-    // i18n engine disabled at build time: keep the English defaults.
-}
-#endif
 
 const std::vector<std::string>& DateFormatSymbols::getEras()const{ return eras; }
 const std::vector<std::string>& DateFormatSymbols::getMonths()const{ return months; }

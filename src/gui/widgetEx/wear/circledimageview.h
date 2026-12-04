@@ -17,6 +17,7 @@
 */
 #ifndef __CIRCLED_IMAGE_VIEW_H__
 #define __CIRCLED_IMAGE_VIEW_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <core/rect.h>
 #include <core/attributeset.h>
@@ -30,7 +31,7 @@ class ColorStateList;
 
 // Line-aligned port of androidx.wear.widget.CircledImageView
 // (CircledImageView.java:52-800). An image view surrounded by a circle.
-class CircledImageView:public View{
+class CDROID_PUBLIC_API CircledImageView:public View{
 public:
     CircledImageView(Context* context);
     CircledImageView(Context* context,const AttributeSet* attrs);

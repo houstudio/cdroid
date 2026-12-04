@@ -15,9 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <utility>
 #include <core/context.h>
 #include <widgetEx/flexbox/flexboxlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 //REF:https://github.com/google/flexbox-layout/tree/main
 namespace cdroid{
@@ -150,7 +153,7 @@ void FlexboxLayout::measureHorizontal(int widthMeasureSpec, int heightMeasureSpe
 
     mFlexLinesResult->reset();
     mFlexboxHelper->calculateHorizontalFlexLines(mFlexLinesResult, widthMeasureSpec,heightMeasureSpec);
-    mFlexLines = mFlexLinesResult->mFlexLines;
+    mFlexLines = std::move(mFlexLinesResult->mFlexLines);   // Java: reference handoff (no deep element copy)
 
     mFlexboxHelper->determineMainSize(widthMeasureSpec, heightMeasureSpec);
 
@@ -195,7 +198,7 @@ void FlexboxLayout::measureVertical(int widthMeasureSpec, int heightMeasureSpec)
     mFlexLines.clear();
     mFlexLinesResult->reset();
     mFlexboxHelper->calculateVerticalFlexLines(mFlexLinesResult, widthMeasureSpec,heightMeasureSpec);
-    mFlexLines = mFlexLinesResult->mFlexLines;
+    mFlexLines = std::move(mFlexLinesResult->mFlexLines);   // Java: reference handoff (no deep element copy)
 
     mFlexboxHelper->determineMainSize(widthMeasureSpec, heightMeasureSpec);
     mFlexboxHelper->determineCrossSize(widthMeasureSpec, heightMeasureSpec,getPaddingLeft() + getPaddingRight());

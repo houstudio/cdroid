@@ -26,7 +26,9 @@
 #include <content/assetmanager.h>           // the wrapper (getIdentifier seam)
 #include <content/androidfw/attributeresolution.h>  // STYLE_* wire slots
 #include <content/typedvalue.h>      // TypedValue (getResolved reference resolution)
+#include <content/configuration.h>   // Configuration::nativeConfigToJavaConfig
 #include <content/resources.h>            // Resources (mResources: getDrawable/loadComplexColor/getString)
+#include <core/pools.h>                 // Pools::SimplePool (TypedArray shell pool)
 #include <drawable/colordrawable.h>    // ColorDrawable
 #include <drawable/colorstatelist.h>   // ColorStateList
 #include <cstring>
@@ -82,16 +84,37 @@ TypedArray::TypedArray(const AssetManager2* am2, const StyledAttr* vals, size_t 
                        const ResXMLTree* xmlSrc, float density, const Resources* res,
                        const Resources::Theme* theme)
     : mAm(am2), mVals(vals), mCount(count), mXml(xmlSrc),
-      mDensity(density), mResources(res),
-      mTheme(theme ? std::make_shared<Resources::Theme>(*theme) : nullptr) {}
+      mDensity(density), mResources(res) {
+    setThemeSnapshot(theme);
+}
 
-TypedArray::TypedArray(const AssetManager2* am2, std::vector<StyledAttr>&& vals,
+namespace {
+// Plan-B buffer pool: recycled StyledAttr element buffers, LIFO, bounded.
+// Inflation runs on the UI thread, so a thread_local stack serves it without
+// locking; other threads simply get their own. AOSP counterpart: the
+// per-Resources SynchronizedPool<TypedArray> whose arrays resize-only-grow
+// (Resources.java:156, TypedArray.obtain/resize).
+constexpr size_t kStyledRecycleCap = 5;   // AOSP pool depth (Resources.java:156)
+std::vector<std::vector<StyledAttr>>& styledRecycle() {
+    static thread_local std::vector<std::vector<StyledAttr>> pool;
+    return pool;
+}
+} // namespace
+
+TypedArray::TypedArray(const AssetManager2* am2, const std::vector<StyledAttr>& vals,
                        const ResXMLTree* xmlSrc, float density, const Resources* res,
                        const Resources::Theme* theme)
-    : mAm(am2), mOwned(new std::vector<StyledAttr>(std::move(vals))),
-      mVals(mOwned->data()), mCount(mOwned->size()),
-      mXml(xmlSrc), mDensity(density), mResources(res),
-      mTheme(theme ? std::make_shared<Resources::Theme>(*theme) : nullptr) {}
+    : mAm(am2), mXml(xmlSrc), mDensity(density), mResources(res) {
+    setThemeSnapshot(theme);
+    auto& pool = styledRecycle();
+    if (!pool.empty()) {
+        mOwned = std::move(pool.back());
+        pool.pop_back();
+    }
+    mOwned.assign(vals.begin(), vals.end());   // fills into retained capacity
+    mVals = mOwned.data();
+    mCount = mOwned.size();
+}
 
 // AM2 switch bridge: one AttributeResolution wire block -> StyledAttr[]. The
 // wire slots are the AOSP TypedArray mData layout (STYLE_* in
@@ -107,6 +130,7 @@ void styledAttrsFromBlocks(const uint32_t* values, size_t count, StyledAttr* out
         attr.value.dataType = (uint8_t)slot[STYLE_TYPE];
         attr.value.data = slot[STYLE_DATA];
         attr.resourceId = slot[STYLE_RESOURCE_ID];
+        attr.changingConfigurations = slot[STYLE_CHANGING_CONFIGURATIONS];
         const uint8_t type = attr.value.dataType;
         attr.set = (type != Res_value::TYPE_NULL) || (slot[STYLE_DATA] == Res_value::DATA_NULL_EMPTY);
         // The wire slot carries the JAVA cookie (raw cookie + 1; 0xFFFFFFFF
@@ -123,7 +147,122 @@ void styledAttrsFromBlocks(const uint32_t* values, size_t count, StyledAttr* out
 }
 
 TypedArray::~TypedArray() {
-    delete mOwned;
+    destroyThemeSnapshot();   // before the early return below: it runs for non-owning arrays too
+    if (mOwned.capacity() == 0) return;   // non-owning: nothing to recycle
+    auto& pool = styledRecycle();
+    if (pool.size() < kStyledRecycleCap) pool.push_back(std::move(mOwned));
+    // over cap: the buffer frees naturally (transient huge layout)
+}
+
+// --- Shell pool (AOSP TypedArray.obtain()/recycle(); Resources.java's
+// SynchronizedPool<TypedArray> — same citation as styledRecycle above) ---
+// Bounded pool of recycled LIVE shells (ViewLocationHolder / VelocityTracker
+// idiom): obtain() pops one and re-targets it in place (or allocates fresh);
+// TypedArrayPtr's deleter routes the shell through recycle(), which resets it
+// and releases it back — deleted on overflow, and the pool destructor deletes
+// whatever stayed parked. Warm inflation then allocates neither shell nor
+// StyledAttr buffer. SynchronizedPool (not SimplePool) because the
+// single-UI-thread premise does not hold here: AsyncLayoutInflater's
+// InflateThread inflates on its own thread (asyncinflater.cc runInner) and
+// races the UI thread's obtains — AOSP's own TypedArray pool is the
+// synchronized one; the uncontended lock is noise next to attribute
+// resolution.
+namespace {
+constexpr int kShellPoolCap = 8;   // bounded; covers realistic inflate nesting (a view inflating a
+                                   // drawable inflating a state list holds ~3 arrays concurrently)
+Pools::SynchronizedPool<TypedArray>& shellPool() {
+    static Pools::SynchronizedPool<TypedArray> pool(kShellPoolCap);
+    return pool;
+}
+} // namespace
+
+void TypedArrayPoolDeleter::operator()(TypedArray* ta) const {
+    ta->recycle();
+}
+
+TypedArrayPtr TypedArray::obtain(const AssetManager2* am2, const StyledAttr* vals, size_t count,
+                                 const ResXMLTree* xmlSrc, float density,
+                                 const Resources* res, const Resources::Theme* theme) {
+    TypedArray* shell = shellPool().acquire();
+    if (shell == nullptr) {
+        return TypedArrayPtr(new TypedArray(am2, vals, count, xmlSrc, density, res, theme));
+    }
+    shell->retarget(am2, vals, count, xmlSrc, density, res, theme);
+    return TypedArrayPtr(shell);
+}
+
+TypedArrayPtr TypedArray::obtain(const AssetManager2* am2, const std::vector<StyledAttr>& vals,
+                                 const ResXMLTree* xmlSrc, float density,
+                                 const Resources* res, const Resources::Theme* theme) {
+    TypedArray* shell = shellPool().acquire();
+    if (shell == nullptr) {
+        return TypedArrayPtr(new TypedArray(am2, vals, xmlSrc, density, res, theme));
+    }
+    shell->retarget(am2, vals, xmlSrc, density, res, theme);
+    return TypedArrayPtr(shell);
+}
+
+void TypedArray::recycle() {
+    // AOSP TypedArray.recycle(): reset the shell, then hand it to the bounded
+    // pool — deleted on overflow (VelocityTracker::recycle idiom). Called by
+    // TypedArrayPoolDeleter; a second recycle() on the same shell (manual call
+    // plus the deleter) would be caller misuse, as in AOSP.
+    destroyThemeSnapshot();
+    if (mOwned.capacity() != 0) {   // same seam as ~TypedArray
+        auto& pool = styledRecycle();
+        if (pool.size() < kStyledRecycleCap) {
+            pool.push_back(std::move(mOwned));   // buffer parks in its own pool
+        } else {
+            mOwned.clear();   // buffer pool full: keep the (empty) vector, capacity reused next time
+        }
+    }
+    mAm = nullptr;
+    mVals = nullptr;
+    mCount = 0;
+    mXml = nullptr;
+    mDensity = 0.f;
+    mResources = nullptr;
+    if (!shellPool().release(this)) {
+        delete this;   // pool full: the shell dies (its dtor frees any retained buffer)
+    }
+}
+
+void TypedArray::retarget(const AssetManager2* am2, const StyledAttr* vals, size_t count,
+                          const ResXMLTree* xmlSrc, float density,
+                          const Resources* res, const Resources::Theme* theme) {
+    // Non-owning form: drop any buffer the recycled shell still holds (the
+    // buffer-pool-full path in recycle() keeps the capacity), then point at
+    // the caller's entries.
+    mAm = am2;
+    mVals = vals;
+    mCount = count;
+    mXml = xmlSrc;
+    mDensity = density;
+    mResources = res;
+    mOwned = std::vector<StyledAttr>();
+    setThemeSnapshot(theme);
+}
+
+void TypedArray::retarget(const AssetManager2* am2, const std::vector<StyledAttr>& vals,
+                          const ResXMLTree* xmlSrc, float density,
+                          const Resources* res, const Resources::Theme* theme) {
+    // Owning form: mirrors the constructor body — reuse the retained capacity
+    // when the shell still has one, otherwise pull a buffer from styledRecycle.
+    mAm = am2;
+    mXml = xmlSrc;
+    mDensity = density;
+    mResources = res;
+    setThemeSnapshot(theme);
+    if (mOwned.capacity() == 0) {
+        auto& pool = styledRecycle();
+        if (!pool.empty()) {
+            mOwned = std::move(pool.back());
+            pool.pop_back();
+        }
+    }
+    mOwned.assign(vals.begin(), vals.end());   // fills into retained capacity
+    mVals = mOwned.data();
+    mCount = mOwned.size();
 }
 
 bool TypedArray::hasValue(size_t idx) const {
@@ -136,6 +275,28 @@ bool TypedArray::hasValue(size_t idx) const {
 bool TypedArray::get(size_t idx, TypedValue* out) const {
     if (!hasValue(idx)) return false;
     fillTypedValue(mVals[idx].value, out);
+    // AOSP getValueAt: TYPE_STRING values carry the decoded string (from the
+    // pool the entry's cookie names — the AXML's own for element-sourced,
+    // the ApkAssets pool for style/theme-sourced).
+    out->string = nullptr;
+    out->stringLen = 0;
+    if (out->type == Res_value::TYPE_STRING) {
+        size_t len = 0;
+        const char16_t* s = nullptr;
+        if (mVals[idx].stringBlock == -2 && mXml) {
+            s = mXml->getStrings().stringAt(mVals[idx].value.data, &len);
+        } else if (mVals[idx].stringBlock >= 0 && mAm) {
+            const ResStringPool* pool = mAm->GetStringPoolForCookie(
+                    (ApkAssetsCookie)mVals[idx].stringBlock);
+            s = pool ? pool->stringAt(mVals[idx].value.data, &len) : nullptr;
+        }
+        out->string = s;
+        out->stringLen = len;
+    }
+    // AOSP getValueAt: the per-value changing configurations convert from the
+    // native typeSpec bits to the Java CONFIG_* face on the way out.
+    out->changingConfigurations =
+            Configuration::nativeConfigToJavaConfig(mVals[idx].changingConfigurations);
     return true;
 }
 
@@ -143,13 +304,19 @@ bool TypedArray::getValue(size_t idx, TypedValue* out) const {
     return get(idx, out);
 }
 
-// AOSP TypedArray.getChangingConfigurations(): drains the mask (reads and
-// resets) of configuration parameters for which values in this array may
-// change, requiring a re-resolution. CDROID's styled-attr pipeline does not
-// yet model per-value changing-config bits (nothing ORs into the mask), so
-// this stays 0 — see the header note.
+// AOSP TypedArray.getChangingConfigurations(): the mask of configuration
+// parameters for which values in this array may change, requiring
+// re-resolution. The port computes it like AOSP's calculateChangingConfigurations:
+// OR over the SET entries, each converted from the native typeSpec bits.
 int TypedArray::getChangingConfigurations() const {
-    return 0;
+    int changingConfig = 0;
+    const size_t N = length();
+    for (size_t i = 0; i < N; i++) {
+        if (!mVals[i].set || mVals[i].value.dataType == Res_value::TYPE_NULL) continue;
+        changingConfig |= Configuration::nativeConfigToJavaConfig(
+                mVals[i].changingConfigurations);
+    }
+    return changingConfig;
 }
 
 bool TypedArray::getResolved(size_t idx, TypedValue* out) const {
@@ -158,9 +325,9 @@ bool TypedArray::getResolved(size_t idx, TypedValue* out) const {
     // AOSP: TYPE_ATTRIBUTE (?attr/name) resolves through the theme — the theme
     // answer already follows references (resolveRefs=true).
     if ((v.type == TypedValue::TYPE_ATTRIBUTE || v.type == TypedValue::TYPE_DYNAMIC_ATTRIBUTE)
-        && mTheme) {
+        && mHasTheme) {
         TypedValue tv;
-        if (mTheme->resolveAttribute((int)v.data, &tv, true)) {
+        if (themeView()->resolveAttribute((int)v.data, &tv, true)) {
             v.type = tv.type; v.data = tv.data; v.resourceId = 0;
         } else {
             return false;
@@ -200,9 +367,9 @@ uint32_t TypedArray::getColor(size_t idx, uint32_t def) const {
     // Reference (@color/foo): resolve the referenced color resource.
     if (v.type == TypedValue::TYPE_ATTRIBUTE || v.type == TypedValue::TYPE_DYNAMIC_ATTRIBUTE) {
         // AOSP: resolve ?attr through the theme first.
-        if (mTheme) {
+        if (mHasTheme) {
             TypedValue tv;
-            if (mTheme->resolveAttribute((int)v.data, &tv, true)) {
+            if (themeView()->resolveAttribute((int)v.data, &tv, true)) {
                 if (tv.type >= TypedValue::TYPE_FIRST_COLOR_INT && tv.type <= TypedValue::TYPE_LAST_COLOR_INT)
                     return tv.data;
                 if (tv.resourceId != 0 && mResources) {
@@ -210,7 +377,7 @@ uint32_t TypedArray::getColor(size_t idx, uint32_t def) const {
                     // color-selector file flattened to its file path. The
                     // resolver kept the last reference id (AOSP TypedValue.
                     // resourceId); load it themed (a CSL yields its default).
-                    return mResources->getColor((int)tv.resourceId, mTheme.get());
+                    return mResources->getColor((int)tv.resourceId, themeView());
                 }
                 v.type = tv.type; v.data = tv.data;
             } else {
@@ -261,9 +428,9 @@ uint32_t TypedArray::getResourceId(size_t idx, uint32_t def) const {
     TypedValue v;
     if (!get(idx, &v)) return def;
     if (v.type == Res_value::TYPE_ATTRIBUTE || v.type == Res_value::TYPE_DYNAMIC_ATTRIBUTE) {
-        if (mTheme) {
+        if (mHasTheme) {
             TypedValue tv;
-            if (mTheme->resolveAttribute((int)v.data, &tv, /*resolveRefs*/false)
+            if (themeView()->resolveAttribute((int)v.data, &tv, /*resolveRefs*/false)
                     && tv.resourceId != 0)
                 return tv.resourceId;
         }
@@ -287,10 +454,26 @@ std::string TypedArray::getString(size_t idx) const {
     // resolve it here (same as getText) — android:contentDescription="@string/…"
     // and every other string attr read via getString otherwise read as empty.
     if (v.type == TypedValue::TYPE_REFERENCE || v.type == TypedValue::TYPE_DYNAMIC_REFERENCE) {
-        if (mResources) return mResources->getString((int)v.data);
+        if (mResources) {
+            /* android-36 TypedArray.getString (:263-285): a kept reference
+             * whose target is NOT a string never throws — the non-string
+             * value goes through TypedValue.coerceToString and the caller
+             * sees the literal "@0x7f…" form (the TextView ctor's
+             * nonFontReference robustness probe survives on exactly this:
+             * fontFamily="@style/…" must NOT abort the inflate). Try the
+             * string resolution, and on a non-string target fall through to
+             * the coercion instead of letting Resources::getString throw. */
+            const int savedType = v.type; (void)savedType;
+            try {
+                return mResources->getString((int)v.data);
+            } catch (const std::exception&) {
+                // Not a string-backed resource: coerce (TypedValue.coerceToString).
+                return v.coerceToString();
+            }
+        }
         return "";
     }
-    if (v.type != TypedValue::TYPE_STRING) return "";
+    if (v.type != TypedValue::TYPE_STRING) return v.coerceToString();
     const char16_t* s = nullptr;
     size_t len = 0;
     if (mVals[idx].stringBlock == -2 && mXml) {
@@ -313,6 +496,27 @@ std::string TypedArray::getString(size_t idx) const {
         else { out += (char)(0xF0 | (c >> 18)); out += (char)(0x80 | ((c >> 12) & 0x3F)); out += (char)(0x80 | ((c >> 6) & 0x3F)); out += (char)(0x80 | (c & 0x3F)); }
     }
     return out;
+}
+
+std::u16string TypedArray::getText(size_t idx) const {
+    // The UTF-16 face: pool storage is already char16_t, so this returns it
+    // verbatim — the old utf8-returning alias forced every text attr through
+    // a hand-rolled u16->UTF-8 loop only for setText to convert it back.
+    TypedValue v; if (!get(idx, &v)) return std::u16string();
+    if (v.type == TypedValue::TYPE_REFERENCE || v.type == TypedValue::TYPE_DYNAMIC_REFERENCE) {
+        if (mResources) return mResources->getText((int)v.data);   // u16 door, throws like getString
+        return std::u16string();
+    }
+    if (v.type != TypedValue::TYPE_STRING) return std::u16string();
+    const char16_t* s = nullptr;
+    size_t len = 0;
+    if (mVals[idx].stringBlock == -2 && mXml) {
+        s = mXml->getStrings().stringAt(v.data, &len);
+    } else if (mVals[idx].stringBlock >= 0 && mAm) {
+        const ResStringPool* pool = mAm->GetStringPoolForCookie((ApkAssetsCookie)mVals[idx].stringBlock);
+        s = pool ? pool->stringAt(v.data, &len) : nullptr;
+    }
+    return s ? std::u16string(s, len) : std::u16string();
 }
 
 // --- Android-aligned getters (Phase 2) ---
@@ -380,18 +584,9 @@ float TypedArray::getFraction(size_t idx, int base, int pbase, float def) const 
     return (unit == TypedValue::COMPLEX_UNIT_FRACTION_PARENT) ? f * pbase : f * base;
 }
 
-std::string TypedArray::getText(size_t idx) const {
-    TypedValue v;
-    if (!get(idx, &v)) return "";
-    // AOSP TypedArray.getText resolves @string/foo references to their value
-    // (TypedValue.coerceToString). getString only handles TYPE_STRING, so resolve
-    // TYPE_REFERENCE / TYPE_DYNAMIC_REFERENCE through the owning Resources.
-    if (v.type == TypedValue::TYPE_REFERENCE || v.type == TypedValue::TYPE_DYNAMIC_REFERENCE) {
-        if (mResources) return mResources->getString((int)v.data);
-        return "";
-    }
-    return getString(idx);
-}
+// (The former Phase-2 std::string getText definition lives on as the u16
+// getText above: same @string/ reference resolution, UTF-16 return. Callers
+// on utf8-stored chains use getString.)
 
 int TypedArray::getType(size_t idx) const {
     // AOSP getType: TYPE_NULL when the entry is unset.
@@ -458,6 +653,9 @@ size_t TypedArray::getIndex(size_t n) const {
 }
 
 // --- High-level resource access (reach into cdroid::Assets via mContext) ---
+// Same caller-owns contract as Resources::getDrawable (resources.h): every
+// call returns a fresh heap drawable — delete it or hand it to an
+// owner-taking setter. (AOSP borrows the cached instance; GC absorbs it.)
 
 Drawable* TypedArray::getDrawable(size_t idx) const {
     if (!mResources) return nullptr;
@@ -470,22 +668,22 @@ Drawable* TypedArray::getDrawable(size_t idx) const {
     // TypedArray -> mResources.loadDrawable). References carry the id in v.data;
     // style-sourced file paths (TYPE_STRING) are reverse-resolved via the arsc.
     // AOSP: ?attr resolves through the theme first (may land on a color).
-    if ((v.type == TypedValue::TYPE_ATTRIBUTE || v.type == TypedValue::TYPE_DYNAMIC_ATTRIBUTE) && mTheme) {
+    if ((v.type == TypedValue::TYPE_ATTRIBUTE || v.type == TypedValue::TYPE_DYNAMIC_ATTRIBUTE) && mHasTheme) {
         // AOSP loadDrawable(themeAttr): resolveRefs=false first — a theme
         // drawable lands on a RESOURCE whose id must reach getDrawable (with
         // the theme for nested ?attr); resolveRefs=true flattens to the
         // file-path string whose data is a pool index, not an id (the black
         // popup: background attr resolved to nothing → null → black).
         TypedValue tv;
-        if (mTheme->resolveAttribute((int)v.data, &tv, /*resolveRefs*/false)) {
+        if (themeView()->resolveAttribute((int)v.data, &tv, /*resolveRefs*/false)) {
             if (tv.type >= TypedValue::TYPE_FIRST_COLOR_INT && tv.type <= TypedValue::TYPE_LAST_COLOR_INT)
                 return new ColorDrawable(tv.data);
             if (tv.type == TypedValue::TYPE_REFERENCE || tv.type == TypedValue::TYPE_DYNAMIC_REFERENCE)
-                return mResources->getDrawable((int)tv.data, mTheme.get());
+                return mResources->getDrawable((int)tv.data, themeView());
         }
         if (mVals[idx].resourceId != 0)
-            return mResources->getDrawable((int)mVals[idx].resourceId, mTheme.get());
-        if (mTheme->resolveAttribute((int)v.data, &tv, true)) {
+            return mResources->getDrawable((int)mVals[idx].resourceId, themeView());
+        if (themeView()->resolveAttribute((int)v.data, &tv, true)) {
             v.type = tv.type; v.data = tv.data;
             if (v.type >= TypedValue::TYPE_FIRST_COLOR_INT && v.type <= TypedValue::TYPE_LAST_COLOR_INT)
                 return new ColorDrawable(v.data);
@@ -500,7 +698,30 @@ Drawable* TypedArray::getDrawable(size_t idx) const {
     }
     // AOSP TypedArray.getDrawable → mResources.getDrawable(id, mTheme): the
     // nested load resolves ?attr in the drawable/CSL XML against THIS theme.
-    if (id != 0) return mResources->getDrawable(id, mTheme.get());
+    if (id != 0) return mResources->getDrawable(id, themeView());
+    return nullptr;
+}
+
+// AOSP TypedArray.getDrawableForDensity(index, density): like getDrawable,
+// but a non-zero density routes the nested load through
+// Resources.getDrawableForDensity (AdaptiveIconDrawable threads its
+// mSrcDensityOverride through here).
+Drawable* TypedArray::getDrawableForDensity(size_t idx, int density) const {
+    if (!mResources) return nullptr;
+    if (density == 0) return getDrawable(idx);
+    TypedValue v;
+    if (!get(idx, &v)) return nullptr;
+    // Inline color → ColorDrawable directly (no resource id).
+    if (v.type >= TypedValue::TYPE_FIRST_COLOR_INT && v.type <= TypedValue::TYPE_LAST_COLOR_INT)
+        return new ColorDrawable(v.data);
+    int id = 0;
+    if (v.type == TypedValue::TYPE_REFERENCE || v.type == TypedValue::TYPE_DYNAMIC_REFERENCE) {
+        id = (int)v.data;
+    } else if (v.type == TypedValue::TYPE_STRING) {
+        id = (int)mVals[idx].resourceId;   // column keeps the source ref id
+        if (id == 0) id = pathToResourceId(mResources, getString(idx));
+    }
+    if (id != 0) return mResources->getDrawableForDensity(id, density, themeView());
     return nullptr;
 }
 
@@ -515,30 +736,30 @@ std::shared_ptr<ColorStateList> TypedArray::getColorStateList(size_t idx) const 
     // mResources.loadComplexColor), preserving shared_ptr ownership so the cached
     // instance is shared with the loader cache.
     // AOSP: ?attr resolves through the theme first (may land on a color).
-    if ((v.type == TypedValue::TYPE_ATTRIBUTE || v.type == TypedValue::TYPE_DYNAMIC_ATTRIBUTE) && mTheme) {
+    if ((v.type == TypedValue::TYPE_ATTRIBUTE || v.type == TypedValue::TYPE_DYNAMIC_ATTRIBUTE) && mHasTheme) {
         // AOSP loadColorStateList(themeAttr): resolve WITHOUT following the
         // reference chain — a theme color usually lands on a CSL resource whose
         // id must reach loadComplexColor (themed); only an inline color
         // short-circuits. resolveRefs=true flattens to the file-path string
         // and the id is lost (→ null → callers fall to hard colors).
         TypedValue tv;
-        if (mTheme->resolveAttribute((int)v.data, &tv, /*resolveRefs*/false)) {
+        if (themeView()->resolveAttribute((int)v.data, &tv, /*resolveRefs*/false)) {
             if (tv.type >= TypedValue::TYPE_FIRST_COLOR_INT && tv.type <= TypedValue::TYPE_LAST_COLOR_INT)
                 return ColorStateList::valueOf(tv.data);
             if (tv.resourceId != 0)
                 return std::dynamic_pointer_cast<ColorStateList>(
-                        mResources->loadComplexColor((int)tv.resourceId, mTheme.get()));
+                        mResources->loadComplexColor((int)tv.resourceId, themeView()));
         }
         // Full-resolution chase: ?attr -> ?attr -> @color/x (possibly a
         // color-selector file). resolveRefs=true flattens the value to the
         // file path, but TypedValue.resourceId keeps the LAST reference id —
         // the themed loader still has something to load.
-        if (mTheme->resolveAttribute((int)v.data, &tv, true)) {
+        if (themeView()->resolveAttribute((int)v.data, &tv, true)) {
             if (tv.type >= TypedValue::TYPE_FIRST_COLOR_INT && tv.type <= TypedValue::TYPE_LAST_COLOR_INT)
                 return ColorStateList::valueOf(tv.data);
             if (tv.resourceId != 0)
                 return std::dynamic_pointer_cast<ColorStateList>(
-                        mResources->loadComplexColor((int)tv.resourceId, mTheme.get()));
+                        mResources->loadComplexColor((int)tv.resourceId, themeView()));
         }
         if (mVals[idx].resourceId != 0) {
             // Column reference id — only valid when it names a COLOR resource;
@@ -548,11 +769,11 @@ std::shared_ptr<ColorStateList> TypedArray::getColorStateList(size_t idx) const 
             // — the flattened resolve(true) below still carries the color.
             if ((mVals[idx].resourceId & 0xff0000u) != 0x010000u ||
                 mResources->getValue((int)mVals[idx].resourceId, &tv, true)) {
-                auto cc = mResources->loadComplexColor((int)mVals[idx].resourceId, mTheme.get());
+                auto cc = mResources->loadComplexColor((int)mVals[idx].resourceId, themeView());
                 if (cc) return std::dynamic_pointer_cast<ColorStateList>(cc);
             }
         }
-        if (mTheme->resolveAttribute((int)v.data, &tv, true)) {
+        if (themeView()->resolveAttribute((int)v.data, &tv, true)) {
             v.type = tv.type; v.data = tv.data;
             if (v.type >= TypedValue::TYPE_FIRST_COLOR_INT && v.type <= TypedValue::TYPE_LAST_COLOR_INT)
                 return ColorStateList::valueOf(v.data);
@@ -570,7 +791,7 @@ std::shared_ptr<ColorStateList> TypedArray::getColorStateList(size_t idx) const 
         if (id == 0) id = pathToResourceId(mResources, getString(idx));
     }
     if (id != 0)
-        return std::dynamic_pointer_cast<ColorStateList>(mResources->loadComplexColor(id, mTheme.get()));
+        return std::dynamic_pointer_cast<ColorStateList>(mResources->loadComplexColor(id, themeView()));
     return nullptr;
 }
 

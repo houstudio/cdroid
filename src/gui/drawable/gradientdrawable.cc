@@ -15,13 +15,17 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/gradientdrawable.h>
-#include <image-decoders/imagedecoder.h>
+#include <drawable/bitmapdrawable.h>
+#include <codecs/imagedecoder.h>
 #include <cairomm/mesh_pattern.h>
+#include <cairomm/pattern.h>
 #include <cfloat>
 #include <color.h>
 #include <cdlog.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 using namespace Cairo;
 namespace cdroid {
@@ -323,7 +327,10 @@ void GradientDrawable::updateLocalState(Resources* res) {
         mFillPaint = SolidPattern::create_rgba(0,0,0,0);
         ensureValidRect();
     } else if(state->mImagePattern){
-        //mFillPaint = SurfacePattern::create(state->mImagePattern);
+        /*CDROID "pattern" fill: built in ensureValidRect() (the gradient
+          build site), where mRect is final and the pattern matrix can map
+          the image onto the shape — same deferral the gradient branch uses
+          (mGradientIsDirty below drives the rebuild).*/
     } else {
         // No solid color: AOSP leaves the fill paint null — a <shape> with
         // only a <stroke> renders as an unfilled outline, not a black rect.
@@ -881,14 +888,60 @@ bool GradientDrawable::ensureValidRect() {
         mRect.set(bounds.left + inset, bounds.top + inset, bounds.width - 2*inset, bounds.height - 2*inset);
 
         const std::vector<int>&gradientColors = st.mGradientColors;
-        if (gradientColors.size()) {
+        if (st.mImagePattern) {
+            /*CDROID "pattern" fill (documented extension): the image is the
+              fill material painted inside the shape geometry — the cairo
+              analog of AOSP's code-level BitmapShader-on-shape idiom
+              (SurfacePattern = BitmapShader; EXTEND_NONE = single-image
+              fill; EXTEND_REPEAT would mirror TILE_MODE_REPEAT). The matrix
+              maps image pixels onto the stroke-inset rect, the shader
+              localMatrix's role. Product use (kaidu_ms7 pressure ring): a
+              ring shape with useLevel reveals a prefix arc of the image.*/
+            const int iw = st.mImagePattern->get_width();
+            const int ih = st.mImagePattern->get_height();
+            if (iw > 0 && ih > 0) {
+                const RectF& r = mRect;
+                /*Pattern-matrix translation must match the COORDINATE SYSTEM the
+                  shape path is built in (the matrix maps user->pattern space, the
+                  shader localMatrix's inverse):
+                  - RECTANGLE/LINE draw in the mRect-origin system (path coords
+                    are absolute), so the image top-left lands at (r.left, r.top).
+                  - OVAL/RING translate to the CENTER first (draw() does
+                    translate(centerX, centerY) before the arcs), so in that
+                    user space the image top-left must land at
+                    (-r.width/2, -r.height/2) — i.e. translate by the rect CENTER.
+                  kaidu_ms7's pressure ring (useLevel ring + pattern) drew a solid
+                  amber band across the whole inner-radius..outer-radius ring
+                  before this: the misplaced matrix sampled outside the image
+                  and cairo's EXTEND_NONE sampling degenerated to the ring-band
+                  edge color under the rotated CTM (verified: center-translate
+                  restores the designed 130..145dp glow band).*/
+                const float tx = (st.mShape == OVAL || st.mShape == RING)
+                        ? r.left + r.width / 2.f : r.left;
+                const float ty = (st.mShape == OVAL || st.mShape == RING)
+                        ? r.top + r.height / 2.f : r.top;
+                Cairo::RefPtr<Cairo::SurfacePattern> pat
+                    = Cairo::SurfacePattern::create(st.mImagePattern);
+                pat->set_matrix(Cairo::Matrix(r.width/iw, 0, 0, r.height/ih, tx, ty));
+                mFillPaint = pat;
+            }
+        } else if (gradientColors.size()) {
             // Default missing/mismatched stop positions to even spacing. The ctor / setColors only
             // seed mPositions for 2-3 colors; for any other count mPositions is empty and indexing it
             // per color below would read out of bounds. Android distributes stops evenly by default.
             const size_t n = gradientColors.size();
-            std::vector<float> positions;
-            if(st.mPositions.size() == n) positions = st.mPositions;
-            else { positions.resize(n); for(size_t i=0;i<n;i++) positions[i] = (n>1)?(float)i/(n-1):0.f; }
+            /* Matched stops are only READ below (nothing mutates the state in
+             * this scope), so borrow the state's vector — the old copy paid a
+             * malloc per ensureValidRect pass, i.e. per frame for a useLevel
+             * gradient. The mismatch arm still builds fresh even stops. */
+            std::vector<float> evenPositions;
+            const std::vector<float>* positions;
+            if (st.mPositions.size() == n) positions = &st.mPositions;
+            else {
+                evenPositions.resize(n);
+                for(size_t i=0;i<n;i++) evenPositions[i] = (n>1)?(float)i/(n-1):0.f;
+                positions = &evenPositions;
+            }
             const RectF r = mRect;
             float x0, y0;
 
@@ -941,7 +994,7 @@ bool GradientDrawable::ensureValidRect() {
                 RefPtr<Cairo::LinearGradient>pat = LinearGradient::create(x0, y0, x1, y1);
                 for(int i=0; i<gradientColors.size(); i++) {
                     Color c((uint32_t)gradientColors[i]);
-                    pat->add_color_stop_rgba(positions[i],c.red(),c.green(),c.blue(),(c.alpha()*mAlpha)/255.f);
+                    pat->add_color_stop_rgba((*positions)[i],c.red(),c.green(),c.blue(),(c.alpha()*mAlpha)/255.f);
                 }
                 mFillPaint = pat;
             } else if (st.mGradient == RADIAL_GRADIENT) {
@@ -969,7 +1022,7 @@ bool GradientDrawable::ensureValidRect() {
                 RefPtr<Cairo::RadialGradient>pat = RadialGradient::create( x0, y0, 0,x0,y0,radius);
                 for(int i=0; i<gradientColors.size(); i++) {
                     Color c((uint32_t)gradientColors[i]);
-                    pat->add_color_stop_rgba(positions[i],c.red(),c.green(),c.blue(),(c.alpha()*mAlpha)/255.f);
+                    pat->add_color_stop_rgba((*positions)[i],c.red(),c.green(),c.blue(),(c.alpha()*mAlpha)/255.f);
                 }//gradientColors, null, Shader.TileMode.CLAMP));
                 mFillPaint = pat;
             } else if (st.mGradient == SWEEP_GRADIENT) {
@@ -993,7 +1046,27 @@ bool GradientDrawable::ensureValidRect() {
                 stops.push_back({1.f,cl.red(),cl.green(),cl.blue(),(cl.alpha()*mAlpha)/255.f});
                 mFillPaint = SweepGradient::create(x0, y0,RADIUS,M_PI*2.0,stops);
             } else if(st.mGradient == BITMAP_PATTERN){
-                //mFillPaint = SurfacePattern::create(st.mImagePattern);
+                /*Explicit BITMAP_PATTERN gradient type (API users only — the
+                  XML "pattern" attr path enters via mImagePattern above).
+                  Same BitmapShader-analog construction, rect-mapped.*/
+                if (st.mImagePattern) {
+                    const int iw = st.mImagePattern->get_width();
+                    const int ih = st.mImagePattern->get_height();
+                    if (iw > 0 && ih > 0) {
+                        const RectF& r = mRect;
+                        // center-system shapes (OVAL/RING) translate the origin
+                        // first — map the image onto the center, not r.left/top
+                        // (see the mImagePattern branch above for the analysis).
+                        const float tx = (st.mShape == OVAL || st.mShape == RING)
+                                ? r.left + r.width / 2.f : r.left;
+                        const float ty = (st.mShape == OVAL || st.mShape == RING)
+                                ? r.top + r.height / 2.f : r.top;
+                        Cairo::RefPtr<Cairo::SurfacePattern> pat
+                            = Cairo::SurfacePattern::create(st.mImagePattern);
+                        pat->set_matrix(Cairo::Matrix(r.width/iw, 0, 0, r.height/ih, tx, ty));
+                        mFillPaint = pat;
+                    }
+                }
             }
 
             // If we don't have a solid color, the alpha channel must be
@@ -1029,19 +1102,27 @@ bool GradientDrawable::isOpaqueForState()const {
 void GradientDrawable::getPatternAlpha(int& strokeAlpha,int& fillApha){
     strokeAlpha=255;
     fillApha = 255;
+    /*Only a SolidPattern carries an rgba to read; gradient/pattern fills
+      (SurfacePattern from the "pattern" extension) stay at the 255 default —
+      the cast used to be dereferenced blind and crashed on the first
+      pattern-filled draw.*/
     if ((mGradientState->mStrokeWidth >= 0) && mStrokePaint ) {
-        double r,g,b,a;
         RefPtr<Cairo::SolidPattern>pat = std::dynamic_pointer_cast<Cairo::SolidPattern>(mStrokePaint);
-        pat->get_rgba(r,g,b,a);
-        strokeAlpha = int(255.f*a);
+        if(pat){
+            double r,g,b,a;
+            pat->get_rgba(r,g,b,a);
+            strokeAlpha = int(255.f*a);
+        }
     }
     // Don't check opacity if we're using a gradient, as we've already
     // checked the gradient opacity in mOpaqueOverShape.
     if (mFillPaint && (mGradientState->mGradientColors.size() == 0)) {
-        double r,g,b,a;
         RefPtr<Cairo::SolidPattern>pat = std::dynamic_pointer_cast<Cairo::SolidPattern>(mFillPaint);
-        pat->get_rgba(r,g,b,a);
-        fillApha = int(255.f*a);
+        if(pat){
+            double r,g,b,a;
+            pat->get_rgba(r,g,b,a);
+            fillApha = int(255.f*a);
+        }
     }
 }
 
@@ -1091,8 +1172,11 @@ void GradientDrawable::drawRoundedRect(Canvas& cr,const RectF&rect,double topLef
 void GradientDrawable::prepareStrokeProps(Canvas&canvas) {
     if(mGradientState->mStrokeWidth>0)
         canvas.set_line_width(mGradientState->mStrokeWidth);
-    if((mGradientState->mStrokeDashWidth!=0.f)&&(mGradientState->mStrokeDashGap!=0.f))
-        canvas.set_dash(std::vector<double> {mGradientState->mStrokeDashWidth,mGradientState->mStrokeDashGap},0);
+    if((mGradientState->mStrokeDashWidth!=0.f)&&(mGradientState->mStrokeDashGap!=0.f)) {
+        // cairo_set_dash copies the array: 2 stack doubles replace a heap vector.
+        const double dashes[2] = { mGradientState->mStrokeDashWidth, mGradientState->mStrokeDashGap };
+        cairo_set_dash(canvas.cobj(), dashes, 2, 0);
+    }
     canvas.set_source(mStrokePaint);
 }
 
@@ -1114,22 +1198,45 @@ void GradientDrawable::draw(Canvas&canvas) {
                ? Pattern::Dither::GOOD : Pattern::Dither::DEFAULT;
     float rad = 0.0f;
 
-    std::vector<float>radii;
     if( (mFillPaint==nullptr) && (st->mImagePattern==nullptr) && (haveStroke==false) )return;
-    
+
+    /* AOSP builds a layer only behind useLayer (stroke + alpha + filter,
+     * GradientDrawable.java:756) — a plain solid rect takes the filter on the
+     * fill paint directly. Bypass the tint group for exactly that content:
+     * RECTANGLE, no corners, no stroke paint (a stroke insets mRect by a
+     * possibly fractional half-width), solid fill, fill visible. */
+    if (mColorFilter || mTintFilter) {
+        if (st->mShape == RECTANGLE && mStrokePaint == nullptr
+                && st->mRadiusArray.empty() && st->mRadius <= 0.f
+                && mFillPaint != nullptr && haveFill
+                && drawTintedUniformRect(canvas,
+                        Rect{(int)mRect.left, (int)mRect.top, (int)mRect.width, (int)mRect.height},
+                        mFillPaint,
+                        mColorFilter ? mColorFilter.get() : mTintFilter.get()))
+            return;
+    }
     canvas.save();
     ColorFilter* tintFilter = beginTintGroup(canvas, mBounds, mTintFilter.get());
     if(mFillPaint)
         mFillPaint->set_dither(ditherMode);
     switch (st->mShape) {
     case RECTANGLE:
+        // Scalar plumbing (AOSP reads the corner floats directly) — the old
+        // local vector paid a malloc/free pair per draw per rounded shape.
         rad = std::min(st->mRadius,std::min(mRect.width, mRect.height) * 0.5f);
-        if(st->mRadiusArray.size())radii = st->mRadiusArray;
-        if(st->mRadius > 0.0f)radii.assign(8,rad);
-        if(radii.size())
-            drawRoundedRect(canvas,mRect,radii[0],radii[2],radii[4],radii[6]);
-        else
-            canvas.rectangle(int(mRect.left),int(mRect.top),int(mRect.width),int(mRect.height));
+        {
+            float r0 = 0, r1 = 0, r2 = 0, r3 = 0; bool rounded = false;
+            if(st->mRadiusArray.size()){
+                r0 = st->mRadiusArray[0]; r1 = st->mRadiusArray[2];
+                r2 = st->mRadiusArray[4]; r3 = st->mRadiusArray[6];
+                rounded = true;
+            }
+            if(st->mRadius > 0.0f){ r0 = r1 = r2 = r3 = rad; rounded = true; }
+            if(rounded)
+                drawRoundedRect(canvas,mRect,r0,r1,r2,r3);
+            else
+                canvas.rectangle(int(mRect.left),int(mRect.top),int(mRect.width),int(mRect.height));
+        }
         break;
     case LINE:
         if (haveStroke) {
@@ -1193,7 +1300,10 @@ void GradientDrawable::draw(Canvas&canvas) {
     if(st->mShape!=LINE){
         const bool needFill = (mFillPaint!=nullptr)||(st->mImagePattern!=nullptr);
         if(mFillPaint)canvas.set_source(mFillPaint);
-        if(st->mImagePattern)canvas.set_source(st->mImagePattern,0,0);
+        /*Legacy no-matrix set_source_surface: it OVERWROTE the matrix-mapped
+          SurfacePattern built by ensureValidRect (the BitmapShader analog).
+          Keep the mFillPaint source only.*/
+        //if(st->mImagePattern)canvas.set_source(st->mImagePattern,0,0);
         if(needFill){
             if(haveStroke) canvas.fill_preserve();
             else canvas.fill();
@@ -1300,9 +1410,22 @@ void GradientDrawable::inflateChildElements(Resources& r,XmlPullParser&parser,co
             auto ta = obtainAttributes(r, theme, atts, R::styleable::GradientDrawableGradient);
             if (ta) updateGradientDrawableGradient(*ta);
             // CDROID-private "pattern" attr (image pattern for gradient fill).
+            // The attr arrives as TYPE_REFERENCE; TypedArray::getString would
+            // resolve it to the aapt2 file path ("res/drawable-mdpi-v4/...")
+            // whose -v4 qualifier doesn't match the pak entry — resolve by
+            // resource id instead (density-correct too); a literal string
+            // path stays as the fallback.
             { auto ta2 = obtainAttributes(r, theme, atts, R::styleable::GradientDrawablePattern);
-              auto pattern = ta2->getString(R::styleable::GradientDrawablePattern_pattern);
-              if (!pattern.empty()) setImagePattern(r.getContext(), pattern);
+              const uint32_t patternId = ta2->getResourceId(R::styleable::GradientDrawablePattern_pattern, 0);
+              if (patternId != 0) {
+                  Drawable* d = r.getDrawable(patternId);
+                  BitmapDrawable* bd = dynamic_cast<BitmapDrawable*>(d);
+                  if (bd) setImagePattern(bd->getBitmap());
+                  delete d;
+              } else {
+                  auto pattern = ta2->getString(R::styleable::GradientDrawablePattern_pattern);
+                  if (!pattern.empty()) setImagePattern(r.getContext(), pattern);
+              }
             }
         } else if (name.compare("solid")==0) {
             auto ta = obtainAttributes(r, theme, atts, R::styleable::GradientDrawableSolid);
@@ -1488,4 +1611,9 @@ void GradientDrawable::updateGradientDrawablePadding(const TypedArray& a){
     mPadding = pad;
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(GradientDrawable, "shape")
+
 }//end namespace
+

@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ADAPTERVIEWPROTOCOLS_H
 #define CDROID_ESPRESSO_ADAPTERVIEWPROTOCOLS_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.AdapterViewProtocols —
@@ -13,7 +14,7 @@
 namespace cdroid {
 namespace espresso {
 
-class AdapterViewProtocols {
+class CDROID_PUBLIC_API AdapterViewProtocols {
 public:
     /**
      * Creates an implementation of AdapterViewProtocol that can work with

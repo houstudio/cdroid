@@ -1,5 +1,6 @@
 #ifndef __DECORTOOLBAR_H__
 #define __DECORTOOLBAR_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.appcompat.widget.DecorToolbar — "Common interface for a toolbar that sits as
  * part of the window decor." Layouts that control window decor use this to interact with different
@@ -29,7 +30,7 @@ class View;
 class ViewGroup;
 class WindowCallback;
 
-class DecorToolbar{
+class CDROID_PUBLIC_API DecorToolbar{
 public:
     virtual ~DecorToolbar() = default;
 

@@ -20,6 +20,7 @@
 //      http://www.apache.org/licenses/LICENSE-2.0
 #ifndef __CDROID_ANDROIDFW_ASSETMANAGER_H__
 #define __CDROID_ANDROIDFW_ASSETMANAGER_H__
+#include <core/cdroidefs.h>
 
 #include <sys/types.h>
 #include <stdint.h>
@@ -34,7 +35,7 @@
 #include <content/assetdir.h>
 
 // Native-app access is via the opaque AAssetManager (C namespace). Matches AOSP.
-struct AAssetManager { };
+struct CDROID_PUBLIC_API AAssetManager { };
 
 namespace cdroid {
 
@@ -43,7 +44,7 @@ using cdroid::ResTable_config;
 // Every application that uses assets needs one instance. The AssetManager's
 // purpose is to create Asset objects and to hold the AssetManager2 table
 // built from the resources.arsc of each registered asset path.
-class AssetManager : public AAssetManager {
+class CDROID_PUBLIC_API AssetManager : public AAssetManager {
 public:
     static const char* RESOURCES_FILENAME;
     static const char* IDMAP_BIN;

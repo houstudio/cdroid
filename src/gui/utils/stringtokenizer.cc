@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <utils/stringtokenizer.h>
+#include <stdexcept>
 namespace cdroid{
 
 namespace Character{
@@ -121,7 +122,7 @@ StringTokenizer::StringTokenizer(const std::string& str)
 
 int StringTokenizer::skipDelimiters(int startPos)const{
     if (mDelimiters.empty())
-        throw "new NullPointerException()";
+        throw std::invalid_argument("new NullPointerException()");
 
     int position = startPos;
     while (!mRetDelims && position < mMaxPosition) {
@@ -195,7 +196,7 @@ std::string StringTokenizer::nextToken() {
     mNewPosition = -1;
 
     if (mCurrentPosition >= mMaxPosition)
-        throw "new NoSuchElementException()";
+        throw std::out_of_range("new NoSuchElementException()");
     const int start = mCurrentPosition;
     mCurrentPosition = scanToken(mCurrentPosition);
     return mStr.substr(start, mCurrentPosition);

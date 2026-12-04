@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __FORWARDING_LISTENER_H__
 #define __FORWARDING_LISTENER_H__
+#include <core/cdroidefs.h>
 #include <widget/listview.h>
 #include <widget/showablelistmenu.h>
 namespace cdroid{
-class ForwardingListener{
+class CDROID_PUBLIC_API ForwardingListener{
 private:
     /** Scaled touch slop, used for detecting movement outside bounds. */
     float mScaledTouchSlop;
@@ -39,6 +40,9 @@ private:
 protected:
     /** Source view from which events are forwarded. */
     View* mSrc;
+    /** Attach callbacks registered on mSrc — a member keeps a matchable
+     * identity so the detach self-removal (and the dtor) can take it off. */
+    View::OnAttachStateChangeListener mAttachStateListener;
 private:
     bool onTouchObserved(MotionEvent& srcEvent);
     void clearCallbacks();
@@ -51,7 +55,7 @@ protected:
     virtual ShowableListMenu getPopup()=0;
 public:
     ForwardingListener(View* src);
-    virtual ~ForwardingListener()=default;
+    virtual ~ForwardingListener();
     bool onTouch(View& v, MotionEvent& event);
     void onViewAttachedToWindow(View& v);
     void onViewDetachedFromWindow(View& v);

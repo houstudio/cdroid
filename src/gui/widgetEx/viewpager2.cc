@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widgetEx/viewpager2.h>
 #include <widgetEx/recyclerview/pagersnaphelper.h>
@@ -73,8 +74,14 @@ ViewPager2::ViewPager2(Context* context,const AttributeSet* pAttrs,int defStyleA
 }
 
 ViewPager2::~ViewPager2(){
-    delete mAccessibilityProvider;
     delete mScrollEventAdapter;
+    /* A still-saved animator is DETACHED - we hold its only reference
+     * (RecyclerView handed it over); free it with us. */
+    if (mSavedItemAnimatorPresent) {
+        delete mSavedItemAnimator;
+        mSavedItemAnimator = nullptr;
+        mSavedItemAnimatorPresent = false;
+    }
     delete mFakeDragger;
     delete mPagerSnapHelper;
     delete mAccessibilityProvider;
@@ -86,15 +93,14 @@ ViewPager2::~ViewPager2(){
 void ViewPager2::initialize(Context* context,const AttributeSet* attrs) {
     if(sFeatureEnhancedA11yEnabled)
         mAccessibilityProvider = new PageAwareAccessibilityProvider(this);
-    else 
+    else
        mAccessibilityProvider  = new BasicAccessibilityProvider(this);
-    mCurrentItemDataSetChangeObserver = nullptr;
     mRecyclerView = new RecyclerViewImpl(context,attrs,this);
     mRecyclerView->setId(View::generateViewId());
     mRecyclerView->setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
 
     //mLayoutManager = new LinearLayoutManagerImpl(context,this);
-    mRecyclerView->setLayoutManager(std::make_unique<LinearLayoutManagerImpl>(context,this));
+    mRecyclerView->setLayoutManager(new LinearLayoutManagerImpl(context,this));
     mLayoutManager = (LinearLayoutManagerImpl*)mRecyclerView->getLayoutManager();
     mRecyclerView->setScrollingTouchSlop(RecyclerView::TOUCH_SLOP_PAGING);
     setOrientation(context, attrs);
@@ -253,7 +259,11 @@ void ViewPager2::onRestoreInstanceState(Parcelable& state) {
     }
 
     SavedState& ss = (SavedState&) state;
-    //ViewGroup::onRestoreInstanceState(ss.getSuperState());
+    // androidx ViewPager2.java:341 hands the superState up the chain; the
+    // commented-out line was the gap (parity nit from the save/restore census).
+    if (auto* super = ss.getSuperState()) {
+        ViewGroup::onRestoreInstanceState(*super);
+    }
     mPendingCurrentItem = ss.mCurrentItem;
     mPendingAdapterState = ss.mAdapterState;
 }
@@ -308,13 +318,16 @@ void ViewPager2::setAdapter(RecyclerView::Adapter* adapter) {
 }
 
 void ViewPager2::registerCurrentItemDataSetTracker(RecyclerView::Adapter*adapter) {
-    if ((adapter!=nullptr) && (mCurrentItemDataSetChangeObserver!=nullptr)) {
+    /* Value observer: "has at least one callback" is the registered sentinel
+     * (see the DEFERRED note on the member — this branch stays dead until the
+     * tracker is actually wired, exactly as the old nullptr guard was). */
+    if (adapter && static_cast<bool>(mCurrentItemDataSetChangeObserver)) {
         adapter->registerAdapterDataObserver(mCurrentItemDataSetChangeObserver);
     }
 }
 
 void ViewPager2::unregisterCurrentItemDataSetTracker(RecyclerView::Adapter*adapter) {
-    if (adapter != nullptr&&mCurrentItemDataSetChangeObserver!=nullptr) {
+    if (adapter != nullptr && static_cast<bool>(mCurrentItemDataSetChangeObserver)) {
         adapter->unregisterAdapterDataObserver(mCurrentItemDataSetChangeObserver);
     }
 }
@@ -563,11 +576,18 @@ void ViewPager2::unregisterOnPageChangeCallback(const ViewPager2::OnPageChangeCa
 
 void ViewPager2::setPageTransformer(PageTransformer* transformer) {
     if (transformer != nullptr) {
+        /* The androidx dance under GC just saves the reference; the port's
+         * RecyclerView swap-FREES on setItemAnimator, so the save must
+         * TRANSFER ownership out (detach) instead of letting RV delete it.
+         * The saved animator is ours until the restore hands it back. */
         if (!mSavedItemAnimatorPresent) {
-            mSavedItemAnimator = mRecyclerView->getItemAnimator();
+            mSavedItemAnimator = mRecyclerView->detachItemAnimator();
             mSavedItemAnimatorPresent = true;
+        } else {
+            /* An animator installed on RV while a transformer was active
+             * (androidx drops it for GC): ours via detach - free it. */
+            delete mRecyclerView->detachItemAnimator();
         }
-        mRecyclerView->setItemAnimator(nullptr);
     } else {
         if (mSavedItemAnimatorPresent) {
             mRecyclerView->setItemAnimator(mSavedItemAnimator);
@@ -872,27 +892,31 @@ ViewPager2::PageAwareAccessibilityProvider::PageAwareAccessibilityProvider(ViewP
     :AccessibilityProvider(v),
     mActionPageForward(this, +1),
     mActionPageBackward(this, -1){
-    mAdapterDataObserver = nullptr;
 }
 
 ViewPager2::PageAwareAccessibilityProvider::~PageAwareAccessibilityProvider(){
-    delete mAdapterDataObserver;
+    /* Phase-2 observer teardown (the amended rule): no unregister-forward —
+     * the pager's adapter is caller-owned and may outlive the provider (the
+     * old dtor deleted a heap observer WITHOUT unregistering it, leaving a
+     * dangling entry behind). A copy left in a live adapter fires as a no-op;
+     * onDetachAdapter unregisters on the swap path, where the old adapter is
+     * provably alive. */
+    *mObserverAlive = false;
 }
 void ViewPager2::PageAwareAccessibilityProvider::onInitialize(OnPageChangeCallback pageChangeEventDispatcher,RecyclerView* recyclerView) {
 
-    class MyDataSetChangeObserver:public ViewPager2::DataSetChangeObserver{
-        PageAwareAccessibilityProvider*mPP;
-    public:
-        MyDataSetChangeObserver(ViewPager2*v,PageAwareAccessibilityProvider*p)
-            :DataSetChangeObserver(v),mPP(p){
-        }
-        void onChanged()override{
-            mPP->updatePageAccessibilityActions();
-        }
-    };
-
     recyclerView->setImportantForAccessibility(View::IMPORTANT_FOR_ACCESSIBILITY_NO);
-    mAdapterDataObserver = new MyDataSetChangeObserver(mVP,this);
+    /* The former anonymous MyDataSetChangeObserver (a DataSetChangeObserver
+     * funneling every callback into onChanged) collapsed into the value
+     * observer: every adapter event updates the page accessibility actions. */
+    auto alive = mObserverAlive;
+    auto fire = [alive, this]{ if(!*alive) return; updatePageAccessibilityActions(); };
+    mDataSetChangeObserver.onChanged = fire;
+    mDataSetChangeObserver.onItemRangeChanged = [fire](int,int){ fire(); };
+    mDataSetChangeObserver.onItemRangeChangedPayload = [fire](int,int,void*){ fire(); };
+    mDataSetChangeObserver.onItemRangeInserted = [fire](int,int){ fire(); };
+    mDataSetChangeObserver.onItemRangeRemoved = [fire](int,int){ fire(); };
+    mDataSetChangeObserver.onItemRangeMoved = [fire](int,int,int){ fire(); };
 
     if (mVP->getImportantForAccessibility() == View::IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
         mVP->setImportantForAccessibility(View::IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -917,13 +941,13 @@ void ViewPager2::PageAwareAccessibilityProvider::onRestorePendingState() {
 void ViewPager2::PageAwareAccessibilityProvider::onAttachAdapter(RecyclerView::Adapter*newAdapter) {
     updatePageAccessibilityActions();
     if (newAdapter != nullptr) {
-        newAdapter->registerAdapterDataObserver(mAdapterDataObserver);
+        newAdapter->registerAdapterDataObserver(mDataSetChangeObserver);
     }
 }
 
 void ViewPager2::PageAwareAccessibilityProvider::onDetachAdapter(RecyclerView::Adapter*oldAdapter) {
     if (oldAdapter != nullptr) {
-        oldAdapter->unregisterAdapterDataObserver(mAdapterDataObserver);
+        oldAdapter->unregisterAdapterDataObserver(mDataSetChangeObserver);
     }
 }
 
@@ -1067,35 +1091,6 @@ void ViewPager2::PageAwareAccessibilityProvider::addScrollActions(AccessibilityN
     }
     info.setScrollable(true);
 }
-
-ViewPager2::DataSetChangeObserver::DataSetChangeObserver(ViewPager2*v)
-    :mVP(v){
-}
-
-void ViewPager2::DataSetChangeObserver::onChanged(){
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeChanged(int positionStart, int itemCount){
-    onChanged();
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeChanged(int positionStart, int itemCount,
-        Object* payload){
-    onChanged();
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeInserted(int positionStart, int itemCount) {
-    onChanged();
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeRemoved(int positionStart, int itemCount){
-    onChanged();
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeMoved(int fromPosition, int toPosition, int itemCount){
-    onChanged();
-}
-
 
 }/*endof namespace*/
 

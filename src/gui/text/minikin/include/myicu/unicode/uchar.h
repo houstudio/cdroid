@@ -417,8 +417,30 @@ UBool u_isMirrored(UChar32 c);
 UBool u_isWhiteSpace(UChar32 c);
 UChar32 u_tolower(UChar32 c);
 UChar32 u_toupper(UChar32 c);
+UChar32 u_totitle(UChar32 c);
+UChar32 u_charMirror(UChar32 c);
 
 int32_t u_getIntPropertyValue(UChar32 c, UProperty prop);
-const char* u_charName(UChar32 c, int32_t nameChoice);
+
+/* UCharNameChoice — ICU-exact numbering (uchar.h). ICU keeps a deprecated slot
+ * at 1 (U_UNICODE_10_CHAR_NAME) so that U_EXTENDED_CHAR_NAME = +2 stays stable;
+ * numeric literals from ICU code select the same choice here. */
+typedef enum UCharNameChoice {
+    U_UNICODE_CHAR_NAME = 0,
+#if !defined(U_HIDE_DEPRECATED_API)
+    U_UNICODE_10_CHAR_NAME = 1,  /* deprecated */
+#endif
+    U_EXTENDED_CHAR_NAME = 2,
+    U_CHAR_NAME_ALIAS = 3,
+    U_CHAR_NAME_CHOICE_COUNT = 4
+} UCharNameChoice;
+
+/* ICU-exact signature; the old 2-arg `const char*` declaration formed a bogus
+ * overload against this 5-arg definition in uchar.cpp. */
+int32_t u_charName(UChar32 code, UCharNameChoice nameChoice,
+                   char* buffer, int32_t bufferLength, UErrorCode* pErrorCode);
 
 #endif // __UCHAR_H__
+
+U_CAPI int32_t U_EXPORT2
+u_getCombiningClass(UChar32 c);

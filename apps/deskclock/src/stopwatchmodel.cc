@@ -22,12 +22,11 @@ void StopwatchModel::addStopwatchListener(const StopwatchListener& stopwatchList
 }
 
 void StopwatchModel::removeStopwatchListener(const StopwatchListener& stopwatchListener) {
-    for (auto it = mStopwatchListeners.begin(); it != mStopwatchListeners.end(); ++it) {
-        if (*it == stopwatchListener) {
-            mStopwatchListeners.erase(it);
-            return;
-        }
-    }
+    // A re-created view can register the same listener identity more than
+    // once; drop EVERY match so the registry stays balanced regardless of
+    // how many copies were added.
+    mStopwatchListeners.erase(std::remove(mStopwatchListeners.begin(),
+            mStopwatchListeners.end(), stopwatchListener), mStopwatchListeners.end());
 }
 
 const Stopwatch& StopwatchModel::getStopwatch() {

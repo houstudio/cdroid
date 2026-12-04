@@ -16,9 +16,15 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/tablelayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
+#include <widget/framework_styleable.h>
+#include <core/context.h>
 #include <porting/cdlog.h>
+#include <stdexcept>
+#include <string>
 
 namespace cdroid{
+using namespace cdroid::internal;
 
 DECLARE_WIDGET2(TableLayout, "android.widget.TableLayout");
 
@@ -28,6 +34,13 @@ TableLayout::LayoutParams::LayoutParams()
 
 TableLayout::LayoutParams::LayoutParams(Context* c, const AttributeSet&attrs)
     :LinearLayout::LayoutParams(c,attrs){
+    /* android-36 forces the width to MATCH_PARENT in the XML path via the
+     * setBaseAttributes override (TableLayout.java:740-749 sets width =
+     * MATCH_PARENT and only honors layout_height). The port's
+     * LayoutParams::setBaseAttributes is not virtual, so the forcing is
+     * applied here after the base parse; the height keeps the XML value
+     * (WRAP_CONTENT when unspecified, same default as the base). */
+    width = MATCH_PARENT;
 }
 TableLayout::LayoutParams::LayoutParams(int w, int h)
     :LinearLayout::LayoutParams(w,h){
@@ -39,6 +52,9 @@ TableLayout::LayoutParams::LayoutParams(int w, int h, float initWeight)
 
 TableLayout::LayoutParams::LayoutParams(const ViewGroup::LayoutParams& p)
     :LinearLayout::LayoutParams(p){
+    // android-36 TableLayout.java:712-715: LayoutParams(ViewGroup.LayoutParams p)
+    // forces the child width to MATCH_PARENT; the height keeps the source value.
+    width = MATCH_PARENT;
 }
 TableLayout::LayoutParams::LayoutParams(const ViewGroup::MarginLayoutParams& source)
     :LinearLayout::LayoutParams(source){
@@ -59,6 +75,35 @@ TableLayout::TableLayout(Context*ctx,const AttributeSet* atts):TableLayout(ctx,a
 
 TableLayout::TableLayout(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
   :LinearLayout(ctx,pAttrs, defStyleAttr){
+    /* android-36 TableLayout.java:102-132: the column attributes are parsed
+     * BEFORE initTableLayout() so the pass-through hierarchy listener can
+     * track rows added later with the XML collapse state. ta=null → text XML
+     * fallback (no typed attributes available). */
+    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::TableLayout, defStyleAttr);
+    if (ta) {
+        const std::string stretchedColumns = ta->getString(R::styleable::TableLayout_stretchColumns);
+        if (!stretchedColumns.empty()) {
+            if (stretchedColumns[0] == '*') {
+                mStretchAllColumns = true;
+            } else {
+                mStretchableColumns = parseColumns(stretchedColumns);
+            }
+        }
+
+        const std::string shrinkedColumns = ta->getString(R::styleable::TableLayout_shrinkColumns);
+        if (!shrinkedColumns.empty()) {
+            if (shrinkedColumns[0] == '*') {
+                mShrinkAllColumns = true;
+            } else {
+                mShrinkableColumns = parseColumns(shrinkedColumns);
+            }
+        }
+
+        const std::string collapsedColumns = ta->getString(R::styleable::TableLayout_collapseColumns);
+        if (!collapsedColumns.empty()) {
+            mCollapsedColumns = parseColumns(collapsedColumns);
+        }
+    }
     initTableLayout();
 }
 
@@ -84,30 +129,64 @@ SparseBooleanArray TableLayout::parseColumns(const std::string& sequence){
     SparseBooleanArray columns;
     std::vector<std::string>columnDefs=split(sequence,",");
 
-    for (std::string columnIdentifier : columnDefs) {
-        int columnIndex = std::atoi(columnIdentifier.c_str());
-        // only valid, i.e. positive, columns indexes are handled
-        if (columnIndex >= 0) {
-            // putting true in this sparse array indicates that the
-            // column index was defined in the XML file
-            columns.put(columnIndex,true);
+    for (const std::string& columnIdentifier : columnDefs) {
+        try {
+            size_t parsed = 0;
+            const int columnIndex = std::stoi(columnIdentifier, &parsed);
+            /* Integer.parseInt consumes the WHOLE token; anything else throws
+             * NumberFormatException and the column is ignored (android-36
+             * TableLayout.java:148-168). std::atoi would silently map garbage
+             * and empty tokens to 0, wrongly marking column 0. Leading spaces
+             * are tolerated: the port's split(",") keeps them where AOSP's
+             * \s*,\s* regex would have eaten them. */
+            if (parsed == columnIdentifier.size() && columnIndex >= 0) {
+                // putting true in this sparse array indicates that the
+                // column index was defined in the XML file
+                columns.put(columnIndex,true);
+            }
+        } catch (const std::logic_error&) {
+            // we just ignore columns that don't exist
+            // (std::invalid_argument / std::out_of_range == NumberFormatException)
         }
     }
     return columns;
 }
 
 void TableLayout::initTableLayout(){
+    /* android-36 TableLayout.java:174-195. The three SparseBooleanArrays are
+     * plain value members in the port (never null), so AOSP's lazy allocation
+     * of mCollapsed/mStretchable/mShrinkableColumns is a no-op here. */
+
     // TableLayouts are always in vertical orientation; keep this tracked
     // for shared LinearLayout code.
-    mShrinkAllColumns=false;
-    mStretchAllColumns=false;
-    mInitialized = true;
     setOrientation(VERTICAL);
 
-    //mPassThroughListener = new PassThroughHierarchyChangeListener();
+    /* android-36 PassThroughHierarchyChangeListener, flattened onto the port's
+     * std::function listener seam (same idiom as TableRow::mChildrenTracker):
+     * a row added after the constructor gets the XML collapse state applied
+     * cell by cell (trackCollapsedColumns), then the user listener kept in
+     * mExtHCL is forwarded to (TableLayout.java:756-779). */
+    mPassThroughListener.onChildViewAdded = [this](View& parent, View* child){
+        trackCollapsedColumns(child);
+        if (mExtHCL.onChildViewAdded)
+            mExtHCL.onChildViewAdded(parent, child);
+    };
+    mPassThroughListener.onChildViewRemoved = [this](View& parent, View* child){
+        if (mExtHCL.onChildViewRemoved)
+            mExtHCL.onChildViewRemoved(parent, child);
+    };
     // make sure to call the parent class method to avoid potential
     // infinite loops
-    //super.setOnHierarchyChangeListener(mPassThroughListener);
+    ViewGroup::setOnHierarchyChangeListener(mPassThroughListener);
+
+    mInitialized = true;
+}
+
+void TableLayout::setOnHierarchyChangeListener(const OnHierarchyChangeListener& listener){
+    // the user listener is delegated to our pass-through listener
+    // (AOSP stores it in mPassThroughListener.mOnHierarchyChangeListener,
+    // TableLayout.java:200-205; the port keeps that field as mExtHCL)
+    mExtHCL = listener;
 }
 
 void TableLayout::requestRowsLayout(){
@@ -172,7 +251,9 @@ void TableLayout::setColumnStretchable(int columnIndex, bool isStretchable) {
 }
 
 bool TableLayout::isColumnShrinkable(int columnIndex)const{
-    return mShrinkableColumns.get(columnIndex);
+    // 36 (TableLayout.java:363-365): the all-columns flag wins, same shape
+    // as the stretch twin above (the short-circuit was a proven omission).
+    return mShrinkAllColumns || mShrinkableColumns.get(columnIndex);
 }
 
 void TableLayout::setColumnShrinkable(int columnIndex, bool isShrinkable){
@@ -379,6 +460,14 @@ bool TableLayout::checkLayoutParams(const ViewGroup::LayoutParams* p)const{
 }
 
 TableLayout::LayoutParams* TableLayout::generateLayoutParams(const ViewGroup::LayoutParams* p)const {
+    /* AOSP: a null p NPEs inside new LayoutParams(p) when the super chain
+     * reads source.width (ViewGroup.java:5296-5299 addViewInner ->
+     * generateLayoutParams(params); TableLayout.java:663-666) - translated
+     * to an explicit throw instead of dereferencing null. */
+    if (p == nullptr) {
+        throw std::invalid_argument(
+                "TableLayout::generateLayoutParams: params is null (AOSP NullPointerException)");
+    }
     return new LayoutParams(*p);
 }
 

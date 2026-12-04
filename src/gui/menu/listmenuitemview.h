@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LIST_MENUITEM_VIEW_H__
 #define __LIST_MENUITEM_VIEW_H__
+#include <core/cdroidefs.h>
 #include <menu/menuview.h>
 #include <widget/linearlayout.h>
 namespace cdroid{
@@ -24,7 +25,7 @@ class TextView;
 class CheckBox;
 class ImageView;
 class RadioButton;
-class ListMenuItemView:public LinearLayout,public MenuView::ItemView{//, AbsListView::SelectionBoundsAdjuster {
+class CDROID_PUBLIC_API ListMenuItemView:public LinearLayout,public MenuView::ItemView{//, AbsListView::SelectionBoundsAdjuster {
 private:
     MenuItemImpl* mItemData;
     ImageView* mIconView;

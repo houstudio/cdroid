@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Declares en-US as a language this test tree uses: the private framework
+     pak's auto-locale trim keeps en-US resources, including hyph-en-us.hyb
+     (StaticLayoutTest.testLocaleSpanAffectsHyphenation drives en-US
+     hyphenation against the non-hyphenating qaa span). -->
+<resources>
+    <string name="locale_en_us_probe">en-US</string>
+</resources>

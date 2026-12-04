@@ -9,22 +9,53 @@
 
 #include <R.h>
 #include <core/cxxopts.h>
-#include <core/intent.h>
+#include <content/intent.h>
 
 #include <alarmstatemanager.h>
 #include <datamodel.h>
 #include <uidata.h>
 
 #include <csignal>
+#include <cdlog.h>
+/* Only glibc provides backtrace(3); bionic and musl (OpenWrt toolchains,
+ * e.g. tinat113) do not - unwind by hand there instead. */
+#if !defined(__ANDROID__) && defined(__GLIBC__)
 #include <execinfo.h>
+#else
+#include <unwind.h>
+#include <dlfcn.h>
+#endif
 #include <unistd.h>
+
+#if defined(__ANDROID__) || !defined(__GLIBC__)
+/* bionic has no backtrace(3), and some crashes here leave no tombstone —
+ * unwind by hand and log module+offset per frame (addr2line offline). */
+static _Unwind_Reason_Code unwindFrame(struct _Unwind_Context *ctx, void *data) {
+    int *n = (int *)data;
+    const uintptr_t pc = _Unwind_GetIP(ctx);
+    Dl_info info = {};
+    if (dladdr((void *)pc, &info) && info.dli_fname) {
+        const char *base = strrchr(info.dli_fname, '/');
+        LOGE("frame #%d %s+%p", (*n)++, base ? base + 1 : info.dli_fname,
+             (void *)(pc - (uintptr_t)info.dli_fbase));
+    } else {
+        LOGE("frame #%d pc=%p", (*n)++, (void *)pc);
+    }
+    return _URC_NO_REASON;
+}
+#endif
 
 // TEMP INSTRUMENTATION: apport eats the core dumps; print the crash backtrace
 // straight to stderr instead.
 static void segvTrace(int sig) {
+#if defined(__ANDROID__) || !defined(__GLIBC__)
+    int n = 0;
+    _Unwind_Backtrace(unwindFrame, &n);
+#else
     void* frames[40];
     int n = backtrace(frames, 40);
     backtrace_symbols_fd(frames, n, STDERR_FILENO);
+#endif
     _exit(128 + sig);
 }
 

@@ -29,6 +29,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_CONSTRAINED_POINT_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_CONSTRAINED_POINT_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <unordered_map>
@@ -42,7 +43,7 @@ namespace cdroid {
 class MotionWidget;
 class SplineSet; // forward — addValues() is unused (Motion interpolates via CurveFit; SplineSet itself is ported)
 
-class MotionConstrainedPoint {
+class CDROID_PUBLIC_API MotionConstrainedPoint {
   public:
     static constexpr int PERPENDICULAR = 1;
     static constexpr int CARTESIAN = 2;

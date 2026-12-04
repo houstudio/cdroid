@@ -4,6 +4,7 @@
 #include <core/cxxopts.h>
 #include <app/alertdialog.h>
 #include <widget/internal_R.h>
+using namespace cdroid;
 
 int main(int argc,const char*argv[]){
     setenv("LANG","zh.CN",1);
@@ -11,6 +12,7 @@ int main(int argc,const char*argv[]){
 
     auto f=[](DialogInterface& dlg,int which){
         LOGD("click button %d",which);
+        dlg.dismiss();
     };
     AlertDialog*dlg;
     int dialogType,nItems;

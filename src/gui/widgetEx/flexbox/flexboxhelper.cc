@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widgetEx/flexbox/flexitem.h>
+#include <utility>
 #include <widgetEx/flexbox/flexwrap.h>
 #include <widgetEx/flexbox/aligndefs.h>
 #include <widgetEx/flexbox/flexboxhelper.h>
@@ -361,7 +362,7 @@ void FlexboxHelper::calculateFlexLines(FlexLinesResult* result, int mainMeasureS
         }
     }
 
-    result->mFlexLines = flexLines;
+    result->mFlexLines = std::move(flexLines);   // Java: reference handoff (param dies here)
     result->mChildState = childState;
 }
 
@@ -1167,7 +1168,7 @@ void FlexboxHelper::stretchViews(int fromIndex) {
             }
         }
     } else {
-        for (FlexLine flexLine : mFlexContainer->getFlexLinesInternal()) {
+        for (const FlexLine& flexLine : mFlexContainer->getFlexLinesInternal()) {   // ref, not per-line copy
             for (int index : flexLine.mIndicesAlignSelfStretch) {
                 View* view = mFlexContainer->getReorderedFlexItemAt(index);
                 switch (flexDirection) {

@@ -26,13 +26,14 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_VIRTUAL_LAYOUT_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_VIRTUAL_LAYOUT_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/widgets/analyzer/basicmeasure.h>
 #include <widgetEx/constraintlayout/core/widgets/helperwidget.h>
 
 namespace cdroid::clcore {
 
-class VirtualLayout : public HelperWidget {
+class CDROID_PUBLIC_API VirtualLayout : public HelperWidget {
   public:
     VirtualLayout();
     ~VirtualLayout() override;

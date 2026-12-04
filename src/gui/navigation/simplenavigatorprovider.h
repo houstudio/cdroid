@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __SIMPLE_NAVIGATOR_PROVIDER_H__
 #define __SIMPLE_NAVIGATOR_PROVIDER_H__
+#include <core/cdroidefs.h>
 #include <navigation/navigatorprovider.h>
 namespace cdroid{
 
-class SimpleNavigatorProvider :public NavigatorProvider {
+class CDROID_PUBLIC_API SimpleNavigatorProvider :public NavigatorProvider {
 private:
     std::map<const std::string, Navigator*> mNavigators;
     bool validateName(const std::string& name);
@@ -36,7 +37,7 @@ public:
 
     Navigator*addNavigator(Navigator*navigator)override;
     Navigator*addNavigator(const std::string& name,Navigator*navigator)override;
-    const std::map<const std::string, Navigator*>& getNavigators();
+    const std::map<const std::string, Navigator*>& getNavigators() override;
 };
 }/*endof namespace*/
 #endif/*__SIMPLE_NAVIGATOR_PROVIDER_H__*/

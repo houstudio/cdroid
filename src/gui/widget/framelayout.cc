@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/framelayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <porting/cdlog.h>
 
@@ -201,6 +203,11 @@ void FrameLayout::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
 void FrameLayout::onLayout(bool changed, int left, int top, int width, int height) {
     LOGV("FrameLayout::onLayout %d,%d,%d,%d",left,top,width,height);
     layoutChildren(left, top, width, height, false /* no force left gravity */);
+}
+
+// AOSP FrameLayout.java:384 — see the header note.
+bool FrameLayout::shouldDelayChildPressedState() {
+    return false;
 }
 
 void FrameLayout::layoutChildren(int left, int top, int width, int height, bool forceLeftGravity) {

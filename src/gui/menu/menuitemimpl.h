@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __MENUITEM_IMPL_H__
 #define __MENUITEM_IMPL_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <menu/menuitem.h>
 #include <menu/menuview.h>
 #include <menu/menubuilder.h>
 namespace cdroid{
-class MenuItemImpl:public MenuItem {
+class CDROID_PUBLIC_API MenuItemImpl:public MenuItem {
 private:
     static constexpr int SHOW_AS_ACTION_MASK = SHOW_AS_ACTION_NEVER |
             SHOW_AS_ACTION_IF_ROOM |
@@ -39,9 +40,12 @@ private:
     int mGroup;
     int mCategoryOrder;
     int mOrdering;
-    std::string mTitle;
-    std::string mTitleCondensed;
-    Intent* mIntent;
+    std::string mTitle;   // resident: the ctor always sets it
+    // AOSP MenuItemImpl keeps these @Nullable (null until set); lazy heap slots,
+    // freed in ~MenuItemImpl. An empty assignment clears the slot (empty == null,
+    // the codebase-wide convention) so never-set items carry 8 nullptr bits each.
+    std::string* mTitleCondensed = nullptr;
+    Intent* mIntent = nullptr;
     int mShortcutNumericChar;
     int mShortcutNumericModifiers = KeyEvent::META_CTRL_ON;
     int mShortcutAlphabeticChar;
@@ -75,8 +79,8 @@ private:
 
     ContextMenuInfo* mMenuInfo;
 
-    std::string mContentDescription;
-    std::string mTooltipText;
+    std::string* mContentDescription = nullptr;
+    std::string* mTooltipText = nullptr;
 private:
     static void appendModifier(std::string& sb, int mask, int modifier, const std::string& label);
     Drawable* applyIconTintIfNecessary(Drawable* icon);

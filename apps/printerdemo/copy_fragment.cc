@@ -87,19 +87,21 @@ public:
                 };
                 overlay->setVisibility(cdroid::View::VISIBLE);
                 setPct(10);
-                status->setText("正在预热…");
+                const std::string fmt = getContext()->getString(printerdemo::R::string::copy_progress);
+                const std::string finishing = getContext()->getString(printerdemo::R::string::copy_finishing);
+                status->setText(getContext()->getString(printerdemo::R::string::copy_warming));
                 // Each post checks the liveness flag first: once this fragment's view is
                 // destroyed the captured views (and soon the fragment itself) are freed —
                 // AOSP relies on GC here, the port must bail explicitly. A job abandoned
                 // mid-run this way drops its final commit (the page that owned it is gone).
-                overlay->postDelayed([status, N, setPct, flag](){ if(!*flag) return; setPct(35); status->setText("正在复印 1 / " + std::to_string(N)); }, 600);
-                overlay->postDelayed([status, N, setPct, flag](){ if(!*flag) return; setPct(70); status->setText("正在复印 " + std::to_string(N) + " / " + std::to_string(N)); }, 1600);
-                overlay->postDelayed([status, setPct, flag](){ if(!*flag) return; setPct(100); status->setText("正在收尾…"); }, 2600);
+                overlay->postDelayed([this, status, N, setPct, flag, fmt](){ if(!*flag) return; setPct(35); status->setText(getContext()->getString(printerdemo::R::string::copy_progress, {"1", std::to_string(N)})); }, 600);
+                overlay->postDelayed([this, status, N, setPct, flag](){ if(!*flag) return; setPct(70); status->setText(getContext()->getString(printerdemo::R::string::copy_progress, {std::to_string(N), std::to_string(N)})); }, 1600);
+                overlay->postDelayed([this, status, setPct, flag](){ if(!*flag) return; setPct(100); status->setText(getContext()->getString(printerdemo::R::string::copy_finishing)); }, 2600);
                 overlay->postDelayed([this, overlay, N, setPct, color, flag](){
                     if(!*flag) return;
                     setPct(0);
                     overlay->setVisibility(cdroid::View::GONE);
-                    cdroid::Toast::makeText(getContext(), "复印完成 · " + std::to_string(N) + " 张")->show();
+                    cdroid::Toast::makeText(getContext(), getContext()->getString(printerdemo::R::string::copy_done, {std::to_string(N)}))->show();
                     // Commit the job to the shared device model: bump counters, feed paper, drain ink.
                     if(auto* vm = sharedPrinterVM(this)) vm->recordCopy(N, color);
                 }, 4000);

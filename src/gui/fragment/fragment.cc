@@ -66,7 +66,9 @@ Fragment::Fragment(){
     mWho = generateWho();
     mLifecycleRegistry = new lifecycle::LifecycleRegistry(this);
     mSavedStateRegistryController = new savedstate::SavedStateRegistryController(this);
-    mViewModelStore = new lifecycle::ViewModelStore();
+    // No eager store: upstream has no per-fragment field at all (Fragment.java:434
+    // delegates to the manager's lazy per-who store); the port keeps a member but
+    // materializes it only on first getViewModelStore().
     mChildFragmentManager.reset(new FragmentManager());
 }
 
@@ -75,6 +77,10 @@ Fragment::Fragment(int contentLayoutId) : Fragment(){
 }
 
 Fragment::~Fragment(){
+    // Flip the alive flag FIRST: deferred posts holding the weak capture must observe death
+    // before any member goes away (review 1004: make_shared<bool>() left it false from birth,
+    // making every *flag liveness check dead code).
+    *mAliveFlag = false;
     // The 6 Fragment Transitions are owned (androidx holds them in fields; GC reclaims). CDROID has
     // no GC, so ~Fragment must delete them. collectEffects clones them (mEnterTransition->clone())
     // into a TransitionEffect; the clone self-deletes (setDeleteWhenEnded). This original/template
@@ -85,12 +91,21 @@ Fragment::~Fragment(){
     delete mReturnTransition;
     delete mSharedElementEnterTransition;
     delete mSharedElementReturnTransition;
+    // Owned saved-state members (header contract) — never freed before: the restore path's
+    // SparseArray copy (fragmentstatemanager.cc restoreState) and the initial-saved-state
+    // transfer both leaked at fragment death (valgrind: definite, 4+ blocks per restore).
+    deleteViewStateArray(mSavedViewState);
+    delete mSavedFragmentState;
     delete mLifecycleRegistry;
     delete mSavedStateRegistryController;
     delete mViewModelStore;
     delete mDefaultFactory;
     delete mChildHost;
     delete mViewLifecycleOwner;
+    // Lazy nullable string slots (mTag/mTargetWho/mPreviousWho).
+    delete mTag;
+    delete mTargetWho;
+    delete mPreviousWho;
     // mChildFragmentManager (unique_ptr) releases automatically.
     // Last-resort reclaim for the fragment view. Its sole deleter is the exit effect's
     // scheduleDelete post (SpecialEffectsController), which needs the transition clone to end
@@ -99,8 +114,12 @@ Fragment::~Fragment(){
     // TransitionEffect (removeView) is orphaned — the host window's view-tree teardown cannot
     // see it either. A non-null mView with no parent here IS that orphan tree; one still
     // parented (normal close, effect never detached it) stays owned by the container and must
-    // not be freed here (the tree teardown would double-free it).
-    if (mView != nullptr && mView->getParent() == nullptr) {
+    // not be freed here (the tree teardown would double-free it). The EXTERNAL flag check
+    // drops a slot left pointing at a tree that some exit-effect path freed without clearing
+    // (app-exit drain ordering produced exactly that: SubBFragment SIGSEGV here) — reading
+    // the corpse's own members to test liveness would itself be the invalid access.
+    std::shared_ptr<bool> viewAlive = mViewFlag.lock();
+    if (mView != nullptr && viewAlive && *viewAlive && mView->getParent() == nullptr) {
         // A sibling transition clone's ObjectAnimator (per-view Fade
         // transitionAlpha) can still be ticking for a view in this tree when
         // the fragment is reclaimed mid-transition — freeing first leaves the
@@ -160,6 +179,9 @@ lifecycle::Lifecycle& Fragment::getLifecycle(){
 }
 
 lifecycle::ViewModelStore& Fragment::getViewModelStore(){
+    // Null-until-set (the campaign lazy-pointer rule; upstream creates the
+    // per-who store lazily on first request, FragmentManagerViewModel.java:172-175).
+    if (!mViewModelStore) mViewModelStore = new lifecycle::ViewModelStore();
     return *mViewModelStore;
 }
 
@@ -193,7 +215,10 @@ cdroid::View* Fragment::requireView(){
 }
 void Fragment::setArguments(cdroid::Bundle* args){
     if(mFragmentManager != nullptr) throw std::runtime_error("Fragment already active");
-    delete mArguments;
+    /* Identity-guarded (survey latent-UAF): setArguments(getArguments()) safe. */
+    if (mArguments != args) {
+        delete mArguments;
+    }
     mArguments = args;
 }
 FragmentManager* Fragment::getParentFragmentManager(){
@@ -237,8 +262,13 @@ void Fragment::performCreate(cdroid::Bundle* savedInstanceState){
 void Fragment::performCreateView(cdroid::LayoutInflater* inflater, cdroid::ViewGroup* container,
                                  cdroid::Bundle* savedInstanceState){
     mView = onCreateView(inflater, container, savedInstanceState);
-    // The view-scoped lifecycle owner is created with the view.
-    if(!mViewLifecycleOwner) mViewLifecycleOwner = new FragmentViewLifecycleOwner(this);
+    // External liveness flag for the slot: ~Fragment must never dereference a view that an
+    // exit-effect path freed without clearing the slot — checking the view's OWN members is
+    // already an invalid read on a corpse, so capture the flag while the view is alive.
+    mViewFlag = mView ? mView->getAliveFlag() : std::weak_ptr<bool>();
+    // The view-scoped lifecycle owner is created with the view, borrowing the
+    // Fragment's single store (Fragment.java:3080 passes getViewModelStore()).
+    if(!mViewLifecycleOwner) mViewLifecycleOwner = new FragmentViewLifecycleOwner(this, &getViewModelStore());
     mViewLifecycleOwner->handleLifecycleEvent(lifecycle::Lifecycle::Event::ON_CREATE);
 }
 
@@ -381,6 +411,28 @@ bool Fragment::performContextItemSelected(MenuItem& item){
         if(mChildFragmentManager) return mChildFragmentManager->dispatchContextItemSelected(item);
     }
     return false;
+}
+
+void Fragment::setSharedElementEnterTransition(Transition* t){
+    if(mSharedElementEnterTransition != t){
+        delete mSharedElementEnterTransition;
+        mSharedElementEnterTransition = t;
+    }
+}
+
+void Fragment::setSharedElementReturnTransition(Transition* t){
+    if(mSharedElementReturnTransition != t){
+        delete mSharedElementReturnTransition;
+        mSharedElementReturnTransition = t;
+    }
+}
+
+void Fragment::setEnterSharedElementCallback(const SharedElementCallback& callback){
+    mEnterSharedElementCallback = callback;
+}
+
+void Fragment::setExitSharedElementCallback(const SharedElementCallback& callback){
+    mExitSharedElementCallback = callback;
 }
 
 void Fragment::performOptionsMenuClosed(Menu& menu){

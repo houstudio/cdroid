@@ -1,22 +1,9 @@
 project (ali3528 C CXX)
 
-set(ALI_SRCS 
-    ngl_os.c
-    ngl_msgq.c
-    ngl_timer.c
-    ngl_nvm.c
-    graph_ali.c
-    ngl_tuner.c
-    ngl_panel.c
-    ngl_pvr.c
-    ngl_ir.cc
-    ngl_mediaplayer.c
+set(ALI_SRCS
+    graph_li.c
     )
 
-if (ENABLE_DTV)
-    list(APPEND ALI_SRCS  ngl_dsc.c ngl_smc.c  ngl_tuner.c ngl_dmx.cc 
-          ngl_nvm.c  ngl_pvr.c ngl_snd.c ngl_video.c  alidisp.c  )
-endif()
 list(APPEND ALI_LIBS pthread  direct directfb aui)
 
 

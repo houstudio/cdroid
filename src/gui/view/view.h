@@ -20,14 +20,14 @@
 #include <memory>
 #include <vector>
 #include <functional>
-#include <gui_features.h>
+#include <core/cdroidefs.h>
 #include <core/inputdevice.h>
 #include <core/canvas.h>
 #include <core/insets.h>
 #include <core/systemclock.h>
 #include <core/attributeset.h>
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/display.h>
 #include <core/parcel.h>
 #include <core/parcelable.h>
@@ -63,6 +63,8 @@
 #include <view/inputeventconsistencyverifier.h>
 #include <view/viewoutlineprovider.h>
 #include <animation/animation.h>
+// sp<Animation> mCurrentAnimation below — the refcounted holder seam.
+#include <utils/StrongPointer.h>
 #include <animation/statelistanimator.h>
 #include <animation/animatorinflater.h>
 #include <drawable/drawables.h>
@@ -72,6 +74,8 @@
 #define DECLARE_UIEVENT(type, name, ...) using name = std::function<type(__VA_ARGS__)>
 
 namespace cdroid{
+
+class TooltipPopup;   // view/tooltippopup.h (AOSP com.android.internal.view)
 class DragEvent;
 class TypedArray;
 class ViewGroup;
@@ -84,7 +88,7 @@ class LayoutInflater;
 class ScrollBarDrawable;
 class HapticScrollFeedbackProvider;
 class TextSegmentIterator;
-class View:public Drawable::Callback,public KeyEvent::Callback{
+class CDROID_PUBLIC_API View:public Drawable::Callback,public KeyEvent::Callback{
 private:
     static constexpr int POPULATING_ACCESSIBILITY_EVENT_TYPES=
         AccessibilityEvent::TYPE_VIEW_CLICKED
@@ -497,7 +501,25 @@ public:
     DECLARE_UIEVENT(bool,OnGenericMotionListener,View&v, MotionEvent&);
     DECLARE_UIEVENT(bool,OnCapturedPointerListener,View&v, MotionEvent&);
     DECLARE_UIEVENT(void,OnClickListener,View&);
-    DECLARE_UIEVENT(bool,OnLongClickListener,View&);
+    /* android-36 View.OnLongClickListener (View.java:31710-31729): the
+     * interface with its API-33 default method. The port shape: a struct
+     * with the two slots — a single lambda converts implicitly (every
+     * existing install site compiles unchanged), operator() keeps the
+     * invoke sites, explicit operator bool keeps the guards, and an EMPTY
+     * default-haptic slot IS the default method's true. */
+    struct OnLongClickListener:EventSet {
+        std::function<bool(View&)> onLongClick;
+        std::function<bool(View&)> onLongClickUseDefaultHapticFeedback;
+        OnLongClickListener() = default;
+        // templated converting ctor: a lambda OR std::function installs in
+        // one user conversion (setOnLongClickListener([&](View&){...})
+        // compiles unchanged); same-type copies still pick the implicit
+        // copy ctor over the template.
+        template<typename F>
+        OnLongClickListener(F f) : onLongClick(std::move(f)) {}
+        bool operator()(View& v) const { return onLongClick(v); }
+        explicit operator bool() const { return static_cast<bool>(onLongClick); }
+    };
     DECLARE_UIEVENT(bool,OnDragListener,View&,DragEvent&);
     DECLARE_UIEVENT(bool,OnContextClickListener,View&);
     DECLARE_UIEVENT(void,OnCreateContextMenuListener,ContextMenu&,View&,ContextMenuInfo*);
@@ -507,10 +529,10 @@ public:
     DECLARE_UIEVENT(WindowInsets, OnApplyWindowInsetsListener,View&,const WindowInsets&);
     typedef CallbackBase<void,View&,int,int,int,int,int,int,int,int>OnLayoutChangeListener;
     typedef CallbackBase<bool,View&,KeyEvent&>OnUnhandledKeyEventListener;
-    typedef struct{
-        CallbackBase<void,View&>onViewAttachedToWindow;
-        CallbackBase<void,View&>onViewDetachedFromWindow;
-    }OnAttachStateChangeListener;
+    struct OnAttachStateChangeListener:public EventSet{
+        std::function<void(View&)>onViewAttachedToWindow;
+        std::function<void(View&)>onViewDetachedFromWindow;
+    };
     class AccessibilityDelegate;
 private:
     friend ViewGroup;
@@ -533,6 +555,12 @@ private:
     int mVerticalScrollbarPosition;
     float mLongClickX ,mLongClickY;
     float mFrameContentVelocity;
+    // android-36 View.java:5831 — CATEGORY_DEFAULT (NaN) until set; unlike
+    // the velocity twin the value persists across draw passes (CTS asserts
+    // it survives the draw).
+    float mPreferredFrameRate;
+    int mOutlineSpotShadowColor = 0xFF000000;     // BLACK (RenderNode fold)
+    int mOutlineAmbientShadowColor = 0xFF000000;
     int mNextFocusLeftId;
     int mNextFocusRightId;
     int mNextFocusUpId;
@@ -542,19 +570,26 @@ private:
     int mTouchSlop;
     Insets mLayoutInsets;
  
-    bool mInContextButtonPress;
-    bool mHasPerformedLongPress;
-    bool mIgnoreNextUpEvent;
-    bool mHoveringTouchDelegate;
-
-    bool mHasAnimationMatrix = false;
-    bool mBackgroundSizeChanged;
-    bool mDefaultFocusHighlightSizeChanged;
-    bool mDefaultFocusHighlightEnabled;
-    bool mBoundsChangedmDefaultFocusHighlightSizeChanged;
+    // Packed bools (uint8_t bitfield group — 6 bits of one byte).
+    uint8_t mInContextButtonPress : 1;
+    uint8_t mHoveringTouchDelegate : 1;
+    uint8_t mHasAnimationMatrix : 1;
+    uint8_t mBackgroundSizeChanged : 1;
+    uint8_t mDefaultFocusHighlightSizeChanged : 1;
+    uint8_t mBoundsChangedmDefaultFocusHighlightSizeChanged : 1;
+    bool mHasPerformedLongPress;   // NOT packed: touched outside view/ (subclass)
+    bool mIgnoreNextUpEvent;       // NOT packed: touched outside view/
+    bool mDefaultFocusHighlightEnabled; // NOT packed: touched outside view/
 
     ViewOverlay* mOverlay;
     std::shared_ptr<bool> mAliveFlag;   // see getAliveFlag(); flipped in ~View
+    // The ViewGroup whose mDisappearingChildren currently parks this view
+    // (the removed-but-animating-out parking lot). AOSP leans on GC here; the
+    // port unparks in ~View so a host NEVER walks or draws a destroyed view
+    // (dispatchDraw renders this list every frame; dispatchDetachedFromWindow
+    // walks it at teardown) — same no-GC-counterpart philosophy as the
+    // Choreographer purge below it.
+    ViewGroup* mDisappearingHost = nullptr;
     HandlerActionQueue*mRunQueue;
     PointerIcon* mPointerIcon;
     InputEventConsistencyVerifier* mInputEventConsistencyVerifier;
@@ -563,11 +598,13 @@ private:
     TouchDelegate*mTouchDelegate;
     ViewPropertyAnimator* mAnimator;
     ViewGroup* mNestedScrollingParent;
-    std::unordered_map<uint64_t,uint64_t>mMeasureCache;
-    std::string mStartActivityRequestWho;
-    std::string mTransitionName; // android.view.View transitionName (shared-element / name matching)
+    LongSparseLongArray mMeasureCache;
+    // AOSP null-until-set strings (View.java:5018/5865) — lazily allocated
+    // pointers; empty until first set.
+    std::string* mStartActivityRequestWho = nullptr;
+    std::string* mTransitionName = nullptr; // android.view.View transitionName (shared-element / name matching)
     GhostView* mGhostView = nullptr; // android.view.View#mGhostView — set by GhostView::addGhost
-    Cairo::Matrix mAnimationMatrix;   // set by setAnimationMatrix; applied AFTER getMatrix in draw
+    std::unique_ptr<Cairo::Matrix> mAnimationMatrix;   // set by setAnimationMatrix; applied AFTER getMatrix in draw (AOSP: null until set)
     ScrollabilityCache*mScrollCache;
 
     Drawable* mBackground;
@@ -648,7 +685,11 @@ private:
     void getVerticalScrollBarBounds(Rect*bounds, Rect*touchBounds=nullptr);
     void getHorizontalScrollBarBounds(Rect*drawBounds, Rect*touchBounds);
     void initializeScrollIndicatorsInternal();
+public:
+    // android-36 has this PRIVATE (View.java:14763); public here is a CTS
+    // accommodation (android.view.cts reaches it via the package seam).
     void setFocusedInCluster(View* cluster);
+protected:
     void updateFocusedInCluster(View* oldFocus,int direction);
     void updatePflags3AndNotifyA11yIfChanged(int mask, bool newValue);
     void updatePreferKeepClearForFocus();
@@ -685,6 +726,8 @@ protected:
     static bool sAlwaysRemeasureExactly;
     static bool sPreserveMarginParamsInLayoutParamConversion;
     int mID;
+    uint64_t mUniqueDrawingId;
+    int mSourceLayoutId = 0;   // android-36 :5781 (ID_NULL; AttributeSet plumbing not ported)
     int mLayerType;
     int mAutofillViewId;
     int mAccessibilityViewId;
@@ -706,7 +749,6 @@ protected:
 
     int mUserPaddingLeft; //set by the user to append to the scrollbar's size.
     int mUserPaddingRight;
-    int mUserPaddingTop;
     int mUserPaddingBottom;
     /* Cache the paddingStart set by the user to append to the scrollbar's size. */
     int mUserPaddingStart;
@@ -725,11 +767,12 @@ protected:
     int mLabelForId;
     int mAccessibilityTraversalBeforeId;
     int mAccessibilityTraversalAfterId;
-    bool mLeftPaddingDefined;
-    bool mRightPaddingDefined;
-    bool mCachingFailed;
-    bool mLastIsOpaque;
-    bool mSendingHoverAccessibilityEvents;
+    // Packed bools (uint8_t bitfield group — 5 bits of one byte).
+    uint8_t mLeftPaddingDefined : 1;
+    uint8_t mRightPaddingDefined : 1;
+    uint8_t mLastIsOpaque : 1;
+    uint8_t mWillNotCacheDrawing : 1;
+    uint8_t mSendingHoverAccessibilityEvents : 1;   // Java zero-default (uninit branch at the hover a11y gate)
     // Refcounted: owning setters (the shared_ptr overload) release on the last
     // view/ref; the raw-pointer setter stays AOSP's borrowed contract (the view
     // never frees it — wrapped with a no-op deleter). One delegate instance may
@@ -739,16 +782,16 @@ protected:
     // androidx ViewCompat action list (custom + replacement actions). The view
     // owns the action instances; the AccessibilityViewCommand each carries is
     // borrowed (caller-owned), like every other listener in the tree.
-    std::vector<AccessibilityNodeInfo::AccessibilityAction*> mAccessibilityActions;
+    std::vector<AccessibilityNodeInfo::AccessibilityAction*>* mAccessibilityActions = nullptr; // androidx-only; AOSP field absent (null)
     void ensureAccessibilityDelegateForActions();
     void addAccessibilityAction(AccessibilityNodeInfo::AccessibilityAction* action);
     void removeActionWithId(int actionId);
     int getAvailableActionId(const std::string& label) const;
     bool dispatchViewCommandAction(int action, Bundle* arguments);
     Rect mClipBounds;
-    std::string mContentDescription;
-    std::string mStateDescription;
-    std::string mAccessibilityPaneTitle;
+    std::string* mContentDescription = nullptr;
+    std::string* mStateDescription = nullptr;
+    std::string* mAccessibilityPaneTitle = nullptr;
     Cairo::RefPtr<Cairo::ImageSurface> mDrawingCache;
     Cairo::RefPtr<Cairo::ImageSurface> mUnscaledDrawingCache;
     void* mTag;
@@ -757,8 +800,8 @@ protected:
     TransformationInfo* mTransformationInfo;
     struct KeyedTagEntry { void* ptr = nullptr; std::function<void(void*)> dtor; };
     SparseArray<KeyedTagEntry>* mKeyedTags;
-    Animation* mCurrentAnimation;
-    std::vector<int> mDrawableState;
+    sp<Animation> mCurrentAnimation;
+    std::vector<int>* mDrawableState = nullptr;   // AOSP int[] mDrawableState = null (View.java:5404)
     ViewOutlineProvider mOutlineProvider;
     HapticScrollFeedbackProvider* mScrollFeedbackProvider;
     int mTop,mLeft,mRight,mBottom;
@@ -842,6 +885,13 @@ protected:
     virtual void onAttachedToWindow();
     virtual void onDetachedFromWindow();
     virtual void onDetachedFromWindowInternal();
+    /* AOSP View.java:28158 @hide debug(int depth) — the hierarchy dump
+     * logger. Protected upstream; the port keeps it virtual-protected and
+     * test mocks publicize through a using-decl (the attachLayoutAnimation
+     * Parameters precedent in the CTS file). */
+    virtual void debug(int depth);
+    /* AOSP View.debugIndent (View.java:28227): (depth*2+3)*2 spaces. */
+    static std::string debugIndent(int depth);
     virtual void  onMeasure(int widthMeasureSpec, int heightMeasureSpec);
     virtual void dispatchDraw(Canvas&);
     virtual void onFocusChanged(bool,int,Rect*);
@@ -856,8 +906,16 @@ protected:
     bool awakenScrollBars();
     bool awakenScrollBars(int startDelay, bool invalidate);
 
+public:
+    /* AOSP View.java: public faces (were protected in the port - a
+     * signature-fidelity debt surfaced by SystemGestureExclusionRectsTest). */
     virtual void setSystemGestureExclusionRects(const std::vector<Rect>&rects);
+    /* Collect `view`'s own exclusion rects plus every descendant's, offset
+     * into the parent coordinate space (the window-coord aggregation behind
+     * the VTO OnSystemGestureExclusionRectsChanged notify). */
+    static void gatherSystemGestureExclusionRects(View& view, std::vector<Rect>& out);
     std::vector<Rect> getSystemGestureExclusionRects();
+protected:
     void setPreferKeepClear(bool preferKeepClear);
     bool isPreferKeepClear()const;
     void setPreferKeepClearRects(const std::vector<Rect>& rects);
@@ -885,12 +943,18 @@ protected:
     virtual void dispatchCancelPendingInputEvents();
     virtual void onCancelPendingInputEvents();
     bool canReceivePointerEvents()const;
+public:
+    // android-36 has the obscured-touch filter face public (View.java).
     bool getFilterTouchesWhenObscured()const;
     void setFilterTouchesWhenObscured(bool enabled);
+protected:
     bool onFilterTouchEventForSecurity(MotionEvent& event);
     virtual bool dispatchHoverEvent(MotionEvent&event);
     virtual bool dispatchTrackballEvent(MotionEvent& event);
+    /* AOSP View.java:16716: public (was protected in the port). */
+public:
     virtual bool dispatchCapturedPointerEvent(MotionEvent& event);
+protected:
     virtual bool dispatchGenericPointerEvent(MotionEvent& event);
     virtual bool dispatchGenericFocusedEvent(MotionEvent& event);
     virtual bool hasHoveredChild()const;
@@ -909,9 +973,6 @@ public:
 protected:
     static int combineMeasuredStates(int curState, int newState);
     static std::vector<int>& mergeDrawableStates(std::vector<int>&baseState,const std::vector<int>&additionalState);
-    static int resolveSize(int size, int measureSpec);
-    static int resolveSizeAndState(int size, int measureSpec, int childMeasuredState);
-    static int getDefaultSize(int size, int measureSpec);
     void damageInParent();
     void transformRect(Rect&rect);
     virtual bool hasDefaultFocus()const;
@@ -924,8 +985,8 @@ protected:
     bool performButtonActionOnTouchDown(MotionEvent&);
     virtual bool updateLocalSystemUiVisibility(int localValue, int localChanges);
 
-    void onAnimationStart();
-    void onAnimationEnd();
+    virtual void onAnimationStart();
+    virtual void onAnimationEnd();
     virtual bool onSetAlpha(int alpha);
 
     bool isVerticalScrollBarHidden()const;
@@ -956,6 +1017,26 @@ protected:
     void sendViewTextTraversedAtGranularityEvent(int action, int granularity,
             int fromIndex, int toIndex);
     void ensureTransformationInfo();
+public:
+    void debug();   // android-36 View.java:28139: debug(0)
+protected:
+    // android-36 View.java aconfig reads, folded to static bools defaulting
+    // flag-on (sToolkitSetFrameRateReadOnlyFlagValue :2474, plus the ViewGroup
+    // propagation flag ViewGroup.java:9528 reads). Unlike the velocity twin
+    // these are View STATICS in AOSP — the APIs work detached — so the port
+    // keeps them static; the flag-off CTS flavors arrange the flag out-of-band.
+    static bool sToolkitSetFrameRateReadOnlyFlagValue;
+    static bool sToolkitViewGroupFrameRateApiFlagValue;
+    static constexpr int PFLAG4_FORCED_OVERRIDE_FRAME_RATE = 0x40000000;
+    static constexpr int PFLAG4_SELF_REQUESTED_FRAME_RATE  =
+            (int)0x80000000;   // AOSP literal; two's-complement min int
+    // android-36 View.java:34459-34490 — the propagation seam ViewGroup
+    // overrides; the two PFLAG4 flag accessors ride mPrivateFlags4.
+    virtual void overrideFrameRate(float frameRate, bool forceOverride);
+    void setForcedOverrideFrameRateFlag(bool forcedOverride);
+    bool getForcedOverrideFrameRateFlag() const;
+    void setSelfRequestedFrameRateFlag(bool selfRequested);
+    bool getSelfRequestedFrameRateFlag() const;
 public:
     View(Context*ctx);   // AOSP View(Context)
     View(Context*ctx,const AttributeSet*attrs);
@@ -994,7 +1075,7 @@ public:
     virtual void unscheduleDrawable(Drawable& who);
 
     const Rect getBound()const;
-    void getHitRect(Rect&);
+    void getHitRect(Rect*);
     bool pointInView(int localX,int localY,int slop)const;
     int64_t getDrawingTime()const;
     virtual void getFocusedRect(Rect&r);
@@ -1030,6 +1111,7 @@ public:
     bool isPaddingResolved()const;
     void setTooltipText(const std::string& tooltipText);
     std::string getTooltipText()const;
+    View* getTooltipView();   // AOSP @TestApi :33695 - the live tooltip content view, or null
     virtual void resolvePadding();
     virtual void onRtlPropertiesChanged(int layoutDirection);
     virtual bool resolveLayoutDirection();
@@ -1053,11 +1135,16 @@ public:
     void applyDrawableToTransparentRegion(Drawable* dr,const Cairo::RefPtr<Cairo::Region>& region);
     virtual bool gatherTransparentRegion(const Cairo::RefPtr<Cairo::Region>& region);
     void setSoundEffectsEnabled(bool soundEffectsEnabled);
+    void setWillNotCacheDrawing(bool willNotCache);
+    bool willNotCacheDrawing() const { return mWillNotCacheDrawing; }
+    // AOSP getOverlappingRendering (hasOverlappingRendering kept for the
+    // port's earlier spelling).
+    virtual bool getOverlappingRendering() const;
     bool isSoundEffectsEnabled()const;
     void playSoundEffect(int soundConstant);
     void setHapticFeedbackEnabled(bool hapticFeedbackEnabled);
     bool isHapticFeedbackEnabled()const;
-    bool performHapticFeedback(int feedbackConstant, int flags=0);
+    virtual bool performHapticFeedback(int feedbackConstant, int flags=0);
     void performHapticFeedbackForInputDevice(int feedbackConstant, int inputDeviceId,int inputSource, int flags);
 
     void setSystemUiVisibility(int visibility);
@@ -1087,6 +1174,7 @@ public:
     int getLayoutDirection()const;
     virtual bool isOpaque()const;
     virtual void setLayoutDirection(int layoutDirection);
+    void setRawLayoutDirection(int layoutDirection);
     bool isLayoutRtl()const;
     bool isSaveFromParentEnable()const;
     void setSaveFromParentEnabled(bool);
@@ -1099,9 +1187,9 @@ public:
     void setAccessibilityHeading(bool isHeading);
     virtual void drawableHotspotChanged(float x, float y);
     virtual void dispatchDrawableHotspotChanged(float x,float y);
-    void refreshDrawableState();
-    bool isDefaultFocusHighlightNeeded(const Drawable* background,const Drawable* foreground)const;
-    virtual const std::vector<int>getDrawableState();
+    virtual void refreshDrawableState();
+    virtual bool isDefaultFocusHighlightNeeded(const Drawable* background,const Drawable* foreground)const;
+    virtual const std::vector<int>& getDrawableState();   // AOSP returns the cached int[] reference (zero copy)
     bool getKeepScreenOn()const;
     void setKeepScreenOn(bool);
 
@@ -1172,11 +1260,15 @@ public:
     void  setWillNotDraw(bool willNotDraw);
     const Rect getClientRect()const;
     bool  hasOnClickListeners()const;
+    // android-36 View.hasOnLongClickListeners (View.java:10649): the
+    // long-click arm of the listener-presence pair.
+    bool  hasOnLongClickListeners()const;
     virtual void setOnClickListener(const OnClickListener& l);
     virtual void setOnLongClickListener(const OnLongClickListener& l);
     void setOnContextClickListener(const OnContextClickListener& l);
     void setOnCreateContextMenuListener(const OnCreateContextMenuListener& l);
-    virtual void setOnFocusChangeListener(const OnFocusChangeListener& listtener); 
+    virtual void setOnFocusChangeListener(const OnFocusChangeListener& listtener);
+    OnFocusChangeListener getOnFocusChangeListener() const;
     virtual void setOnScrollChangeListener(const OnScrollChangeListener& l);
     void  addOnLayoutChangeListener(const OnLayoutChangeListener& listener);
     void  removeOnLayoutChangeListener(const OnLayoutChangeListener& listener);
@@ -1271,6 +1363,10 @@ public:
     static bool isViewIdGenerated(int id);
     void setId(int id);
     int  getId()const;
+    /** android-36 View.java:27229 - the layout resource this view was
+     *  inflated from, or ID_NULL. (The AttributeSet source-res plumbing
+     *  36 uses at :6001 is not ported - binary-XML seam, ledgered.) */
+    int  getSourceLayoutResId()const{return mSourceLayoutId;}
     void setLabelFor(int);
     int  getLabelFor()const;
     int  getAccessibilityViewId();
@@ -1411,6 +1507,13 @@ public:
     void makeOptionalFitsSystemWindows();
     virtual void setEnabled(bool enable);
     virtual bool isEnabled() const;
+    uint64_t getUniqueDrawingId() const;
+    void setSaveEnabled(bool enabled);
+    bool isSaveEnabled() const;
+    // @Deprecated upstream (android-36 View.java:12315-12355) — quality bits
+    // still ride the flag word even though the cache system is stubbed.
+    void setDrawingCacheQuality(int quality);
+    int getDrawingCacheQuality() const;
     virtual void setSelected(bool);
     bool isSelected()const;
     bool fitSystemWindowsInt(Rect& insets);
@@ -1431,6 +1534,9 @@ public:
     void setLongClickable(bool longClickable);
     bool isContextClickable()const;
     void setContextClickable(bool contextClickable);
+    bool getContextClickable() const;
+    // AOSP requireViewById (API 26): findViewById that throws when missing.
+    View* requireViewById(int id);
     void setAllowClickWhenDisabled(bool clickableWhenDisabled);
     bool isAllowedClickWhenDisabled()const;
 
@@ -1447,6 +1553,18 @@ public:
     virtual bool restoreFocusNotInCluster();
     virtual bool restoreDefaultFocus();
     bool requestRectangleOnScreen(Rect& rectangle, bool immediate=false);
+    /* android-37.1 View.java:5974-5993 — the rectangle-request sources. */
+    static constexpr int RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED  = 0x00000000;
+    static constexpr int RECTANGLE_ON_SCREEN_REQUEST_SOURCE_SCROLL_ONLY = 0x00000001;
+    static constexpr int RECTANGLE_ON_SCREEN_REQUEST_SOURCE_TEXT_CURSOR  = 0x00000002;
+    static constexpr int RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS  = 0x00000003;
+    /* The source-bearing walk (View.java:8714-8738): every ancestor's 4-arg
+     * requestChildRectangleOnScreen sees the source. */
+    virtual bool requestRectangleOnScreen(Rect& rectangle, bool immediate, int source);
+    /* aconfig FLAG_REQUEST_RECTANGLE_WITH_SOURCE fold (default off, the
+     * 37.1 ship state) — gates the onFocusChanged INPUT_FOCUS arm; the
+     * flag-on CTS flavor flips it out-of-band. */
+    static bool sRequestRectangleWithSource;
     virtual void clearFocus();
     virtual View*findFocus();
     bool requestFocus(int direction=FOCUS_DOWN);
@@ -1491,7 +1609,8 @@ public:
     View*findUserSetNextFocus(View*root,int direction)const;
     View*findUserSetNextKeyboardNavigationCluster(View*root,int direction)const;
     View*findKeyboardNavigationCluster()const;
-    virtual void addTouchables(std::vector<View*>& views);
+    virtual void addTouchables(std::vector<View*>& views) const;
+    std::vector<View*> getTouchables() const;
     virtual void addFocusables(std::vector<View*>& views,int direction);
     virtual void addFocusables(std::vector<View*>& views,int direction,int focusableMode);
 
@@ -1501,10 +1620,15 @@ public:
     virtual void addKeyboardNavigationClusters(std::vector<View*>&views,int drection);
     virtual bool dispatchTouchEvent(MotionEvent& event);
     virtual bool dispatchGenericMotionEvent(MotionEvent& event);
-    bool dispatchPointerEvent(MotionEvent& event);
+    virtual bool dispatchPointerEvent(MotionEvent& event);
 
     KeyEvent::DispatcherState* getKeyDispatcherState()const;
     virtual bool dispatchKeyEvent(KeyEvent&event);
+    /* AOSP View.dispatchKeyEventPreIme (View.java:16518): the ViewRootImpl
+       ViewPreImeInputStage hands the key to the focused path BEFORE normal
+       dispatch (AutoCompleteTextView's BACK/ESCAPE dropdown dismissal rides
+       onKeyPreIme). */
+    virtual bool dispatchKeyEventPreIme(KeyEvent& event);
     virtual bool dispatchKeyShortcutEvent(KeyEvent&);
     virtual View* dispatchUnhandledKeyEvent(KeyEvent& evt);
     virtual bool dispatchUnhandledMove(View* focused,int direction);
@@ -1514,15 +1638,33 @@ public:
     bool onKeyDown(int keycode,KeyEvent& evt)override;
     bool onKeyLongPress(int keyCode, KeyEvent& event)override;
     bool onKeyMultiple(int keyCode, int count, KeyEvent& event)override;
-    virtual bool onCheckIsTextEditor();
+    virtual bool onCheckIsTextEditor() const;
     virtual bool onUnhandledKeyEvent(KeyEvent& event);
     virtual bool hasUnhandledKeyListener()const;
     void addOnUnhandledKeyEventListener(const OnUnhandledKeyEventListener& listener);
     void removeOnUnhandledKeyEventListener(const OnUnhandledKeyEventListener& listener);
     void setFrameContentVelocity(float pixelsPerSecond);
     float getFrameContentVelocity()const;
+    /* android-36 View.java:5837-5845 (@FlaggedApi FLAG_TOOLKIT_SET_FRAME_RATE_
+     * READ_ONLY). Gate: the static aconfig fold above (flag-off CTS flavor
+     * flips it). ViewGroup overrides setRequestedFrameRate to clear the
+     * propagation flag (ViewGroup.java:9535). */
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_DEFAULT =
+            std::numeric_limits<float>::quiet_NaN();
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE = -1;
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_LOW = -2;
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_NORMAL = -3;
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_HIGH = -4;
+    virtual void setRequestedFrameRate(float frameRate);
+    float getRequestedFrameRate() const;
+    /* android-36 aconfig Flags.enableArrowIconOnHoverWhenClickable() — the
+     * arrow-vs-hand hover semantics of Button/ImageButton/Spinner/TabWidget.
+     * Folded to a public static defaulting flag-on (aconfig default); the
+     * flag-off CTS flavors flip it out-of-band, as their runners do. */
+    static bool sEnableArrowIconOnHoverWhenClickable;
 
     virtual void createContextMenu(ContextMenu& menu);
+    virtual void createContextMenu(ContextMenu* menu);
     virtual int  commitText(const std::wstring&);
     virtual void dispatchDisplayHint(/*Visibility*/int hint);
     virtual void dispatchWindowVisibilityChanged(int visibility);
@@ -1544,7 +1686,7 @@ public:
     virtual int getBaseline();
     static bool isLayoutModeOptical(View*);
     virtual bool resolveRtlPropertiesIfNeeded();
-    void resetRtlProperties();
+    virtual void resetRtlProperties();
     
     virtual void dispatchScreenStateChanged(int screenState);
     virtual void onScreenStateChanged(int screenState);
@@ -1596,7 +1738,7 @@ public:
     bool  isPivotSet()const;
     void  resetPivot();
     float getAlpha()const;
-    void  setAlpha(float);
+    virtual void setAlpha(float);
     bool setAlphaNoInvalidation(float);
     float getTransitionAlpha()const;
     void setTransitionAlpha(float);
@@ -1626,6 +1768,13 @@ public:
     void setStateListAnimator(StateListAnimator*);
     bool getClipToOutline()const;
     void setClipToOutline(bool clip2Outline);
+    /* android-36 View.java:20437-20481 — outline shadow colors. The
+     * RenderNode storage folds onto two View fields (no RenderNode port);
+     * BLACK defaults per the doc ("or black if nothing was set"). */
+    void setOutlineSpotShadowColor(int color);
+    int getOutlineSpotShadowColor() const;
+    void setOutlineAmbientShadowColor(int color);
+    int getOutlineAmbientShadowColor() const;
     void setOutlineProvider(ViewOutlineProvider provider);
     ViewOutlineProvider getOutlineProvider()const;
     void invalidateOutline();
@@ -1647,6 +1796,9 @@ public:
         if (!mAliveFlag) mAliveFlag = std::make_shared<bool>(true);
         return mAliveFlag;
     }
+    /* AOSP View.java (36:5672, greylisted @UnsupportedAppUsage): public field,
+     * read cross-instance by ListView.drawChild (ListView.java:3612). */
+    bool mCachingFailed;
     virtual bool isLayoutRequested()const;
     virtual bool isInLayout()const;
     bool isLayoutValid()const;
@@ -1657,6 +1809,10 @@ public:
     virtual bool resolveTextDirection();
     virtual void requestLayout();
     void forceLayout();
+    // AOSP public static size resolution helpers.
+    static int resolveSize(int size, int measureSpec);
+    static int resolveSizeAndState(int size, int measureSpec, int childMeasuredState);
+    static int getDefaultSize(int size, int measureSpec);
     virtual void resolveLayoutParams();
     virtual void layout(int l, int t, int w, int h);
 public:
@@ -1673,10 +1829,27 @@ public:
     static const FloatProperty*const SCALE_X;
     static const FloatProperty*const SCALE_Y;
     static const FloatProperty*const TRANSITION_ALPHA;
+
+    /* By-name property lookup, keyed on the TARGET's runtime class — the
+     * no-reflection stand-in for AOSP's per-Class reflection resolution
+     * (PVH.java:102; ObjectAnimator::initAnimation → setupSetter(target)).
+     * The base queries View's own registry; subclasses owning extra
+     * properties (TextView/ViewGroup/...) override, probe their registry,
+     * then fall back to View::ofProperty — the derived-first inheritance
+     * walk of Class.getMethod. A name the target's class chain does not
+     * declare returns null (AOSP: "not found on target class"). */
+    virtual const Property* ofProperty(const std::string& propertyName) const;
+    /* App-facing registrar: REGISTER_APP_PROPERTY's compile-time twin of the
+     * old runtime reigsterProperty — custom properties join the View base
+     * registry, so every View-family target resolves them (CDROID extension:
+     * AOSP apps pass typed Property objects instead). Returns false on a
+     * name collision. */
+    static bool registerPropertyForName(const std::string& key,
+            const std::function<Property*()>& factory);
 };
 
 class Handler;  // core/handler.h (AttachInfo.mHandler)
-class View::AttachInfo{
+class CDROID_PUBLIC_API View::AttachInfo{
 public:
     class InvalidateInfo{
     public:
@@ -1692,10 +1865,10 @@ public:
     float mApplicationScale;
     int mWindowLeft;
     int mWindowTop;
-    int mAccessibilityWindowId;
+    int mAccessibilityWindowId = AccessibilityWindowInfo::UNDEFINED_WINDOW_ID;   // AOSP NSDMI (View.java:32372)
     int mAccessibilityFetchFlags;
     int mSystemUiVisibility = 0;
-    int mDisabledSystemUiVisibility;
+    int mDisabledSystemUiVisibility = 0;   // Java int default (View.java:32242 has no initializer)
     int mGlobalSystemUiVisibility;
     int mDisplayState;
     int mWindowVisibility;
@@ -1741,7 +1914,7 @@ public:
     ~AttachInfo();
 };
 
-class View::TransformationInfo{
+class CDROID_PUBLIC_API View::TransformationInfo{
 public:
     Matrix mMatrix;
     Matrix mInverseMatrix;
@@ -1750,17 +1923,17 @@ public:
     TransformationInfo();
 };
 
-class View::TintInfo{
+class CDROID_PUBLIC_API View::TintInfo{
 public:
     RefPtr<ColorStateList>mTintList;
-    int mBlendMode;
+    int mBlendMode = -1;   // -1 == null; read chain (View.java:26699+) not ported
     int mTintMode;
     bool mHasTintMode;
     bool mHasTintList;
     TintInfo();
     ~TintInfo();
 };
-class View::ForegroundInfo {
+class CDROID_PUBLIC_API View::ForegroundInfo {
 public:
     Drawable* mDrawable;
     TintInfo* mTintInfo;
@@ -1774,7 +1947,7 @@ public:
     ~ForegroundInfo();
 };
 
-class View::ListenerInfo{
+class CDROID_PUBLIC_API View::ListenerInfo{
 public:
     bool mPreferKeepClear;
     std::vector<Rect> mSystemGestureExclusionRects;
@@ -1799,7 +1972,7 @@ public:
     OnApplyWindowInsetsListener mOnApplyWindowInsetsListener;
 };
 
-class View::ViewRunnable{
+class CDROID_PUBLIC_API View::ViewRunnable{
 protected:
     friend View;
     View*mView;
@@ -1815,7 +1988,7 @@ public:
     void postOnAnimationDelayed(long);
 };
 
-class View::CheckForTap:public View::ViewRunnable{
+class CDROID_PUBLIC_API View::CheckForTap:public View::ViewRunnable{
 protected:
     float mX,mY;
 public:
@@ -1826,7 +1999,7 @@ public:
     void removeCallbacks();
 };
 
-class View::CheckForLongPress:public CheckForTap{
+class CDROID_PUBLIC_API View::CheckForLongPress:public CheckForTap{
 private:
     int mOriginalWindowAttachCount;
     bool mOriginalPressedState;
@@ -1837,7 +2010,7 @@ public:
     void rememberPressedState();
 };
 
-class View::SendViewScrolledAccessibilityEvent{
+class CDROID_PUBLIC_API View::SendViewScrolledAccessibilityEvent{
 private:
     friend View;
     View*mView;
@@ -1852,11 +2025,12 @@ public:
     void run();
 };
 
-class View::TooltipInfo{
+class CDROID_PUBLIC_API View::TooltipInfo{
 public:
+    ~TooltipInfo();   // frees the popup (AOSP GC)
     std::string mTooltipText;
     int mAnchorX,mAnchorY;
-    /*TooltipPopup*/void* mTooltipPopup;
+    TooltipPopup* mTooltipPopup = nullptr;   // AOSP :5224 (was void* while the class was unported)
     bool mTooltipFromLongClick;
     Runnable mShowTooltipRunnable;
     Runnable mHideTooltipRunnable;
@@ -1866,7 +2040,7 @@ public:
     void clearAnchorPos();
 };
 
-class View::ScrollabilityCache:public Runnable{
+class CDROID_PUBLIC_API View::ScrollabilityCache:public Runnable{
 private:
     static constexpr float OPAQUE[] = { 255 };
     static constexpr float TRANSPARENT[] = { 0.0f };
@@ -1905,7 +2079,7 @@ public:
     void run();
 };
 
-class View::MeasureSpec{
+class CDROID_PUBLIC_API View::MeasureSpec{
 public:
     enum{
         MODE_SHIFT = 30,
@@ -1924,7 +2098,7 @@ public:
 };
 using MeasureSpec= View::MeasureSpec;
 
-class View::BaseSavedState:public AbsSavedState {
+class CDROID_PUBLIC_API View::BaseSavedState:public AbsSavedState {
 public:
     static constexpr int START_ACTIVITY_REQUESTED_WHO_SAVED = 0b1;
     static constexpr int IS_AUTOFILLED = 0b10;
@@ -1932,17 +2106,25 @@ public:
 public:
     // Flags that describe what data in this state is valid
     int mSavedData;
-    std::string mStartActivityRequestWhoSaved;
+    std::string* mStartActivityRequestWhoSaved = nullptr;
+    ~BaseSavedState() override { delete mStartActivityRequestWhoSaved; }
+    // Owned pointer: default copies would double-delete — copying a
+    // BaseSavedState is meaningless (identity is the Parcelable itself).
+    BaseSavedState(const BaseSavedState&) = delete;
+    BaseSavedState& operator=(const BaseSavedState&) = delete;
     bool mIsAutofilled;
     bool mHideHighlight;
     int mAutofillViewId;
 public:
     BaseSavedState(Parcel& source);
     BaseSavedState(Parcelable* superState);
+    BaseSavedState(Parcel* source);
+    template<typename LoaderT>
+    BaseSavedState(Parcel* source, LoaderT* /*loader*/) : BaseSavedState(source) {}
     void writeToParcel(Parcel& out, int flags)override;
 };
 
-class View::AccessibilityDelegate {
+class CDROID_PUBLIC_API View::AccessibilityDelegate {
 public:
     virtual void sendAccessibilityEvent(View& host, int eventType);
 
@@ -1967,7 +2149,7 @@ public:
     virtual AccessibilityNodeInfo* createAccessibilityNodeInfo(View& host);
 };
 
-class View::DragShadowBuilder {
+class CDROID_PUBLIC_API View::DragShadowBuilder {
 private:
     View* mView;
 public:
@@ -1979,7 +2161,5 @@ public:
     virtual void onDrawShadow(Canvas& canvas);
 };
 }//endof namespace cdroid
-
-using namespace cdroid;
 
 #endif

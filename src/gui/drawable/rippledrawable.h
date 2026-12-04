@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __RIPPLE_DRAWABLE_H__
 #define __RIPPLE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/layerdrawable.h>
 #include <drawable/rippleforeground.h>
 #include <content/typedarray.h>
 
 namespace cdroid{
 
-class RippleDrawable:public LayerDrawable{
+class CDROID_PUBLIC_API RippleDrawable:public LayerDrawable{
 private:
     static constexpr int BACKGROUND_OPACITY_DURATION= 80;
     static constexpr int DEFAULT_EFFECT_COLOR = 0x8dffffff;
@@ -61,22 +62,33 @@ private:
     Drawable* mMask;/*The masking layer, e.g. the layer with id R.id.mask. */
     RippleBackground* mBackground;
  
-    bool mHasValidMask;
-    bool mRippleActive;
-    bool mHasPending;
-    bool mOverrideBounds;
-    bool mForceSoftware;
-    bool mAddRipple;
-    bool mRunBackgroundAnimation;
-    bool mExitingAnimation;
-    float mPendingX;
-    float mPendingY;
+    // android-35 declares these bare (RippleDrawable.java:190-232) relying on Java's
+    // implicit zero-defaults; the C++ port must spell them out or the first read is
+    // uninitialised — 3c9a21a12's unconditional draw-pass consumption of
+    // mRunBackgroundAnimation exposed exactly that (vg: uninit at :524).
+    bool mHasValidMask = false;
+    /*AOSP mMaskBuffer: the ALPHA_8 bitmap the mask (or the non-opaque
+      content) is rasterized into by updateMaskShaderIfNeeded(); the solid
+      path's paint carries it as a BitmapShader so ripple/background
+      circles only show through the mask's alpha. Cairo equivalent of the
+      ALPHA_8+BitmapShader composite: an A8 ImageSurface used as the mask
+      of a drawing group (drawBackgroundAndRipples).*/
+    Cairo::RefPtr<Cairo::ImageSurface> mMaskBuffer;
+    bool mRippleActive = false;
+    bool mHasPending = false;
+    bool mOverrideBounds = false;
+    bool mForceSoftware = false;
+    bool mAddRipple = false;
+    bool mRunBackgroundAnimation = false;
+    bool mExitingAnimation = false;
+    float mPendingX = 0.f;
+    float mPendingY = 0.f;
     std::vector<RippleForeground*>mExitingRipples;
-    int  mDensity;
-    float mBackgroundOpacity;
-    float mTargetBackgroundOpacity;
-    RippleForeground* mRipple;
-    ValueAnimator*mBackgroundAnimation;
+    int  mDensity = 0;
+    float mBackgroundOpacity = 0.f;
+    float mTargetBackgroundOpacity = 0.f;
+    RippleForeground* mRipple = nullptr;
+    ValueAnimator*mBackgroundAnimation = nullptr;
 private:
     RippleDrawable(std::shared_ptr<RippleState> state, Resources* res);
     void cancelExitingRipples();
@@ -89,6 +101,7 @@ private:
     void onHotspotBoundsChanged();
     void updateLocalState();
     int  getMaskType();
+    void updateMaskShaderIfNeeded();
     void drawContent(Canvas& canvas);
     void drawBackgroundAndRipples(Canvas& canvas);
     void drawMask(Canvas& canvas);
@@ -99,6 +112,12 @@ private:
     void enterPatternedBackgroundAnimation(bool focused, bool hovered);
     void startBackgroundAnimation();
     void updateStateFromTypedArray(const TypedArray& a);
+    // Cancel + free the patterned background animator (android-35 leans on
+    // GC for this at :832-838/:856-868; the port owns it — see the .cc).
+    void freeBackgroundAnimation();
+    // android-35 RippleDrawable.verifyRequiredAttributes: logs when <ripple>
+    // carries no color (resolved now or pending in mTouchThemeAttrs).
+    void verifyRequiredAttributes(const TypedArray& a);
 protected:
     bool onStateChange(const std::vector<int>&stateSet)override;
     void onBoundsChange(const Rect& bounds)override;

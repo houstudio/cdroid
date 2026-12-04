@@ -6,7 +6,9 @@
      bridge. -->
 <resources>
 
-    <!-- CandidateView (CDROID-original) -->
+    <!-- CandidateView (CDROID-original): colors only. Text size and vertical
+         padding reuse the framework attrs (android:textSize, android:paddingTop/
+         Bottom) so layouts style this view exactly like a TextView. -->
     <declare-styleable name="CandidateView">
         <attr name="candidate_background" format="reference|color" />
         <attr name="candidate_normal" format="color" />
@@ -48,12 +50,6 @@
     <!-- ScrollView CDROID addition -->
     <declare-styleable name="ScrollViewCdroid">
         <attr name="scrollDuration" format="integer" />
-    </declare-styleable>
-
-    <!-- StateSet CDROID-specific state flags (separate from framework StateSet) -->
-    <declare-styleable name="StateSetCdroid">
-        <attr name="state_drag_acceptable" format="boolean" />
-        <attr name="state_drag_hoved" format="boolean" />
     </declare-styleable>
 
     <!-- DrawableContainer base attrs (framework attrs reused). -->
@@ -110,6 +106,12 @@
         <attr name="badgeWithTextShapeAppearanceOverlay" format="reference" />
         <attr name="autoAdjustToWithinGrandparentBounds" format="boolean" />
     </declare-styleable>
+
+    <!-- Keyboard keyHintLabel (LatinIME's latin:keyHintLabel port): the small
+         accent/digit hint at a key's top-right corner (e.g. "ä" on the German
+         "a"). Format lives here; the framework-side Keyboard_Key
+         declare-styleable (values/attrs.xml) references it by name. -->
+    <attr name="keyHintLabel" format="string" />
 
     <!-- androidx.preference port: attrs added by androidx that the framework
          preference library never had. Format definitions live here (id block

@@ -15,10 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/rotatedrawable.h>
 #include <utils/mathutils.h>
 #include <content/typedvalue.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <porting/cdlog.h>
 
@@ -212,4 +214,9 @@ void RotateDrawable::updateStateFromTypedArray(const TypedArray& a){
     mState->mToDegrees = a.getFloat(R::styleable::RotateDrawable_toDegrees, mState->mToDegrees);
     mState->mCurrentDegrees = mState->mFromDegrees;
 }
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(RotateDrawable, "rotate")
+
 }/*endof namespace*/
+

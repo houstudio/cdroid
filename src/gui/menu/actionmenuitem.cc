@@ -42,6 +42,12 @@ ActionMenuItem::ActionMenuItem(Context* context, int group, int id, int category
     mTitle = title;
 }
 
+ActionMenuItem::~ActionMenuItem() {
+    delete mTitleCondensed;
+    delete mContentDescription;
+    delete mTooltipText;
+}
+
 int ActionMenuItem::getAlphabeticShortcut()const{
     return mShortcutAlphabeticChar;
 }
@@ -91,7 +97,7 @@ std::string ActionMenuItem::getTitle(){
 }
 
 std::string ActionMenuItem::getTitleCondensed(){
-    return !mTitleCondensed.empty() ? mTitleCondensed : mTitle;
+    return (mTitleCondensed && !mTitleCondensed->empty()) ? *mTitleCondensed : mTitle;
 }
 
 bool ActionMenuItem::hasSubMenu()const{
@@ -222,7 +228,14 @@ MenuItem& ActionMenuItem::setTitle(const std::string& title){
 }
 
 MenuItem& ActionMenuItem::setTitleCondensed(const std::string& title){
-    mTitleCondensed = title;
+    // Lazy slot: empty clears it back to null (empty == null convention).
+    if (title.empty()) {
+        delete mTitleCondensed;
+        mTitleCondensed = nullptr;
+    } else {
+        if (!mTitleCondensed) mTitleCondensed = new std::string();
+        *mTitleCondensed = title;
+    }
     return *this;
 }
 
@@ -289,21 +302,33 @@ MenuItem& ActionMenuItem::setOnActionExpandListener(const OnActionExpandListener
 }
 
 MenuItem& ActionMenuItem::setContentDescription(const std::string& contentDescription){
-    mContentDescription = contentDescription;
+    if (contentDescription.empty()) {
+        delete mContentDescription;
+        mContentDescription = nullptr;
+    } else {
+        if (!mContentDescription) mContentDescription = new std::string();
+        *mContentDescription = contentDescription;
+    }
     return *this;
 }
 
 std::string ActionMenuItem::getContentDescription(){
-    return mContentDescription;
+    return mContentDescription ? *mContentDescription : std::string();
 }
 
 MenuItem& ActionMenuItem::setTooltipText(const std::string& tooltipText){
-    mTooltipText = tooltipText;
+    if (tooltipText.empty()) {
+        delete mTooltipText;
+        mTooltipText = nullptr;
+    } else {
+        if (!mTooltipText) mTooltipText = new std::string();
+        *mTooltipText = tooltipText;
+    }
     return *this;
 }
 
 std::string ActionMenuItem::getTooltipText(){
-    return mTooltipText;
+    return mTooltipText ? *mTooltipText : std::string();
 }
 }/*endof namespace*/
 

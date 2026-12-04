@@ -16,8 +16,13 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <sys/stat.h>
-#include <core/app.h>
+#include <core/timezone.h>     // tzdata blob bootstrap (raw/tzdata.dat)
 #include <transition/transition.h>  // App-exit clone sweep (deleteOrphanedClones)
+#include <animation/valueanimator.h>   // --animator-scale (global duration scale)
+#include <core/app.h>
+#include <core/memorytag.h>
+#include <core/cachetrimregistry.h>
+#include <core/budgetwatch.h>
 #include <core/queuedwork.h>   // exit-path flush of async writes
 #include <content/typedarray.h>   // TypedArray (constructed in obtainStyledAttributes)
 #include <content/typedvalue.h>   // TypedValue (typed currency of this layer)
@@ -37,10 +42,11 @@
 #include <cstdlib>
 #include <cerrno>
 #include <text/textutils.h>
+#include <text/hyphenator.h>
 #include <core/systemclock.h>
 #include <drawable/drawables.h>
 #include <drawable/drawableinflater.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <sys/types.h>
 #include <signal.h>
 #include <fcntl.h>
@@ -56,7 +62,7 @@
 #include <core/xmlpullparser.h>
 #include <core/build.h>
 #include <core/messagequeue.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/activityfactory.h>
 #include <widget/activityoptions.h>
 #include <widget/cdwindow.h>
@@ -64,11 +70,13 @@
 #include <gui_features.h>
 #include <cstdio>
 #include <iterator>
-#include <content/i18n/data_resource.h>
+#include <content/i18nbridge.h>   // engine bootstrap seam (setEngineData)
 #include <core/cxxopts.h>
 #include <core/inputeventsource.h>
 #include <core/windowmanager.h>
+#include <view/inputeventconsistencyverifier.h>
 #include <app/autotest.h>
+#include <app/artemishelper.h>
 #include <core/inputmethodmanager.h>
 #include <widget/internal_R.h>
 
@@ -107,9 +115,14 @@ bool App::addAppOptions(const std::string& group,
 }
 
 App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
-    int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
-    bool debug= false,showFPS = false, help = false;
-    std::string autoTest, autoTestRecord, testScript, orientation, inputMode;
+    int rotation = 0, density = 0, frameDelay = 0;
+    float animatorScale = 1.0f;
+    bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false, inputConsistency = false;
+    int artemisHelperPort = 0, shotQuality = 80, shotScale = 2;
+    std::string autoTest, autoTestRecord, testScript, orientation, uiMode, inputMode, helperBind, shotFormat;
+    // memlimiter knobs (BudgetWatch): the pressure budget + one-shot trims.
+    uint64_t memBudget = 0;
+    std::string memBudgetArg, trimLevel, memReport;
     std::string logo, datapath;
     LogParseModules(argc,argv);
     mInst = this;
@@ -118,12 +131,30 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         ("d,debug","enable debug mode",cxxopts::value<bool>(debug))
         ("h,help","print this help, then exit",cxxopts::value<bool>(help))
         ("fps", "show fps info",cxxopts::value<bool>(showFPS))
-        ("a,alpha","UI layer global alpha[0,255]",cxxopts::value<int>(alpha)->default_value("255"))
         ("f,framedelay","animation frame delay",cxxopts::value<int>(frameDelay))
+        ("animator-scale","global animator duration scale (1.0 = normal; 0 disables "
+         "animations — the adb settings global animator_duration_scale semantics)",
+         cxxopts::value<float>(animatorScale)->default_value("1.0"))
+        ("mem-budget","memory pressure budget in bytes (the BudgetWatch line; the "
+         "process trims caches when its anonymous RSS crosses it — e.g. 256M, 1G; "
+         "off by default)",
+         cxxopts::value<std::string>(memBudgetArg))
+        ("trim-level","force one trim broadcast at startup (soft|hard) — the manual "
+         "pressure probe: broadcasts RUNNING_MODERATE/COMPLETE to the caches then "
+         "continues normally",
+         cxxopts::value<std::string>(trimLevel))
+        ("mem-report","dump the memory-tag ledger + cache footprints to stdout, "
+         "then exit (the soak attribution face)",
+         cxxopts::value<std::string>(memReport))
         ("density","UI Density",cxxopts::value<int>(density))
         ("orientation","force resource orientation (land|landscape|port|portrait; "
          "default: launcher manifest's screenOrientation > screen shape)",
          cxxopts::value<std::string>(orientation))
+        ("uiMode","force resource uiMode: normal|desk|car|television|appliance|"
+         "watch|vrheadset, optionally with night like 'car,night' (or 'night' "
+         "alone); selects values-car/-tv/-night, drawable-tv/... variants; "
+         "default: none set -> default config wins",
+         cxxopts::value<std::string>(uiMode))
         ("R,rotate","display rotate(90*n)",cxxopts::value<int>(rotation)->default_value("0"))
         ("l,logo","show logo",cxxopts::value<std::string>(logo))
         ("data","data directory",cxxopts::value<std::string>(datapath))
@@ -138,18 +169,63 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
          cxxopts::value<std::string>(testScript))
         ("input-mode","input reader mode: thread (dedicated reader thread, default) | "
          "choreographer (per-frame CALLBACK_INPUT polling, no reader thread)",
-         cxxopts::value<std::string>(inputMode)->default_value("thread"));
+         cxxopts::value<std::string>(inputMode)->default_value("thread"))
+        ("input-consistency","enable the InputEventConsistencyVerifier "
+         "instrumentation (AOSP enables it on eng builds only; default off)",
+         cxxopts::value<bool>(inputConsistency)->default_value("false"))
+        ("artemis-helper","ARTEMIS accessibility-helper responder (protocol v2) on "
+         "127.0.0.1 — /ping /snapshot /action for external agent control; bare "
+         "flag = protocol default 18888; a taken port takes the first free slot "
+         "in 18000..18999 (the range `input port` auto-detects)",
+         cxxopts::value<int>(artemisHelperPort)->implicit_value("18888")->default_value("0"))
+        ("no-ime","never show the soft keyboard (agent/test runs: it covers the "
+         "screen and every a11y snapshot; text entry rides ACTION_SET_TEXT)",
+         cxxopts::value<bool>(noIme)->default_value("false"))
+        ("shot-quality","helper screenshot JPEG quality 1-100 (default 80, the "
+         "Java-helper value)",cxxopts::value<int>(shotQuality)->default_value("80"))
+        ("shot-scale","helper screenshot downscale denominator (default 2 = "
+         "half size; 1 = native)",cxxopts::value<int>(shotScale)->default_value("2"))
+        ("shot-format","helper screenshot codec: jpeg (default, Java-helper "
+         "parity) | png (lossless — text UIs compress smaller and keep 1px "
+         "carets legible)",cxxopts::value<std::string>(shotFormat)->default_value("jpeg"))
+        ("helper-bind","helper listener scope: lo (loopback, default) | all "
+         "(0.0.0.0 — direct agent access on a trusted intranet, no adb forward)",
+         cxxopts::value<std::string>(helperBind)->default_value("lo"));
 
     Looper::prepareMainLooper();
     options.allow_unrecognised_options();
 #if defined(__linux__)||defined(__unix__)
     //mName = std::string(argc?argv[0]:__progname);
+#ifdef __ANDROID__
+    /* Android payload: AT_EXECFN is the zygote's app_process64, useless as an
+       app identity — the NativeActivity host passes the payload name (e.g.
+       "deskclock") as argv[0], which names the app pak and prefs section. */
+    mName = std::string(argc ? argv[0] : "cdroid");
+#else
     mName = (const char*)getauxval(AT_EXECFN);
+#endif
 #elif (defined(_WIN32)||defined(_WIN64))
     char progName[260];
     GetModuleFileNameA(nullptr,progName,sizeof(progName));
     mName = progName;
 #endif
+    /* Absolutize the executable path once, here, while the process is still
+     * in its LAUNCH cwd: AT_EXECFN / argv[0] can be relative
+     * ("./tests/gui/gui_test"), and every consumer that joins a sibling
+     * path onto it later (the app pak below, getDataPath's prefs/files)
+     * resolves against whatever directory the process is in BY THEN — a
+     * wrapper or harness that chdirs between exec and App() sent the
+     * app-pak lookup to a nonexistent path and the app silently loaded
+     * 0 files (gui_test's 0x7f package: whole CTS suites red with
+     * "resource not found"). Bare payload names (Android argv[0]
+     * "deskclock") carry no separator: leave them — realpath would
+     * misresolve them against the cwd. This is exe-relative resolution,
+     * not cwd probing: a different launch directory still picks up only
+     * the binary's own directory. */
+    if (mName.find(PATH_SEP) != std::string::npos) {
+        char resolved[PATH_MAX] = {0};
+        if (realpath(mName.c_str(), resolved) != nullptr) mName = resolved;
+    }
     // Replay the application's registered options (App::addAppOptions) into
     // the same table before parsing, so --help shows them too.
     for (const auto& entry : appOptionRegistry()) {
@@ -212,6 +288,13 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     // Orientation must land before the first inflate (and ideally before the
     // theme build below) so -land/-port variants resolve on first lookup.
     applyOrientationConfig(orientation);
+    // UiMode rides the same seed (car/television products want values-car/
+    // values-tv picked for the very first inflate too).
+    applyUiModeConfig(uiMode);
+    // AOSP: Zygote runs Hyphenator.init() before any layout (android.text
+    // .Hyphenator is @hide); populate minikin's HyphenatorMap from the pak
+    // now that every pak is loaded and the theme build follows.
+    Hyphenator::init();
     setTheme(mApplicationTheme ? mApplicationTheme
                                : (int)cdroid::internal::R::style::Theme_Material);
     // AOSP: the system starts the manifest's launcher activity — app main()
@@ -285,12 +368,62 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         rotation = (rotation/90)%4;
         WindowManager::getInstance().setDisplayRotation(0,rotation);
         graph.setRotation(rotation);
+        /* AOSP: the app metrics follow the display. getMetrics is
+         * rotation-aware (read-time derivation) and density re-derivation
+         * is idempotent (setToDefaults seeds from DENSITY_DEVICE), so a
+         * re-read here is the whole migration — no manual field swaps. */
+        WindowManager::getInstance().getDefaultDisplay().getMetrics(mDisplayMetrics);
     }
     if(!logo.empty()) graph.setLogo(logo);
     graph.showFPS(showFPS).init();
     View::VIEW_DEBUG = debug;
-    if(alpha!=255) setOpacity(alpha);
     if(frameDelay) Choreographer::setFrameDelay(frameDelay);
+    // --animator-scale: ValueAnimator scales every animation's duration by it
+    // (0 disables — ValueAnimator's scaled-duration disable branch).
+    if(animatorScale != 1.0f) ValueAnimator::setDurationScale(animatorScale);
+    // --mem-budget: the memlimiter pressure line (off unless set). Accepts the
+    // K/M/G suffixes the soak scripts use.
+    if(!memBudgetArg.empty()) {
+        const char* p = memBudgetArg.c_str();
+        uint64_t v = strtoull(p, nullptr, 10);
+        for(const char* q=p;*q;q++){
+            if(*q=='K'||*q=='k') v*=1024;
+            else if(*q=='M'||*q=='m') v*=1024*1024;
+            else if(*q=='G'||*q=='g') v*=1024*1024*1024;
+        }
+        memBudget = v;
+    }
+    if(memBudget) BudgetWatch::setBudget(memBudget);
+    // --trim-level=force: one manual broadcast at startup (the probe arm).
+    if(trimLevel=="soft") BudgetWatch::forceSoft();
+    else if(trimLevel=="hard"||trimLevel=="force") BudgetWatch::forceTrim();
+    // --mem-report: dump and exit (the soak attribution face).
+    if(!memReport.empty()) {
+        /* --mem-report: dump the memory-tag ledger + cache footprints, then
+         * exit (the soak attribution face). The option's value selects the
+         * sink: a path (write the dump there) or "-" (stdout). */
+        FILE* out = (memReport == "-") ? stdout : fopen(memReport.c_str(), "w");
+        if (out != nullptr) {
+            fprintf(out, "=== memory-tag ledger (MemoryTagRegistry::report) ===\n");
+            fprintf(out, "%-32s %14s %10s %14s\n", "tag", "bytes", "objects", "highWater");
+            for (const auto& e : MemoryTagRegistry::report()) {
+                fprintf(out, "%-32s %14llu %10llu %14llu\n",
+                        e.name.c_str(), (unsigned long long)e.bytes,
+                        (unsigned long long)e.objects,
+                        (unsigned long long)e.highWaterBytes);
+            }
+            fprintf(out, "\n=== cache footprints (CacheRegistry) ===\n");
+            fprintf(out, "registered caches: %zu, total bytes: %llu\n",
+                    CacheRegistry::cacheCount(),
+                    (unsigned long long)CacheRegistry::totalBytes());
+            fprintf(out, "\nprocess footprint (BudgetWatch::currentFootprint): %llu bytes\n",
+                    (unsigned long long)BudgetWatch::currentFootprint());
+            fflush(out);
+            if (out != stdout) fclose(out);
+        }
+        mQuitFlag = true;   // dump-and-exit: nothing else should run
+        return;
+    }
     // --input-mode: fix the InputEventSource reader backend before its lazy
     // init (the first checkEvents) — thread is the stock behavior;
     // choreographer polls InputGetEvents(0ms) per frame on CALLBACK_INPUT
@@ -299,6 +432,22 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         InputEventSource::setMode(InputEventSource::Mode::Choreographer);
     } else if (inputMode != "thread") {
         LOGW("unknown --input-mode=%s, using thread", inputMode.c_str());
+    }
+    // --input-consistency: opt in to the InputEventConsistencyVerifier (AOSP
+    // gates it on eng builds — IS_ENG_BUILD — i.e. effectively opt-in; the
+    // old !NDEBUG gate enabled it on every debug run). Set before any view
+    // constructs its detectors/verifiers.
+    InputEventConsistencyVerifier::setInstrumentationEnabled(inputConsistency);
+    // --artemis-helper: serve the ARTEMIS helper protocol in-process. The
+    // server thread only bridges onto this (already prepared) main looper,
+    // so starting here — before the first window exists — is safe: early
+    // /snapshot calls answer the "no active window" shape.
+    if (artemisHelperPort > 0) {
+        ArtemisHelper::setShotParams(shotQuality, shotScale);
+        ArtemisHelper::setShotFormatPng(shotFormat == "png");
+        if (shotFormat != "png" && shotFormat != "jpeg")
+            LOGW("unknown --shot-format=%s, using jpeg", shotFormat.c_str());
+        ArtemisHelper::getInstance().start(artemisHelperPort, helperBind == "all");
     }
     Typeface::loadPreinstalledSystemFontMap();
 
@@ -311,27 +460,41 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     // editor show/hide actually engage, instead of silently no-oping on a null
     // singleton.
     InputMethodManager::getInstance();
+    if (noIme) InputMethodManager::getInstance().setSuppressed(true);
 }
 
 std::atomic<App*>App::mInst;
 
 App::~App(){
     LOGD("~App %p",this);
+    // Set unconditionally and first: exec() can also end via a dead looper
+    // (loopOnce false) without App::quit() ever setting the flag, and
+    // Window::finishClose's quit-detect (inline teardown) consults it during
+    // every teardown below — a stale false there reverts to posting the
+    // (onDestroy + delete) tail to a looper nothing polls anymore.
+    mQuitFlag = true;
+    // Connection threads must be gone before the GUI singletons below die:
+    // a served request bridges onto this (now stopped) main looper and reads
+    // WindowManager/GraphDevice. Bounded wait — see ArtemisHelper::stop().
+    ArtemisHelper::getInstance().stop();
     auto inst = InputMethodManager::peekInstance();
     if(inst)inst->shutDown();
-    // Detach the i18n buffer BEFORE mI18nData (member) frees: anything touching
-    // DataResource after this falls back to the sidecar-load path instead of
-    // reading freed memory.
-    i18n::DataResource::SetData(nullptr, 0);
+    /* Stop the INPUT READER THREAD before the GUI world below dies: its dtor
+     * joins the reader (mRunning=false + join), so deleting it LAST left a
+     * window where a real evdev event (mouse jitter under parallel test load)
+     * was consumed on the reader thread and dispatched into the ALREADY
+     * DELETED WindowManager - a 4-byte UAF read on the InputThread (ASan,
+     * exit-time; the flaky parallel-run SEGV/SIGBUS tail). It must still die
+     * before the main Looper (its dtor unregisters from it) - the Looper is
+     * torn down last below, so moving it first keeps that invariant. */
+    delete &InputEventSource::getInstance();
     delete &WindowManager::getInstance();
     // Ended-but-orphaned transition clones: their deferred self-delete post is
     // dropped when the main queue is already quitting at window-sweep time —
     // nobody else would ever free them (only that post deletes the clone).
     Transition::deleteOrphanedClones();
-    // InputEventSource unregisters itself from the main Looper in its dtor, so it
-    // must die BEFORE the Looper — the old order (Looper first) left its
-    // removeEventHandler() call reading a freed Looper (valgrind UAF).
-    delete &InputEventSource::getInstance();
+    // InputEventSource now dies FIRST (see above): stop the reader before the
+    // GUI world; its dtor still unregisters from the main Looper (alive here).
     delete &GraphDevice::getInstance();
     // Covers a plain return from exec() (no App::exit): flush any queued
     // async writes, then park the QueuedWork thread (idempotent).
@@ -340,6 +503,10 @@ App::~App(){
     // The main Looper goes last: every other subsystem above still talks to it.
     delete Looper::getMainLooper();
     LOGD("~App %p",this);    destroyResourceState();
+    // Last statement: past this point peekInstance() reports null so late
+    // static-phase teardowns (window finishClose probing isQuitting) never
+    // touch freed memory.
+    mInst = nullptr;
 }
 
 void App::onInit(){
@@ -398,22 +565,17 @@ void App::onInit(){
     const std::string pak = findSharedPak("cdroid.pak");
     if (!pak.empty()) addResource(pak, "cdroid", /* isSystemAsset */ true);
     else addResource("cdroid.pak", "cdroid", /* isSystemAsset */ true);   // keep the old failure log
-    // i18n data: load raw/i18n.dat from cdroid.pak into an App-lifetime buffer
-    // so DataResource::Init reads from RAM (no fd/lseek/read per format class).
-    // The buffer backs DataResource's static pointer — filled once, never
-    // modified, and detached in ~App before the member frees. Falls back to
-    // the ./i18n.dat sidecar when the pak entry is absent.
-    if (Asset* asset = openAsset("cdroid:raw/i18n.dat")) {
-        const char* base = (const char*)asset->getBuffer(false);
-        mI18nData.assign(base, base + asset->getLength());
-        delete asset;
-        if (!mI18nData.empty()) {
-            i18n::DataResource::SetData(mI18nData.data(), mI18nData.size());
-            LOGD("i18n.dat from pak: %zu bytes (buffer-based)", mI18nData.size());
-        }
-    } else {
-        LOGW("cdroid:raw/i18n.dat not found in pak — i18n falls back to ./i18n.dat");
-    }
+    // i18n data: fed by resource id through the bridge (setDataResource) —
+    // bridge-owned buffer, same-resource re-feed no-op, ./i18n.dat sidecar
+    // fallback inside the engine. Same shape as the tzdata feed below.
+    I18nBridge::setDataResource(this, internal::R::raw::i18n);
+    // tzdata blob for core/timezone.cc (java.util.TimeZone port), fed by
+    // resource id through the TimeZone engine itself (setDataResource ->
+    // setDataBuffer): same-blob re-feeds (an Android-host activity recreate
+    // re-running this bootstrap in-process) are engine-side no-ops, and a
+    // missing pak entry falls back to the ./tzdata.dat sidecar inside the
+    // engine. Replaces the old direct-Asset feed.
+    TimeZone::setDataResource(this, internal::R::raw::tzdata);
     // widgetEx shared resource pak (package-id 0x02 — ConstraintLayout/TabLayout/
     // RecyclerView/etc. custom attrs). Built once, shared by all apps.
     const std::string wpak = findSharedPak("widgetex.pak");
@@ -434,6 +596,10 @@ App& App::getInstance(){
     if(mInst == nullptr)
         mInst = new App;
     return *mInst;
+}
+
+App* App::peekInstance(){
+    return mInst.load();
 }
 
 const std::string App::getArg(const std::string&key,const std::string&fallback)const{
@@ -485,13 +651,6 @@ std::string App::getParam(int idx,const std::string&def)const{
     return def;
 }
 
-void App::setOpacity(unsigned char alpha){
-    auto primarySurface = GraphDevice::getInstance().getPrimarySurface();
-    if(primarySurface){
-        GFXSurfaceSetOpacity(primarySurface,alpha);
-        LOGD("alpha=%d",alpha);
-    }
-}
 
 void App::addEventHandler(const EventHandler*handler){
     Looper::getMainLooper()->addEventHandler(handler);
@@ -532,6 +691,20 @@ void App::exit(int code){
         // now, drain the outstanding disk work before the loop stops.
         QueuedWork::waitToFinish();
         mQuitFlag = true;   // exec()'s loop stops on this iteration
+        // Same-millisecond tie hazard: the final event wave often queues
+        // deferred teardowns (Window::finishClose deletes, menu-popup
+        // self-deletes) in the SAME millisecond this sentinel is posted;
+        // when their `when` ties with ours the queue may hand the sentinel
+        // out first, and quit(false) would then purge those posts — their
+        // closures die still holding raw pointers (self/info) and every
+        // target orphans (vg deskclock: teardown Handlers, popup AttachInfo
+        // trees, CascadingMenuInfo lists, scrollbar-thumb clusters). Run the
+        // still-due backlog once here, while the WindowManager and the
+        // singletons are alive; quit(false) afterwards only drops genuinely
+        // future work. Nested drain is safe: the outer drainMessageQueue
+        // already popped this sentinel, and nextDue() hands each remaining
+        // message to exactly one taker.
+        Looper::getMainLooper()->drainMessageQueue();
         MessageQueue* q = Looper::getMainLooper()->getQueue();
         if (q) q->quit(false);
     });
@@ -717,6 +890,12 @@ void App::parsePackageManifest(const std::string& pakPath) {
     LOGI("manifest: appTheme=0x%x label='%s' activities=%zu launcher='%s'",
          mApplicationTheme, mApplicationLabel.c_str(), mActivityInfos.size(),
          getLauncherActivity().c_str());
+    // Manifest package (default for package-less refs) — alias the app pak.
+    if (!mPackageName.empty()) {
+        const size_t pos = mName.rfind(PATH_SEP);
+        const std::string key = (pos == std::string::npos) ? mName : mName.substr(pos + 1);
+        aliasPak(key, mPackageName);
+    }
 }
 
 void App::handleConfigurationChanged(const Configuration& newConfig){
@@ -735,6 +914,16 @@ void App::handleConfigurationChanged(const Configuration& newConfig){
     }
     res.updateConfiguration(&newConfig, nullptr);
     if (changes == 0) return;
+
+    if (changes & Configuration::CONFIG_LOCALE) {
+        // AOSP system_server broadcasts the (sticky) ACTION_LOCALE_CHANGED
+        // when the system locale moves; the App stands in for system_server
+        // (the same seam AlarmManager owns for the time/zone broadcasts).
+        // Context::sendBroadcast — the App is-a Context.
+        Intent localeIntent;
+        localeIntent.setAction(Intent::ACTION_LOCALE_CHANGED);
+        sendBroadcast(localeIntent);
+    }
 
     std::vector<Window*> windows;
     WindowManager::getInstance().getWindows(windows);
@@ -821,6 +1010,9 @@ Window* App::performLaunch(const Intent& intent){
     // Context ctor consumes while building its ContextThemeWrapper overlay.
     const ActivityInfo* info = getActivityInfo(className);
     mPendingActivityTheme = info && info->theme ? info->theme : mApplicationTheme;
+    /* Capture the CALLER before instantiate — the new window's ctor changes
+     * the active window, so checking after would always return the new one. */
+    Window* caller = WindowManager::getInstance().getActiveWindow();
     ActivityFactory factory;
     Window* window = factory.instantiate(className);
     mPendingActivityTheme = 0;
@@ -829,6 +1021,72 @@ Window* App::performLaunch(const Intent& intent){
         if (info && info->configChanges) window->setConfigChanges(info->configChanges);
         window->setIntent(intent);
         if((intent.getFlags() & Intent::FLAG_ACTIVITY_NO_HISTORY) != 0) window->setNoHistory(true);
+
+        /* Minimal back-stack semantics (AOSP ActivityStack): the WindowManager's
+         * window list IS the back stack. When the ROOT activity (index 0, the
+         * launcher) launches a new child, any other non-root windows above it
+         * are zombie children from a previous launch whose exit missed (auto-
+         * test BACK landing on the wrong window after a layout change — the
+         * weardemos case 9 trigger). Closing them here bounds the stack to
+         * [root, current-child]. When a CHILD launches (stacking), no cleanup
+         * — normal AOSP stack push. */
+        {
+            std::vector<Window*> wins;
+            WindowManager::getInstance().getWindows(wins);
+            const bool callerIsRoot = (wins.size() > 0 && caller == wins[0]);
+            if (callerIsRoot) {
+                /* DEFERRED: close() during performLaunch races with the new
+                 * window's own setup (posted delete lambdas interleave with
+                 * the launch sequence — SEGV). Collect zombies now, close on
+                 * the next frame when the launch has settled. */
+                std::vector<Window*> zombies;
+                for (int i = (int)wins.size() - 1; i >= 1; i--) {
+                    if (wins[i] == window) continue;
+                    /* ACTIVITY windows only: performLaunch stamps the launch
+                     * Intent (setIntent); Dialog/Popup/Toast/IME windows never
+                     * carry one. AOSP ActivityStack never touches non-activity
+                     * windows — a dialog open on the launcher survives
+                     * launching a new activity, and their owners hold the
+                     * Window raw (Dialog::mWindow, IMM::imeWindow). */
+                    if (wins[i]->getIntent().getComponent().getClassName().empty()) continue;
+                    zombies.push_back(wins[i]);
+                }
+                if (!zombies.empty()) {
+                    /* SERIALIZED: one zombie per staggered callback (100ms
+                     * apart), so each window's full teardown (removeWindow →
+                     * ghost exit → posted delete) completes before the next
+                     * starts. Defense in depth on top of the root fix: the
+                     * 7.8h test-machine SIGSEGV was a Dialog holding its
+                     * externally-closed Window as a raw mWindow — the page
+                     * teardown's ~Dialog called close() on the freed object,
+                     * posting a delete lambda that jumped through the
+                     * tcache-poisoned vptr (Dialog::onDetachedFromWindow now
+                     * breaks that pointer). Execution-time validation: still
+                     * listed AND still intent-stamped — an unlisted pointer
+                     * may be freed (must not be touched), and a reused
+                     * address would not carry an activity stamp. Captured
+                     * pointer, not ordinal re-matching: the stack may have
+                     * legitimately changed between post and drain (a new
+                     * child window), which would shift a stale ordinal onto
+                     * a live window. */
+                    int delay = 0;
+                    for (Window* z : zombies) {
+                        window->postDelayed([z]() {
+                            std::vector<Window*> current;
+                            WindowManager::getInstance().getWindows(current);
+                            for (Window* w : current) {
+                                if (w == z && !w->getIntent().getComponent().getClassName().empty()) {
+                                    LOGD("performLaunch: closing zombie activity %p", (void*)w);
+                                    w->close();
+                                    break;
+                                }
+                            }
+                        }, 50 + delay * 100);
+                        delay++;
+                    }
+                }
+            }
+        }
     } // else: ActivityFactory::instantiate already logged "no Window registered".
     return window;
 }
@@ -880,8 +1138,13 @@ void App::startActivity(const Intent& intent, ActivityOptions* options){
 void App::dispatchPendingResult(Window* target){
     for(auto it = mPendingResults.begin(); it != mPendingResults.end(); ++it){
         if(it->target == target){
-            it->caller->onActivityResult(it->requestCode, target->getResultCode(), target->getResultData());
+            // Extract-then-dispatch (lost clone vs AOSP ActivityThread.deliverResults:
+            // the result list is transaction-scoped there): the callback may re-enter
+            // startActivityForResult (push_back reallocs this vector under the iterator).
+            Window* caller = it->caller;
+            const int requestCode = it->requestCode;
             mPendingResults.erase(it);
+            caller->onActivityResult(requestCode, target->getResultCode(), target->getResultData());
             return;
         }
     }
@@ -938,10 +1201,8 @@ void App::destroyResourceState(){
     delete mAssetManager;      // owns the ApkAssets + AssetManager2 table
     delete asTheme(mArscTheme);
 
-    for(auto it=mResources.begin(); it!=mResources.end(); it++) {
-        if(it->second) zip_close(it->second);
-    }
-    mResources.clear();
+    // One zip_close per record, however many names index it.
+    clearPaks();
     LOGD("~App resource state %p!",this);
 }
 
@@ -1050,7 +1311,8 @@ int App::addResource(const std::string&path,const std::string&name,bool isSystem
         if( pos != std::string::npos)
             package = package.substr(0,pos);
     }
-    mResources.insert({package,pak});
+    // One record per archive; aliases join later.
+    registerPak(package, pak);
 
     int count=0;
     auto sttm = SystemClock::uptimeMillis();
@@ -1120,11 +1382,57 @@ void App::applyOrientationConfig(const std::string& forced) {
          orientation == ResTable_config::ORIENTATION_LAND ? "landscape" : "portrait",
          source);
 }
+// UiMode into the arsc request config so values-car/values-tv/values-night/
+// drawable-tv/... variants select. AOSP owns this in UiModeManager (device
+// type from system properties + the night time table) applying it to every
+// Resources; CDROID has no system-service layer, so like orientation it is
+// resolved ONCE here at startup, before the theme build and any inflate:
+// --uiMode '<type>[,night]' where type is normal|desk|car|television|
+// appliance|watch|vrheadset (night alone selects values-night variants).
+void App::applyUiModeConfig(const std::string& forced) {
+    if (arscEngine() == nullptr || forced.empty()) return;
+    int type = Configuration::UI_MODE_TYPE_UNDEFINED;
+    int night = Configuration::UI_MODE_NIGHT_UNDEFINED;
+    size_t pos = 0;
+    while (pos <= forced.size()) {
+        const size_t sep = forced.find_first_of(",|", pos);
+        const std::string tok = forced.substr(pos,
+                sep == std::string::npos ? std::string::npos : sep - pos);
+        if (tok == "normal")          type = Configuration::UI_MODE_TYPE_NORMAL;
+        else if (tok == "desk")       type = Configuration::UI_MODE_TYPE_DESK;
+        else if (tok == "car")        type = Configuration::UI_MODE_TYPE_CAR;
+        else if (tok == "television" || tok == "tv")
+                                      type = Configuration::UI_MODE_TYPE_TELEVISION;
+        else if (tok == "appliance")  type = Configuration::UI_MODE_TYPE_APPLIANCE;
+        else if (tok == "watch")      type = Configuration::UI_MODE_TYPE_WATCH;
+        else if (tok == "vrheadset" || tok == "vr")
+                                      type = Configuration::UI_MODE_TYPE_VR_HEADSET;
+        else if (tok == "night")      night = Configuration::UI_MODE_NIGHT_YES;
+        else if (tok == "day" || tok == "notnight")
+                                      night = Configuration::UI_MODE_NIGHT_NO;
+        else LOGW("--uiMode token '%s' invalid (normal|desk|car|television|"
+                 "appliance|watch|vrheadset[,night])", tok.c_str());
+        if (sep == std::string::npos) break;
+        pos = sep + 1;
+    }
+    if (type == Configuration::UI_MODE_TYPE_UNDEFINED
+            && night == Configuration::UI_MODE_NIGHT_UNDEFINED) {
+        return;   // nothing valid to set — keep the default-config selection
+    }
+    // Apply through the AOSP face (see applyOrientationConfig for the
+    // read-modify-write rationale): updateConfiguration pushes metrics sync,
+    // arsc reselect and cache flush.
+    Resources& res = getResources();
+    Configuration cfg = res.getConfiguration();
+    cfg.uiMode = type | night;
+    res.updateConfiguration(&cfg, nullptr);
+    LOGI("uiMode=0x%02x (%s)", cfg.uiMode, forced.c_str());
+}
 // AOSP Context.obtainStyledAttributes(AttributeSet, int[], defStyleAttr,
 // defStyleRes) — delegates to Resources.obtainStyledAttributes (the AOSP
 // Resources surface; the resolver logic lives there now). AttributeSet is
 // nullable (AOSP @Nullable).
-std::unique_ptr<TypedArray> App::obtainStyledAttributes(
+TypedArrayPtr App::obtainStyledAttributes(
     const AttributeSet* attrs, const uint32_t* styleable,
     int32_t defStyleAttr, int32_t defStyleRes)
 {

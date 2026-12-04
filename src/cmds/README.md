@@ -1,18 +1,23 @@
 # src/cmds — device-side package tools (the `frameworks/base/cmds` role)
 
 `pm` and `am` turn a CDROID target into something `adb install`-able: paks
-carry the app binary (`bin/<exe>` slot, `CreatePAK(... EMBED_EXE)`), `pm`
-installs/registers them, `am` launches them.
+carry the app binary (`bin/<exe>` slot), `pm` installs/registers them, `am`
+launches them.
 
 ## Bundle build
 
-```cmake
-CreatePAK(myapp ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/myapp.pak
-          ${PROJECT_SOURCE_DIR}/R.h EMBED_EXE)
+CreatePAK no longer embeds executables (the EMBED_EXE option was removed —
+it rewrote the pak on every relink, and desktop builds never shipped the
+bundle). Assemble the installable bundle by appending the exe to the
+resource pak; `pm` reads the same `bin/<exe>` slot as before:
+
+```sh
+cd <out>/apps/myapp
+mkdir -p bin && cp myapp bin/
+zip myapp.pak bin/myapp
 ```
 
-The distributable single file is `<out>/apps/myapp/myapp.pak` (the binary-root
-copy is refreshed after embedding too).
+The distributable single file is `<out>/apps/myapp/myapp.pak`.
 
 ## pm
 
@@ -37,7 +42,60 @@ own directory, so installed apps run with zero runtime changes.
 am start [-n] <pkg>[/.Activity]      # fork + detach (adb shell friendly)
 am start --exec <pkg>                # replace THIS process with the app
 am force-stop <pkg>
+am broadcast [-n <cmp>] [-a <act>] [--es k v]
+                                     # reports AOSP completion; no receiver
+                                     # runtime exists (ARTEMIS token push)
 ```
+
+`pm install` also accepts APK-shaped payloads with no `bin/` entry (real
+Android APKs such as ARTEMIS's accessibility helper): the artifact stages as
+`base.apk` and the registry entry carries no exe — bookkeeping for
+`dumpsys package`, launchable by nobody.
+
+## The ARTEMIS liars: settings / svc / wm / dumpsys / getprop
+
+[ARTEMIS](https://github.com/google/artemis) drives Android devices over
+plain adb shell commands, so a CDROID target answers the same commands with
+the same output shapes and the agent works unmodified:
+
+| tool | role | notes |
+|---|---|---|
+| `settings` | `android.provider.Settings` CLI | store: `<root>/system/settings.conf` (header-only `cmds/settingsstore.h`, shared with svc) |
+| `svc` | power/usb policy | `svc power stayon` lands in the store; everything else no-ops |
+| `wm` | window manager | `size` reads /dev/fb0 → `$SCREEN_SIZE`; `dismiss-keyguard` = instant success (no keyguard exists) |
+| `dumpsys` | service dumper | `trust` → `deviceLocked=false`; `package` → registry (grep `versionCode=`); `power` → `mStayOn=`; `window`/`activity activities` → foreground resolved by /proc scan (am's own cmdline match) |
+| `getprop` | property service | Android-coherent ro.* (SDK 28, matching `Build::VERSION::SDK_INT`); `sys.boot_completed=1` |
+
+The heavy half of the ARTEMIS integration — the a11y helper protocol
+(HTTP on 127.0.0.1:18888 behind `adb forward`, `/snapshot` + `/action`) —
+lives in-process in the GUI app (see `src/gui/app/`), not here: the semantic
+tree and gesture dispatch only exist inside the process that owns the View
+hierarchy.
+
+## screencap / input — the argv fallback pair
+
+Parallel doors onto the same data the helper serves, but **app-independent**
+(a diagnostic screencap is most useful exactly when the app is hung):
+
+```
+screencap [-p] [file.png]
+```
+Capture order: `/dev/fb0` present → **cdgraph** (`GFXInit` +
+`GFXCreateSurface(dispid 0, hw)` + `GFXLockSurface`, linked against the same
+tvhal the app builds with — the fb-family production path); else **DRM** KMS
+plane walk + dumb-buffer mmap of the scanout (backends where a second
+process cannot see the app's memory through cdgraph); else **$DISPLAY**
+root-window XGetImage (dev hosts). PNG via cairo's C API.
+
+```
+input tap <x> <y> | swipe <x1> <y1> <x2> <y2> [ms] | keyevent <code|NAME> | text <s>
+```
+Injection rides the kernel/device path the app already watches: **uinput**
+on boards (root) — the framework's own `VirtualTouchscreen`/`VirtualKeyboard`
+(AOSP keycode table + MT protocol compiled in; InputEventSource's inotify
+watch picks the new device up live) — or **XTEST** on `$DISPLAY` (the xlib
+backend translates X events into the same in-process inject pipe; one Xvfb
+per app gives multi-app isolation for free via `DISPLAY`).
 
 ## Boot / auto-start recipes
 

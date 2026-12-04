@@ -1,10 +1,11 @@
 #ifndef __ICON_MENUPRESENTER_H__
 #define __ICON_MENUPRESENTER_H__
+#include <core/cdroidefs.h>
 #include <menu/menuview.h>
 #include <menu/basemenupresenter.h>
 namespace cdroid{
 class MenuDialogHelper;
-class IconMenuPresenter:public BaseMenuPresenter {
+class CDROID_PUBLIC_API IconMenuPresenter:public BaseMenuPresenter {
 private:
     static constexpr const char* VIEWS_TAG = "android:menu:icon";
     static constexpr const char* OPEN_SUBMENU_KEY = "android:menu:icon:submenu";

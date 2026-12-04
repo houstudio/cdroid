@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __RECYCLERVIEW_FASTSCROLLER_H__
 #define __RECYCLERVIEW_FASTSCROLLER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class RecyclerView::FastScroller:public RecyclerView::ItemDecoration{// implements RecyclerView.OnItemTouchListener {
+class CDROID_PUBLIC_API RecyclerView::FastScroller:public RecyclerView::ItemDecoration{// implements RecyclerView.OnItemTouchListener {
     // Scroll thumb not showing
 private:
     static constexpr int STATE_HIDDEN = 0;
@@ -44,6 +45,10 @@ private:
     static constexpr int SCROLLBAR_FULL_OPAQUE = 255;
 private:
     bool mCanceled;/*used by AniamtionUpdateListener*/
+    /* Scroller-private liveness token (the non-View-helper form; see the
+     * mHideRunnable construction note) — flipped first in ~FastScroller so a
+     * queued hide copy no-ops instead of touching the freed scroller. */
+    std::shared_ptr<bool> mAlive;
     int mScrollbarMinimumRange;
     int mMargin;
 

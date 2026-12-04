@@ -4,11 +4,15 @@
  * C++ port of android.app.AlarmManager -- see alarmmanager.h for the
  * in-process architecture notes.
  *********************************************************************************/
+#include <core/timezone.h>
 #include <app/alarmmanager.h>
+#include <content/intent.h>
+#include <core/app.h>
 #include <app/pendingintent.h>
 #include <core/handler.h>
 #include <core/looper.h>
 #include <core/systemclock.h>
+#include <core/calendar.h>
 #include <porting/cdlog.h>
 
 #include <algorithm>
@@ -166,10 +170,10 @@ int drainAlarmFd(int fd) {
  *  mLock (delivery works on copies, see deliverDueAlarms). */
 struct AlarmManager::Alarm {
     int type;
-    long triggerAtMillis;      /* caller's value, in the type's clock domain */
+    int64_t triggerAtMillis;      /* caller's value, in the type's clock domain */
     int64_t whenElapsed;       /* absolute deadline, elapsedRealtime domain */
-    long windowLengthMillis;   /* WINDOW_EXACT / WINDOW_HEURISTIC (recorded) */
-    long intervalMillis;       /* 0 = one-shot */
+    int64_t windowLengthMillis;   /* WINDOW_EXACT / WINDOW_HEURISTIC (recorded) */
+    int64_t intervalMillis;       /* 0 = one-shot */
     int flags;
     std::string tag;
     PendingIntent* operation;  /* borrowed: PendingIntent-delivered alarm */
@@ -189,7 +193,7 @@ struct AlarmDeliveryJob {
 
 /* AOSP keeps mAlwaysExact = (targetSdkVersion < KITKAT); CDROID apps are
  * always current, so legacyExactLength() is permanently WINDOW_HEURISTIC. */
-static long legacyExactLength() {
+static int64_t legacyExactLength() {
     return AlarmManager::WINDOW_HEURISTIC;
 }
 
@@ -225,6 +229,28 @@ AlarmManager::AlarmManager()
     /* Non-Linux fallback carrier: a due-scan runnable posted on the main
      * looper (uptime domain; no suspend-time accounting on this platform). */
     mScanRun = [this]() { deliverDueAlarms(); };
+    /* ACTION_DATE_CHANGED at the local midnight rollover (see header). */
+    mDateChangeAlarm = [this]() {
+        Intent intent;
+        intent.setAction(Intent::ACTION_DATE_CHANGED);
+        App::getInstance().sendBroadcast(intent);
+        scheduleNextDateChange();   // same listener identity: replaces itself
+    };
+}
+
+void AlarmManager::scheduleNextDateChange() {
+    /* Next local midnight in the default zone (AOSP fires DATE_CHANGED at
+     * the wall-clock day flip; a mid-interval zone change re-derives this
+     * through setTimeZone). The flag goes up BEFORE set(): setImpl's lazy
+     * arm would otherwise re-enter this and recurse forever. */
+    mDateChangeScheduled = true;
+    Calendar next = *Calendar::getInstance();
+    next.add(Calendar::DAY_OF_MONTH, 1);
+    next.set(Calendar::HOUR_OF_DAY, 0);
+    next.set(Calendar::MINUTE, 0);
+    next.set(Calendar::SECOND, 0);
+    next.set(Calendar::MILLISECOND, 0);
+    set(RTC, next.getTimeInMillis(), "ACTION_DATE_CHANGED", mDateChangeAlarm, nullptr);
 }
 
 AlarmManager::~AlarmManager() {
@@ -276,59 +302,59 @@ PendingIntent* AlarmManager::AlarmClockInfo::getShowIntent() const {
 // setImpl; only the javadoc'd lines differ).
 // ============================================================================
 
-void AlarmManager::set(int type, long triggerAtMillis, PendingIntent* operation) {
+void AlarmManager::set(int type, int64_t triggerAtMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, legacyExactLength(), 0, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::set(int type, long triggerAtMillis, const std::string& tag,
+void AlarmManager::set(int type, int64_t triggerAtMillis, const std::string& tag,
                        const OnAlarmListener& listener, Handler* targetHandler) {
     setImpl(type, triggerAtMillis, legacyExactLength(), 0, 0, nullptr,
             listener, tag, targetHandler, nullptr);
 }
 
-void AlarmManager::setRepeating(int type, long triggerAtMillis,
-                                long intervalMillis, PendingIntent* operation) {
+void AlarmManager::setRepeating(int type, int64_t triggerAtMillis,
+                                int64_t intervalMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, legacyExactLength(), intervalMillis, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setWindow(int type, long windowStartMillis, long windowLengthMillis,
+void AlarmManager::setWindow(int type, int64_t windowStartMillis, int64_t windowLengthMillis,
                              PendingIntent* operation) {
     setImpl(type, windowStartMillis, windowLengthMillis, 0, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setWindow(int type, long windowStartMillis, long windowLengthMillis,
+void AlarmManager::setWindow(int type, int64_t windowStartMillis, int64_t windowLengthMillis,
                              const std::string& tag, const OnAlarmListener& listener,
                              Handler* targetHandler) {
     setImpl(type, windowStartMillis, windowLengthMillis, 0, 0, nullptr,
             listener, tag, targetHandler, nullptr);
 }
 
-void AlarmManager::setExact(int type, long triggerAtMillis, PendingIntent* operation) {
+void AlarmManager::setExact(int type, int64_t triggerAtMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, WINDOW_EXACT, 0, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setExact(int type, long triggerAtMillis, const std::string& tag,
+void AlarmManager::setExact(int type, int64_t triggerAtMillis, const std::string& tag,
                             const OnAlarmListener& listener, Handler* targetHandler) {
     setImpl(type, triggerAtMillis, WINDOW_EXACT, 0, 0, nullptr,
             listener, tag, targetHandler, nullptr);
 }
 
-void AlarmManager::setInexactRepeating(int type, long triggerAtMillis,
-                                       long intervalMillis, PendingIntent* operation) {
+void AlarmManager::setInexactRepeating(int type, int64_t triggerAtMillis,
+                                       int64_t intervalMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, WINDOW_HEURISTIC, intervalMillis, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent* operation) {
+void AlarmManager::setAndAllowWhileIdle(int type, int64_t triggerAtMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, WINDOW_HEURISTIC, 0, FLAG_ALLOW_WHILE_IDLE, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setExactAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent* operation) {
+void AlarmManager::setExactAndAllowWhileIdle(int type, int64_t triggerAtMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, WINDOW_EXACT, 0, FLAG_ALLOW_WHILE_IDLE, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
@@ -352,8 +378,8 @@ int64_t AlarmManager::elapsedForTrigger(int type, int64_t triggerAtMillis) {
     return triggerAtMillis;  /* ELAPSED_* are already in this domain */
 }
 
-void AlarmManager::setImpl(int type, long triggerAtMillis, long windowMillis,
-                           long intervalMillis, int flags, PendingIntent* operation,
+void AlarmManager::setImpl(int type, int64_t triggerAtMillis, int64_t windowMillis,
+                           int64_t intervalMillis, int flags, PendingIntent* operation,
                            const OnAlarmListener& listener, const std::string& listenerTag,
                            Handler* targetHandler, AlarmClockInfo* alarmClock) {
     if (triggerAtMillis < 0) {
@@ -387,11 +413,19 @@ void AlarmManager::setImpl(int type, long triggerAtMillis, long windowMillis,
     {
         std::lock_guard<std::recursive_mutex> lock(mLock);
         ensureWatchersLocked();
-        removeLocked(operation, hasListener ? &listener : nullptr);
+        if (hasListener) removeLocked(operation, listener);
+        else removeLocked(operation);
         auto it = std::lower_bound(mAlarms.begin(), mAlarms.end(), alarm->whenElapsed,
                 [](const Alarm* a, int64_t when) { return a->whenElapsed < when; });
         mAlarms.insert(it, alarm);
         rescheduleLocked();
+    }
+
+    /* Lazy-arm the midnight DATE_CHANGED watcher: the first real alarm
+     * implies the App is up and the zone data loaded (the ctor can run
+     * before either). */
+    if (!mDateChangeScheduled) {
+        scheduleNextDateChange();
     }
 }
 
@@ -401,7 +435,7 @@ void AlarmManager::cancel(PendingIntent* operation) {
         throw std::invalid_argument("cancel() called with a null PendingIntent");
     }
     std::lock_guard<std::recursive_mutex> lock(mLock);
-    removeLocked(operation, nullptr);
+    removeLocked(operation);
     rescheduleLocked();
 }
 
@@ -410,16 +444,29 @@ void AlarmManager::cancel(const OnAlarmListener& listener) {
         throw std::invalid_argument("cancel() called with a null OnAlarmListener");
     }
     std::lock_guard<std::recursive_mutex> lock(mLock);
-    removeLocked(nullptr, &listener);
+    removeLocked(nullptr, listener);
     rescheduleLocked();
 }
 
-void AlarmManager::removeLocked(PendingIntent* operation, const OnAlarmListener* listener) {
+void AlarmManager::removeLocked(PendingIntent* operation, const OnAlarmListener& listener) {
     for (size_t i = 0; i < mAlarms.size();) {
         Alarm* a = mAlarms[i];
         const bool matchesOperation = operation && a->operation == operation;
-        const bool matchesListener = listener && (*listener != nullptr) && a->listener == *listener;
+        // CallbackBase identity compare (the value form — no pointer dance).
+        const bool matchesListener = (listener != nullptr) && a->listener == listener;
         if (matchesOperation || matchesListener) {
+            mAlarms.erase(mAlarms.begin() + i);
+            delete a;
+        } else {
+            i++;
+        }
+    }
+}
+
+void AlarmManager::removeLocked(PendingIntent* operation) {
+    for (size_t i = 0; i < mAlarms.size();) {
+        Alarm* a = mAlarms[i];
+        if (operation && a->operation == operation) {
             mAlarms.erase(mAlarms.begin() + i);
             delete a;
         } else {
@@ -432,8 +479,17 @@ void AlarmManager::removeLocked(PendingIntent* operation, const OnAlarmListener*
 // Wall clock / time zone (AlarmManager.java:1242-1284)
 // ============================================================================
 
-void AlarmManager::setTime(long millis) {
-    if (!SystemClock::setCurrentTimeMillis(millis)) {
+void AlarmManager::setTime(int64_t millis) {
+    if (SystemClock::setCurrentTimeMillis(millis)) {
+        /* The AOSP ACTION_TIME_CHANGED ("time set") broadcast
+         * (AlarmManagerService -> system -> apps): attached clocks re-derive
+         * their wall-clock calendars (TextClock registers for it). No
+         * Context member on this class, so the App singleton carries the
+         * broadcast, like setTimeZone below. */
+        Intent intent;
+        intent.setAction(Intent::ACTION_TIME_CHANGED);
+        App::getInstance().sendBroadcast(intent);
+    } else {
         LOGE("AlarmManager::setTime: setCurrentTimeMillis failed (%s) -- needs root",
              strerror(errno));
     }
@@ -453,6 +509,12 @@ void AlarmManager::setTimeZone(const std::string& timeZone) {
     if (timeZone.empty()) {
         return;  // TextUtils.isEmpty branch (AlarmManager.java:1267)
     }
+    // AlarmManagerService validates the id through TimeZone.getTimeZone
+    // before applying anything; unknown ids are a no-op.
+    if (!TimeZone::setDefault(timeZone)) {
+        return;
+    }
+    // Keep libc consumers (residual localtime callers) on the same zone.
 #if defined(_WIN32) || defined(_WIN64)
     _putenv_s("TZ", timeZone.c_str());
     _tzset();
@@ -460,6 +522,20 @@ void AlarmManager::setTimeZone(const std::string& timeZone) {
     setenv("TZ", timeZone.c_str(), 1);
     tzset();
 #endif
+    // The AOSP ACTION_TIMEZONE_CHANGED broadcast (AlarmManagerService ->
+    // system_server -> apps): AlarmManager stands in for the service and
+    // broadcasts through the process context, so every attached clock
+    // re-derives from the new default. CDROID has no system service to own
+    // persist.sys.timezone itself.
+    Intent intent;
+    intent.setAction(Intent::ACTION_TIMEZONE_CHANGED);
+    intent.putExtra(Intent::EXTRA_TIMEZONE, timeZone);
+    App::getInstance().sendBroadcast(intent);
+    // The local-midnight rollover moved with the zone: re-arm DATE_CHANGED
+    // (the same listener identity replaces the pending entry).
+    if (mDateChangeScheduled) {
+        scheduleNextDateChange();
+    }
 }
 
 // ============================================================================

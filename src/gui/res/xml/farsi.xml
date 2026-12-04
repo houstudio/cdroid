@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Farsi (Persian) letter layout, flattened from AOSP LatinIME
+     java/res/xml/rows_farsi.xml + rowkeys_farsi1..3 + keys_farsi3_right
+     (android-16.0.0_r1) into CDROID's single-file Keyboard XML,
+     following russian.xml. The framework KeyboardView renders XML key
+     order left-to-right without mirroring, which is exactly how AOSP
+     ships this file, so the row order below is the visual order.
+     Row 1 hints are AOSP's EXTENDED Arabic-Indic digits ۱..۰
+     (U+06F1..U+06F0) with "extended digit, ASCII digit" long-press
+     popups (additionalMoreKeys merged in front of moreKeys). Multi-
+     codepoint moreKeys (heh+ZWJ and heh+hamza pairs on ه, the ﯨ|ى
+     display|output pair on ی) are LatinIME-private syntax the framework
+     popup (one codepoint per mini key) cannot express, so they are
+     omitted; every single-codepoint popup is kept (ة and % on ه, the
+     plain ى on ی). Geometry as AOSP: rows 1-2 eleven 9.09%p keys,
+     row 3 ten 9.09%p letters + delete fillRight made explicit at
+     9.1%p = 100%. AOSP's keyLabelFlags="fontNormal" (a LatinIME
+     label-size flag) has no framework counterpart. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.09%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0636 ض ARABIC LETTER DAD, hint/popup ۱ (U+06F1) then 1. -->
+        <Key android:codes="1590" android:keyLabel="ض" android:keyHintLabel="۱"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۱1" android:keyEdgeFlags="left"/>
+        <!-- U+0635 ص ARABIC LETTER SAD, hint/popup ۲ then 2. -->
+        <Key android:codes="1589" android:keyLabel="ص" android:keyHintLabel="۲"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۲2"/>
+        <!-- U+062B ث ARABIC LETTER THEH, hint/popup ۳ then 3. -->
+        <Key android:codes="1579" android:keyLabel="ث" android:keyHintLabel="۳"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۳3"/>
+        <!-- U+0642 ق ARABIC LETTER QAF, hint/popup ۴ then 4. -->
+        <Key android:codes="1602" android:keyLabel="ق" android:keyHintLabel="۴"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۴4"/>
+        <!-- U+0641 ف ARABIC LETTER FEH, hint/popup ۵ then 5. -->
+        <Key android:codes="1601" android:keyLabel="ف" android:keyHintLabel="۵"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۵5"/>
+        <!-- U+063A غ ARABIC LETTER GHAIN, hint/popup ۶ then 6. -->
+        <Key android:codes="1598" android:keyLabel="غ" android:keyHintLabel="۶"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۶6"/>
+        <!-- U+0639 ع ARABIC LETTER AIN, hint/popup ۷ then 7. -->
+        <Key android:codes="1597" android:keyLabel="ع" android:keyHintLabel="۷"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۷7"/>
+        <!-- U+0647 ه ARABIC LETTER HEH, hint/popup ۸ then 8, long-press
+             ة and % (heh+ZWJ and heh+hamza entries dropped, 2 codepoints). -->
+        <Key android:codes="1607" android:keyLabel="ه" android:keyHintLabel="۸"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۸8ة%"/>
+        <!-- U+062E خ ARABIC LETTER KHAH, hint/popup ۹ then 9. -->
+        <Key android:codes="1582" android:keyLabel="خ" android:keyHintLabel="۹"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۹9"/>
+        <!-- U+062D ح ARABIC LETTER HAH, hint/popup ۰ (U+06F0) then 0. -->
+        <Key android:codes="1581" android:keyLabel="ح" android:keyHintLabel="۰"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="۰0"/>
+        <!-- U+062C ج ARABIC LETTER JEEM -->
+        <Key android:codes="1580" android:keyLabel="ج" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0634 ش ARABIC LETTER SHEEN -->
+        <Key android:codes="1588" android:keyLabel="ش" android:keyEdgeFlags="left"/>
+        <!-- U+0633 س ARABIC LETTER SEEN -->
+        <Key android:codes="1587" android:keyLabel="س"/>
+        <!-- U+06CC ی ARABIC LETTER FARSI YEH, long-press ئ ي ى (the ﯨ|ى
+             display|output pair collapses to its plain output ى). -->
+        <Key android:codes="1740" android:keyLabel="ی"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ئيى"/>
+        <!-- U+0628 ب ARABIC LETTER BEH -->
+        <Key android:codes="1576" android:keyLabel="ب"/>
+        <!-- U+0644 ل ARABIC LETTER LAM -->
+        <Key android:codes="1604" android:keyLabel="ل"/>
+        <!-- U+0627 ا ARABIC LETTER ALEF, long-press ٱ ء آ أ إ (AOSP's
+             !fixedColumnOrder!5 list, order kept — note it differs from
+             the Arabic layout's آ ء أ إ ٱ). -->
+        <Key android:codes="1575" android:keyLabel="ا"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ٱءآأإ"/>
+        <!-- U+062A ت ARABIC LETTER TEH, long-press ة. -->
+        <Key android:codes="1578" android:keyLabel="ت"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ة"/>
+        <!-- U+0646 ن ARABIC LETTER NOON -->
+        <Key android:codes="1606" android:keyLabel="ن"/>
+        <!-- U+0645 م ARABIC LETTER MEEM -->
+        <Key android:codes="1605" android:keyLabel="م"/>
+        <!-- U+06A9 ک ARABIC LETTER KEHEH, long-press ك (U+0643). -->
+        <Key android:codes="1705" android:keyLabel="ک"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ك"/>
+        <!-- U+06AF گ ARABIC LETTER GAF -->
+        <Key android:codes="1711" android:keyLabel="گ" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0638 ظ ARABIC LETTER ZAH -->
+        <Key android:codes="1592" android:keyLabel="ظ" android:keyEdgeFlags="left"/>
+        <!-- U+0637 ط ARABIC LETTER TAH -->
+        <Key android:codes="1591" android:keyLabel="ط"/>
+        <!-- U+0698 ژ ARABIC LETTER JEH -->
+        <Key android:codes="1688" android:keyLabel="ژ"/>
+        <!-- U+0632 ز ARABIC LETTER ZAIN -->
+        <Key android:codes="1586" android:keyLabel="ز"/>
+        <!-- U+0631 ر ARABIC LETTER REH -->
+        <Key android:codes="1585" android:keyLabel="ر"/>
+        <!-- U+0630 ذ ARABIC LETTER THAL -->
+        <Key android:codes="1584" android:keyLabel="ذ"/>
+        <!-- U+062F د ARABIC LETTER DAL -->
+        <Key android:codes="1583" android:keyLabel="د"/>
+        <!-- U+067E پ ARABIC LETTER PEH -->
+        <Key android:codes="1662" android:keyLabel="پ"/>
+        <!-- U+0648 و ARABIC LETTER WAW, long-press ؤ. -->
+        <Key android:codes="1608" android:keyLabel="و"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ؤ"/>
+        <!-- U+0686 چ ARABIC LETTER TCHEH (keys_farsi3_right). -->
+        <Key android:codes="1670" android:keyLabel="چ"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="9.1%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

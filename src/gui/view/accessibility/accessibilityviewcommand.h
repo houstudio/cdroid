@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ACCESSIBILITY_VIEW_COMMAND_H__
 #define __ACCESSIBILITY_VIEW_COMMAND_H__
+#include <core/cdroidefs.h>
 #include <string>
 namespace cdroid{
 
@@ -28,7 +29,7 @@ class Bundle;
     of ViewCompat.add/replaceAccessibilityAction, collapsed onto View in CDROID.)
     Commands are borrowed: the view's action list keeps the raw pointer and the
     caller owns the instance, mirroring the androidx reference semantics. */
-class AccessibilityViewCommand {
+class CDROID_PUBLIC_API AccessibilityViewCommand {
 public:
     /** Object containing arguments passed into an AccessibilityViewCommand. */
     class CommandArguments {

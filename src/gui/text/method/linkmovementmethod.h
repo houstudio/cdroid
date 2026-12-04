@@ -15,9 +15,10 @@
  */
 #ifndef __LINK_MOVEMENT_METHOD_H__
 #define __LINK_MOVEMENT_METHOD_H__
+#include <core/cdroidefs.h>
 #include <text/method/scrollingmovementmethod.h>
 namespace cdroid{
-class LinkMovementMethod:public ScrollingMovementMethod {
+class CDROID_PUBLIC_API LinkMovementMethod:public ScrollingMovementMethod {
 private:
     static constexpr int CLICK = 1;
     static constexpr int UP = 2;

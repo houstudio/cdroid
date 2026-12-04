@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_DEFAULTFAILUREHANDLER_H
 #define CDROID_ESPRESSO_DEFAULTFAILUREHANDLER_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.base.DefaultFailureHandler — Espresso's
@@ -17,7 +18,7 @@ class Context;
 
 namespace espresso {
 
-class DefaultFailureHandler : public FailureHandler {
+class CDROID_PUBLIC_API DefaultFailureHandler : public FailureHandler {
 public:
     explicit DefaultFailureHandler(Context* appContext);
 

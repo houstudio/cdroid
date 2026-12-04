@@ -19,6 +19,8 @@
 #include <fragment/defaultspecialeffectscontroller.h>
 #include <fragment/fragment.h>
 #include <fragment/fragmentanim.h>
+#include <fragment/fragmentstatemanager.h>   // getSharedElements (SEC default effect)
+#include <fragment/sharedelementcallback.h>
 #include <fragment/fragmenttransitionimpl.h>
 #include <animation/animation.h>
 #include <transition/transition.h>
@@ -74,11 +76,40 @@ void DefaultSpecialEffectsController::collectEffects(std::vector<Operation*>& op
             if(anim){
                 op->addEffect(new AnimationEffect(op, anim));
             } else {
-                // Priority 3: default Fade / shared element Transition.
-                Transition* t = (op->mFinalState == Operation::State::REMOVED)
-                    ? FragmentTransitionImpl::makeExitTransition()
-                    : FragmentTransitionImpl::makeEnterTransition({});
-                op->addEffect(new TransitionEffect(op, t));
+                // Priority 3: default Fade / shared element Transition. The shared mapping
+                // resolved by the entering fragment's FragmentStateManager (from the
+                // transaction's addSharedElement names, matched by transitionName) rides on
+                // the FSM; a non-empty mapping upgrades the default Fade to the shared-element
+                // merge (ChangeBounds on the shared targets + Fade). A fragment-provided
+                // setSharedElementEnterTransition wins outright (androidx Fragment.java:2662).
+                const std::map<std::string, View*>* shared = nullptr;
+                if (auto* fsmOp = dynamic_cast<FragmentStateManagerOperation*>(op)) {
+                    if (FragmentStateManager* fsm = fsmOp->getFSM()) {
+                        if (!fsm->getSharedElements().empty()) shared = &fsm->getSharedElements();
+                    }
+                }
+                if (op->mFinalState == Operation::State::REMOVED) {
+                    op->addEffect(new TransitionEffect(op,
+                        FragmentTransitionImpl::makeExitTransition()));
+                } else if (shared) {
+                    // androidx DSEC :483-489: forward takes the enter pair, pop the
+                    // return pair (falling back to enter when unset — androidx
+                    // sharedElementReturnTransition defaults to sharedElementEnterTransition).
+                    Transition* custom = isPop
+                            ? (f->getSharedElementReturnTransition()
+                               ? f->getSharedElementReturnTransition()
+                               : f->getSharedElementEnterTransition())
+                            : f->getSharedElementEnterTransition();
+                    if (custom) {
+                        op->addEffect(new TransitionEffect(op, custom->clone()));
+                    } else {
+                        op->addEffect(new TransitionEffect(op,
+                            FragmentTransitionImpl::makeEnterTransition(*shared)));
+                    }
+                } else {
+                    op->addEffect(new TransitionEffect(op,
+                        FragmentTransitionImpl::makeEnterTransition(SharedElementMapping{})));
+                }
                 mHasTransitionEffect = true;
             }
         }
@@ -159,9 +190,10 @@ void scheduleViewReclaim(ViewGroup* cont, View* view, Fragment* fragment,
             fragment->mView = nullptr;
         }
         // Detach from the parent BEFORE delete: ~View only does mParent->removeViewInternal
-        // (mChildren), and an addDisappearingView'd view has mParent==null while still
-        // listed in mDisappearingChildren — so ~View wouldn't pull it out, leaving the
-        // parent drawing a freed view. Remove explicitly so neither list retains it.
+        // (mChildren) for a still-parented view. Since B1 a parked view is also unparked
+        // by ~View through the mDisappearingHost back-link (no stale lot entry, no
+        // drawing-a-freed-view), but the explicit removeView below is still required for
+        // the detach dispatch side effects (listener/cancel paths), so keep it.
         if(view->getParent()) view->getParent()->removeView(view);
         // A view parked in mDisappearingChildren has mParent==null (the removeView above
         // was skipped) but was never dispatch-detached — its mAttachInfo still points at
@@ -216,6 +248,10 @@ void AnimationEffect::onCommit(ViewGroup* container){
                 // view lifecycle BEFORE freeing the tree, so a later pop re-add
                 // cannot observe a dangling fragment->mView.
                 Fragment* frag = op->mFragment;
+                // Capture the liveness flag while the fragment is alive: hook() below may
+                // reclaimFragment (delete) it before the parking call reads the flag.
+                std::weak_ptr<bool> fragAlive = frag ? std::weak_ptr<bool>(frag->mAliveFlag)
+                                                     : std::weak_ptr<bool>();
                 if(frag && frag->mView == v){
                     frag->performDestroyView();
                     frag->mView = nullptr;
@@ -238,7 +274,7 @@ void AnimationEffect::onCommit(ViewGroup* container){
                     // delete) stays single-owner.
                     v->setVisibility(cdroid::View::GONE);
                     if(v->getParent()) v->getParent()->removeView(v);
-                    op->mController->deferExitViewDelete(v);
+                    op->mController->deferExitViewDelete(v, op->mFragment, fragAlive);
                 } else {
                     // No Transition clone on this container -> nothing references v post-anim. Safe to
                     // detach + free now (mCurrentAnimation already cleared above so removeView takes

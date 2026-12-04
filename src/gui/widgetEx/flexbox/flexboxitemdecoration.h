@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FLEXBOX_ITEM_DECORATION_H__
 #define __FLEXBOX_ITEM_DECORATION_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <widgetEx/flexbox/flexboxlayoutmanager.h>
 
@@ -34,7 +35,7 @@ namespace cdroid{
  * </ul>
  * The default value is set to both.
  */
-class FlexboxItemDecoration:public RecyclerView::ItemDecoration {
+class CDROID_PUBLIC_API FlexboxItemDecoration:public RecyclerView::ItemDecoration {
 public:
     static constexpr int HORIZONTAL = 1;
     static constexpr int VERTICAL = 1 << 1;

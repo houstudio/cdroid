@@ -17,15 +17,15 @@
  *********************************************************************************/
 #ifndef __TABLAYOUT_MEDIATOR_H__
 #define __TABLAYOUT_MEDIATOR_H__
+#include <core/cdroidefs.h>
 #include <widget/tablayout.h>
 #include <widgetEx/viewpager2.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class TabLayoutMediator {
+class CDROID_PUBLIC_API TabLayoutMediator {
 public:
     DECLARE_UIEVENT(void,TabConfigurationStrategy,TabLayout::Tab&,int);//void onConfigureTab(TabLayout::Tab& var1, int var2);
 private:
-    class PagerAdapterObserver;
     class TabLayoutOnPageChangeCallback;
     TabLayout* mTabLayout;
     ViewPager2* mViewPager;
@@ -36,7 +36,14 @@ private:
     RecyclerView::Adapter* mAdapter;
     TabLayoutOnPageChangeCallback* mOnPageChangeCallback;
     TabLayout::OnTabSelectedListener mOnTabSelectedListener;
-    RecyclerView::AdapterDataObserver* mPagerAdapterObserver;
+    /* Value-semantic pager-adapter observer (the former PagerAdapterObserver
+     * nested class, collapsed — phase-2 observer migration): wired in
+     * attach() when mAutoRefresh, every event repopulates the tabs;
+     * detach() unregisters (the swap path). The dtor only lowers the token —
+     * no unregister-forward (the old backstop deleted the heap observer
+     * without unregistering it). */
+    RecyclerView::AdapterDataObserver mPagerAdapterObserver;
+    std::shared_ptr<bool> mObserverAlive = std::make_shared<bool>(true);
 public:
     TabLayoutMediator(TabLayout* tabLayout, ViewPager2* viewPager, const TabConfigurationStrategy& tabConfigurationStrategy);
     TabLayoutMediator(TabLayout* tabLayout, ViewPager2* viewPager, bool autoRefresh, const TabConfigurationStrategy& tabConfigurationStrategy);
@@ -51,7 +58,7 @@ public:
     void populateTabsFromPagerAdapter();
 };
 
-class TabLayoutMediator::TabLayoutOnPageChangeCallback :public ViewPager2::OnPageChangeCallback {
+class CDROID_PUBLIC_API TabLayoutMediator::TabLayoutOnPageChangeCallback :public ViewPager2::OnPageChangeCallback {
 private:
     TabLayout* mTabLayout;
     int mPreviousScrollState;
@@ -63,37 +70,6 @@ protected:
 public:
     TabLayoutOnPageChangeCallback(TabLayout* tabLayout);
     void reset();
-};
-
-class TabLayoutMediator::PagerAdapterObserver :public RecyclerView::AdapterDataObserver {
-    TabLayoutMediator*mTabLayoutMediator;
-public:
-    PagerAdapterObserver(TabLayoutMediator*lm):mTabLayoutMediator(lm) {
-    }
-
-    void onChanged() override{
-        mTabLayoutMediator->populateTabsFromPagerAdapter();
-    }
-
-    void onItemRangeChanged(int positionStart, int itemCount) override{
-        mTabLayoutMediator->populateTabsFromPagerAdapter();
-    }
-
-    void onItemRangeChanged(int positionStart, int itemCount,Object* payload) override{
-        mTabLayoutMediator->populateTabsFromPagerAdapter();
-    }
-
-    void onItemRangeInserted(int positionStart, int itemCount) override{
-        mTabLayoutMediator->populateTabsFromPagerAdapter();
-    }
-
-    void onItemRangeRemoved(int positionStart, int itemCount) override{
-        mTabLayoutMediator->populateTabsFromPagerAdapter();
-    }
-
-    void onItemRangeMoved(int fromPosition, int toPosition, int itemCount) override{
-        mTabLayoutMediator->populateTabsFromPagerAdapter();
-    }
 };
 }/*endof namespace*/
 #endif/*__TABLAYOUT_MEDIATOR_H__*/

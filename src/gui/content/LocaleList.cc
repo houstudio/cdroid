@@ -209,6 +209,22 @@ std::string LocaleList::getLikelyScript(const Locale& locale) {
     return "Latn";
 }
 
+std::string LocaleList::minikinLanguageTag(const Locale& locale) {
+    if (locale.getLanguage().empty()) return std::string();
+    std::string tag = locale.getLanguage();
+    std::string script = locale.getScript();
+    if (script.empty()) script = getLikelyScript(locale);
+    if (!script.empty()) {
+        tag += '-';
+        tag += script;
+    }
+    if (!locale.getCountry().empty()) {
+        tag += '-';
+        tag += locale.getCountry();
+    }
+    return tag;
+}
+
 bool LocaleList::isPseudoLocale(const Locale& locale) {
     return (locale == Locale("en", "XA")) || (locale == Locale("ar", "XB"));
 }

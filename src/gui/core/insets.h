@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __INSETS_H__
 #define __INSETS_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 namespace cdroid{
 
-class Insets{
+class CDROID_PUBLIC_API Insets{
 public:
     int left;
     int top;

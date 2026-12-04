@@ -6,10 +6,11 @@
  *********************************************************************************/
 #ifndef __SCROLLING_MOVEMENT_METHOD_H__
 #define __SCROLLING_MOVEMENT_METHOD_H__
+#include <core/cdroidefs.h>
 #include <text/method/basemovementmethod.h>
 namespace cdroid {
 
-class ScrollingMovementMethod : public BaseMovementMethod {
+class CDROID_PUBLIC_API ScrollingMovementMethod : public BaseMovementMethod {
 public:
     static MovementMethod* getInstance();
     bool onTouchEvent(TextView& widget, Spannable& text, MotionEvent& event) override;

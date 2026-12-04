@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __PROCESS_H__
 #define __PROCESS_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -33,7 +34,7 @@
 
 namespace cdroid{
 class Looper;
-class Process {
+class CDROID_PUBLIC_API Process {
 private:
     pid_t pid_;
     int stdinPipe_[2];

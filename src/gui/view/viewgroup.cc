@@ -15,17 +15,21 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <view/focusfinder.h>
 #include <view/accessibility/accessibilitymanager.h>
 #include <animation/layouttransition.h>
 #include <animation/layoutanimationcontroller.h>
+#include <animation/property.h>   // childrenAlpha registry entry (bottom of this TU)
 #include <transition/transitionmanager.h>
 #include <porting/cdlog.h>
 #include <core/systemclock.h>
+#include <stdexcept>
 
 #define CHILD_LEFT_INDEX 0
 #define CHILD_TOP_INDEX  1
@@ -86,7 +90,13 @@ private:
     static constexpr int MAX_RECYCLED = 32;
     static HoverTarget* sRecycleBin;
     static int sRecycledCount;
-    HoverTarget() {
+    HoverTarget()
+        : child(nullptr), next(nullptr) {
+        /* Java field zero-default: AOSP's empty private ctor relies on the
+         * language null-defaulting every field. Without this the FRESH
+         * obtain() path (pool empty) hands out a node with a garbage `next`
+         * and the walk chains into random memory — the hover SEGV cluster.
+         * TouchTarget() below has always done this. */
     }
 public:
     // The hovered child view.
@@ -154,6 +164,8 @@ void ViewGroup::initGroup(){
     mGroupFlags|= FLAG_CLIP_TO_PADDING;
     mGroupFlags|= FLAG_ANIMATION_DONE;
     mGroupFlags|= FLAG_ANIMATION_CACHE;
+    mGroupFlags|= FLAG_ALWAYS_DRAWN_WITH_CACHE;   // 36 initViewGroup (:729)
+    mGroupFlags|= FLAG_SPLIT_MOTION_EVENTS;      // 36 initViewGroup (:730)
     mGroupFlags|= FOCUS_BEFORE_DESCENDANTS;
     //mGroupFlags!= FLAG_ALWAYS_DRAWN_WITH_CACHE;
     mLayoutMode = LAYOUT_MODE_UNDEFINED;
@@ -176,7 +188,7 @@ void ViewGroup::initGroup(){
     mLayoutCalledWhileSuppressed = false;
     mChildCountWithTransientState= 0;
     mChildUnhandledKeyListeners  = 0;
-    mInvalidRgn = Cairo::Region::create();
+    /* mInvalidRgn stays null here — lazily materialized (see viewgroup.h). */
     mChildTransformation = nullptr;
     mInvalidationTransformation = nullptr;
     mAccessibilityFocusedVirtualView = nullptr;
@@ -197,10 +209,17 @@ void ViewGroup::initGroup(){
               requestLayout();
               mLayoutCalledWhileSuppressed=false;
          }
-         if(transitionType==LayoutTransition::DISAPPEARING && mTransitioningViews.size())
+         if(transitionType==LayoutTransition::DISAPPEARING && mTransitioningViews)
               endViewTransition(view);
     };
 }
+
+/* AOSP ViewGroup.java:388: the descendantFocusability attr's enum-index to
+ * flag-constant mapping (beforeDescendants=0/afterDescendants=1/
+ * blocksDescendants=2). */
+static constexpr int DESCENDANT_FOCUSABILITY_FLAGS[] = {
+    ViewGroup::FOCUS_BEFORE_DESCENDANTS, ViewGroup::FOCUS_AFTER_DESCENDANTS,
+    ViewGroup::FOCUS_BLOCK_DESCENDANTS};
 
 void ViewGroup::initFromAttributes(Context*ctx,const AttributeSet*atts){
     auto ta = ctx->obtainStyledAttributes(atts, R::styleable::ViewGroup);
@@ -217,7 +236,14 @@ void ViewGroup::initFromAttributes(Context*ctx,const AttributeSet*atts){
             case R::styleable::ViewGroup_clipChildren:          setClipChildren(ta->getBoolean(i, true)); break;
             case R::styleable::ViewGroup_clipToPadding:         setClipToPadding(ta->getBoolean(i, true)); break;
             case R::styleable::ViewGroup_layoutAnimation:       { const int r=ta->getResourceId(i,0); if(r) setLayoutAnimation(AnimationUtils::loadLayoutAnimation(ctx,r)); } break;
-            case R::styleable::ViewGroup_descendantFocusability: setDescendantFocusability(ta->getInt(i, (int)FOCUS_BEFORE_DESCENDANTS)); break;
+            case R::styleable::ViewGroup_descendantFocusability:
+                /* AOSP ViewGroup.java:777 verbatim: the attr is an ENUM INDEX
+                 * (aapt2 compiles beforeDescendants/afterDescendants/
+                 * blocksDescendants to 0/1/2) and goes through the flags table
+                 * to reach the real constants. The old raw-int pass fed the
+                 * index straight to the setter and tripped its guard. */
+                setDescendantFocusability(DESCENDANT_FOCUSABILITY_FLAGS[ta->getInt(i, 0)]);
+                break;
             case R::styleable::ViewGroup_animateLayoutChanges:  if(ta->getBoolean(i,false)) setLayoutTransition(new LayoutTransition()); break;
             case R::styleable::ViewGroup_layoutMode:            setLayoutMode(ta->getInt(i, (int)LAYOUT_MODE_UNDEFINED)); break;
             case R::styleable::ViewGroup_addStatesFromChildren: setAddStatesFromChildren(ta->getBoolean(i, false)); break;
@@ -234,17 +260,68 @@ void ViewGroup::initFromAttributes(Context*ctx,const AttributeSet*atts){
 ViewGroup::~ViewGroup() {
     // Cancel layout transitions before destroying children: in-flight
     // disappearing/changing animations would otherwise outlive their targets.
+    // Unregister this group's routing FIRST so the cancellation cascade
+    // (animator ends -> endTransition -> endViewTransition) cannot re-enter
+    // the dying group — the dtor must not fire callbacks into itself.
+    if (mTransition) mTransition->removeTransitionListener(mLayoutTransitionListener);
     delete mTransition;
     mTransition = nullptr;
+    sweepDisappearingChildren();
     while(mChildren.size()){
         View*v = mChildren[0];
         removeViewAt(0);
         delete v;
     }
+    // The removal loop above fires app-visible callbacks
+    // (dispatchViewRemoved / onDetachedFromWindow) that may re-park an
+    // animating view into THIS dying lot after the first sweep — cut those
+    // late back-links too (the parked views escape the loop's delete because
+    // removeFromArray already pulled them out of mChildren).
+    sweepDisappearingChildren();
     mChildren.clear();
     delete mChildTransformation;
     delete mInvalidationTransformation;
     delete mLayoutAnimationController;
+    // AOSP-nullable lazily-allocated lists: free the containers (their View
+    // entries were all children, deleted above — except parked ones, which
+    // are caller-owned and already swept).
+    delete mTransitioningViews;
+    mTransitioningViews = nullptr;
+    delete mVisibilityChangingChildren;
+    mVisibilityChangingChildren = nullptr;
+    delete mDisappearingChildren;
+    mDisappearingChildren = nullptr;
+    delete mChildrenInterestedInDrag;
+    mChildrenInterestedInDrag = nullptr;
+    // Transient views are NOT in mChildren (addTransientView parks them in
+    // their own lists with mParent == this) — the children loop above never
+    // freed or unlinked them. Cut their back-link like the disappearing sweep
+    // does: a surviving transient view whose ~View runs mParent->
+    // removeViewInternal would virtual-call this freed group.
+    if (mTransientViews != nullptr) {
+        for (View* v : *mTransientViews) {
+            if (v->mParent == this) v->mParent = nullptr;
+        }
+    }
+    delete mTransientViews;
+    mTransientViews = nullptr;
+    delete mTransientIndices;
+    mTransientIndices = nullptr;
+}
+
+// B1 no-GC counterpart: parked disappearing views are NOT owned by this group
+// (they left mChildren when parked) — never delete them and never dispatch
+// here. Cut every inbound link that would dangle once this group is freed:
+// the parking back-link AND a surviving mParent (a LayoutTransition park
+// keeps mParent == this; a later ~View would virtual-call the freed host via
+// mParent->removeViewInternal before B1's unpark ever runs).
+void ViewGroup::sweepDisappearingChildren() {
+    if (mDisappearingChildren == nullptr) return;
+    for (View* v : *mDisappearingChildren) {
+        if (v->mDisappearingHost == this) v->mDisappearingHost = nullptr;
+        if (v->mParent == this) v->mParent = nullptr;
+    }
+    mDisappearingChildren->clear();
 }
 
 bool ViewGroup::ensureTouchMode(bool){
@@ -611,7 +688,8 @@ bool ViewGroup::canViewReceivePointerEvents(View& child) {
 }
 
 void ViewGroup::setOnHierarchyChangeListener(const OnHierarchyChangeListener& listener){
-    mOnHierarchyChangeListener =listener;
+    if (!mOnHierarchyChangeListener) mOnHierarchyChangeListener.reset(new OnHierarchyChangeListener(listener));
+    else *mOnHierarchyChangeListener = listener;
 }
 
 void ViewGroup::onViewAdded(View*v){
@@ -632,6 +710,9 @@ void ViewGroup::onAttachedToWindow() {
 }
 
 void ViewGroup::onDetachedFromWindow() {
+    /* Drop borrowed hover targets before the subtree goes away. */
+    mTooltipHoverTarget = nullptr;
+    mTooltipHoveredSelf = false;
     View::onDetachedFromWindow();
     clearCachedLayoutMode();
 }
@@ -648,8 +729,17 @@ void ViewGroup::dispatchAttachedToWindow(AttachInfo* info, int visibility){
      for (View*child:mChildren){
          child->dispatchAttachedToWindow(info, combineVisibility(visibility, child->getVisibility()));
      }
-     for (View*view:mTransientViews){
-         view->dispatchAttachedToWindow(info, combineVisibility(visibility, view->getVisibility()));
+     if (mTransientViews != nullptr) {
+         // Index walk with re-validation (not a range-for): the virtual
+         // dispatch below is app code and a re-entrant addTransientView
+         // push_back can REALLOCATE this vector mid-loop.
+         for (size_t i = 0; i < mTransientViews->size(); ) {
+             View* view = (*mTransientViews)[i];
+             view->dispatchAttachedToWindow(info, combineVisibility(visibility, view->getVisibility()));
+             if (i < mTransientViews->size() && (*mTransientViews)[i] == view) {
+                 ++i;
+             }
+         }
      }
 }
 
@@ -768,15 +858,15 @@ void ViewGroup::childHasTransientStateChanged(View* child, bool childHasTransien
 
 void ViewGroup::dispatchViewAdded(View*v){
     onViewAdded(v);
-    if(mOnHierarchyChangeListener.onChildViewAdded){
-        mOnHierarchyChangeListener.onChildViewAdded(*this,v);
+    if(mOnHierarchyChangeListener && mOnHierarchyChangeListener->onChildViewAdded){
+        mOnHierarchyChangeListener->onChildViewAdded(*this,v);
     }
 }
 
 void ViewGroup::dispatchViewRemoved(View*v){
     onViewRemoved(v);
-    if(mOnHierarchyChangeListener.onChildViewRemoved){
-        mOnHierarchyChangeListener.onChildViewRemoved(*this,v);
+    if(mOnHierarchyChangeListener && mOnHierarchyChangeListener->onChildViewRemoved){
+        mOnHierarchyChangeListener->onChildViewRemoved(*this,v);
     }
 }
 
@@ -845,7 +935,9 @@ void ViewGroup::removeFromArray(int start, int count){
         //Do not  delete mChildren[i];
         mChildren[i] = nullptr;
     }
-    mChildren.erase(mChildren.begin()+start,mChildren.begin()+start+count);
+    // Erase with the CLAMPED end: an over-wide count would run the iterator
+    // range past vector end (UB) while the nulling loop above stayed clamped.
+    mChildren.erase(mChildren.begin()+start, mChildren.begin()+end);
 }
 
 void ViewGroup::detachAllViewsFromParent(){
@@ -893,19 +985,23 @@ void ViewGroup::addTransientView(View*view,int index){
     }
 
     LOGE_IF(view->mParent != nullptr,"The specified view already has a parent ",view->mParent);
-    const int oldSize = mTransientIndices.size();
+    if (mTransientIndices == nullptr) {
+        mTransientIndices = new std::vector<int>();
+        mTransientViews = new std::vector<View*>();
+    }
+    const int oldSize = mTransientIndices->size();
     if (oldSize > 0) {
         int insertionIndex;
         for (insertionIndex = 0; insertionIndex < oldSize; ++insertionIndex) {
-            if (index < mTransientIndices.at(insertionIndex)) {
+            if (index < mTransientIndices->at(insertionIndex)) {
                 break;
             }
         }
-        mTransientIndices.insert(mTransientIndices.begin()+insertionIndex, index);
-        mTransientViews.insert(mTransientViews.begin()+insertionIndex, view);
+        mTransientIndices->insert(mTransientIndices->begin()+insertionIndex, index);
+        mTransientViews->insert(mTransientViews->begin()+insertionIndex, view);
     } else {
-        mTransientIndices.push_back(index);
-        mTransientViews.push_back(view);
+        mTransientIndices->push_back(index);
+        mTransientViews->push_back(view);
     }
     view->mParent = this;
     if(mAttachInfo!=nullptr){
@@ -915,13 +1011,18 @@ void ViewGroup::addTransientView(View*view,int index){
 }
 
 void ViewGroup::removeTransientView(View*view){
-    const int size = mTransientViews.size();
+    if (mTransientViews == nullptr) {
+        return;
+    }
+    const int size = mTransientViews->size();
     for (int i = 0; i < size; ++i) {
-        if (view == mTransientViews.at(i)) {
-            mTransientViews.erase(mTransientViews.begin()+i);
-            mTransientIndices.erase(mTransientIndices.begin()+i);
+        if (view == mTransientViews->at(i)) {
+            mTransientViews->erase(mTransientViews->begin()+i);
+            mTransientIndices->erase(mTransientIndices->begin()+i);
             view->mParent = nullptr;
-            view->dispatchDetachedFromWindow();
+            if (view->mAttachInfo != nullptr) {   // AOSP 4956 gate
+                view->dispatchDetachedFromWindow();
+            }
             invalidate(true);
             return;
         }
@@ -929,68 +1030,120 @@ void ViewGroup::removeTransientView(View*view){
 }
 
 int ViewGroup::getTransientViewCount() const{
-    return mTransientIndices.size();
+    return mTransientIndices ? mTransientIndices->size() : 0;
 }
 
 int ViewGroup::getTransientViewIndex(int position) const{
-    if ((position < 0) || (position >= mTransientIndices.size())) {
+    if (mTransientIndices == nullptr || (position < 0) || (position >= mTransientIndices->size())) {
         return -1;
     }
-    return mTransientIndices.at(position);
+    return mTransientIndices->at(position);
 }
 
 View* ViewGroup::getTransientView(int position) const{
-    if ((position < 0) || (position >= mTransientViews.size())) {
+    if (mTransientViews == nullptr || (position < 0) || (position >= mTransientViews->size())) {
         return nullptr;
     }
-    return mTransientViews.at(position);
+    return mTransientViews->at(position);
 }
 
 void ViewGroup::addDisappearingView(View* v) {
-    mDisappearingChildren.push_back(v);
+    // AOSP allocates the lot lazily here (nullable ArrayList).
+    if (mDisappearingChildren == nullptr) {
+        mDisappearingChildren = new std::vector<View*>();
+    }
+    // B1 no-GC counterpart: park with the back-link. Invariant: (host set)
+    // <=> (listed in that host's lot) — every unpark site below clears both.
+    // Re-park while parked elsewhere (removed from a second host mid
+    // exit-animation) unparks the previous host first; a same-host re-park
+    // (removed again before the first exit animation drew its last frame) is
+    // already parked — one view, one slot, so the death-time unpark can never
+    // leave a stale duplicate behind.
+    if (v->mDisappearingHost == this) {
+        return;
+    }
+    if (v->mDisappearingHost != nullptr) {
+        v->mDisappearingHost->unparkDisappearingView(v);
+    }
+    v->mDisappearingHost = this;
+    mDisappearingChildren->push_back(v);
+}
+
+void ViewGroup::unparkDisappearingView(View* view) {
+    if (mDisappearingChildren == nullptr) return;
+    auto it = std::find(mDisappearingChildren->begin(), mDisappearingChildren->end(), view);
+    if (it != mDisappearingChildren->end()) {
+        mDisappearingChildren->erase(it);
+    }
+    if (view->mDisappearingHost == this) view->mDisappearingHost = nullptr;
 }
 
 void ViewGroup::clearDisappearingChildren() {
-    const int count = mDisappearingChildren.size();
-    for (int i = 0; i < count; i++) {
-        View* view = mDisappearingChildren.at(i);
+    // AOSP gates the whole body on the (nullable) lot — including the
+    // trailing invalidate(), which a never-parked group must not pay.
+    if (mDisappearingChildren == nullptr) return;
+    // AOSP walks a captured count forward and clears at the end; the port
+    // drains item by item (oldest first, matching AOSP's order) —
+    // onDetachedFromWindow below is app code and may add or remove lot
+    // entries mid-loop, which the fixed-count .at(i) walk would turn into an
+    // out_of_range throw; entries parked mid-drain land at the back and are
+    // processed last.
+    while (!mDisappearingChildren->empty()) {
+        View* view = mDisappearingChildren->front();
+        mDisappearingChildren->erase(mDisappearingChildren->begin());  // take the slot first
+        view->mDisappearingHost = nullptr;
+        // A parked view already left mChildren; a LayoutTransition park keeps
+        // mParent == this (removeFromArray skips it for transitioning views).
+        // The view is detached and unparked now — leaving mParent set on a
+        // view this group no longer draws would dangle once this group dies
+        // (endViewTransition nulls it for the same reason, AOSP parity).
+        if (view->mParent == this) view->mParent = nullptr;
         if (view->mAttachInfo!=nullptr){
             view->dispatchDetachedFromWindow();
         }
         view->clearAnimation();
     }
-    mDisappearingChildren.clear();
     invalidate();
 }
 
 void ViewGroup::startViewTransition(View* view){
     if (view->mParent == this){
-        mTransitioningViews.push_back(view);
+        if (mTransitioningViews == nullptr) mTransitioningViews = new std::vector<View*>();
+        mTransitioningViews->push_back(view);
     }
 }
 
 void ViewGroup::endViewTransition(View* view){
-    auto it = std::find(mTransitioningViews.begin(),mTransitioningViews.end(),view);
-    if(it != mTransitioningViews.end()){
-        mTransitioningViews.erase(it);
+    // AOSP gates the whole body on mTransitioningViews != null.
+    if (mTransitioningViews == nullptr) return;
+    auto it = std::find(mTransitioningViews->begin(),mTransitioningViews->end(),view);
+    if(it != mTransitioningViews->end()){
+        mTransitioningViews->erase(it);
     }
 
-    it = std::find(mDisappearingChildren.begin(),mDisappearingChildren.end(),view);
-    if (it != mDisappearingChildren.end()) {
-        mDisappearingChildren.erase(it);
+    if (mDisappearingChildren != nullptr) {
+        it = std::find(mDisappearingChildren->begin(),mDisappearingChildren->end(),view);
+        if (it != mDisappearingChildren->end()) {
+            mDisappearingChildren->erase(it);
+            if (view->mDisappearingHost == this) view->mDisappearingHost = nullptr;
 
-        it = std::find(mVisibilityChangingChildren.begin(),mVisibilityChangingChildren.end(),view);
-        if (it != mVisibilityChangingChildren.end()) {
-            mVisibilityChangingChildren.erase(it);
-        } else {
-            if (view->mAttachInfo!=nullptr){
-                view->dispatchDetachedFromWindow();
+            const bool inVisibilityChanging = mVisibilityChangingChildren != nullptr
+                    && std::find(mVisibilityChangingChildren->begin(),
+                                 mVisibilityChangingChildren->end(), view)
+                               != mVisibilityChangingChildren->end();
+            if (inVisibilityChanging) {
+                mVisibilityChangingChildren->erase(std::find(mVisibilityChangingChildren->begin(),
+                        mVisibilityChangingChildren->end(), view));
+            } else {
+                if (view->mAttachInfo!=nullptr){
+                    view->dispatchDetachedFromWindow();
+                }
+                if (view->mParent){
+                    view->mParent = nullptr;
+                }
             }
-            if (view->mParent){
-                view->mParent = nullptr;
-            }
+            invalidate();
         }
-        invalidate();
     }
 }
 
@@ -1001,14 +1154,17 @@ void ViewGroup::finishAnimatingView(View* view, Animation* animation) {
     // already freed by the detach above, so cache the result before the detach runs.
     const bool clearForFillAfter = (animation && !animation->getFillAfter());
 
-    auto it = std::find(mDisappearingChildren.begin(),mDisappearingChildren.end(),view);
-    if (it != mDisappearingChildren.end()) {
-        mDisappearingChildren.erase(it);
+    if (mDisappearingChildren != nullptr) {
+    auto it = std::find(mDisappearingChildren->begin(),mDisappearingChildren->end(),view);
+    if (it != mDisappearingChildren->end()) {
+        mDisappearingChildren->erase(it);
+        if (view->mDisappearingHost == this) view->mDisappearingHost = nullptr;
         if (view->mAttachInfo!=nullptr){
             view->dispatchDetachedFromWindow();
         }
         view->clearAnimation();
         mGroupFlags |= FLAG_INVALIDATE_REQUIRED;
+    }
     }
 
     if (clearForFillAfter) {
@@ -1034,14 +1190,18 @@ void ViewGroup::dispatchInvalidateRectOnAnimation(View*view,const Rect&rect){
 void ViewGroup::dispatchInvalidateDelayed(View* view,long){
 }
 
-void ViewGroup::dispatchInvalidateRectDelayed(const AttachInfo::InvalidateInfo*,long){
+void ViewGroup::dispatchInvalidateRectDelayed(AttachInfo::InvalidateInfo*info,long){
+    // Base default: no scheduling machinery, but the caller obtained the info
+    // from the pool — hand it back (AOSP's GC made dropping it harmless).
+    if (info != nullptr) info->recycle();
 }
 
 void ViewGroup::cancelInvalidate(View* view){
 }
 
 bool ViewGroup::isViewTransitioning(View* view)const{
-    return  std::find(mTransitioningViews.begin(),mTransitioningViews.end(),view)!= mTransitioningViews.end();
+    return  mTransitioningViews && std::find(mTransitioningViews->begin(),
+            mTransitioningViews->end(), view) != mTransitioningViews->end();
 }
 
 void ViewGroup::onChildVisibilityChanged(View* child, int oldVisibility, int newVisibility){
@@ -1054,21 +1214,30 @@ void ViewGroup::onChildVisibilityChanged(View* child, int oldVisibility, int new
             if ( isViewTransitioning(child) ){
                 // Only track this on disappearing views - appearing views are already visible
                 // and don't need special handling during drawChild()
-                mVisibilityChangingChildren.push_back(child);
+                if (mVisibilityChangingChildren == nullptr)
+                    mVisibilityChangingChildren = new std::vector<View*>();
+                mVisibilityChangingChildren->push_back(child);
                 addDisappearingView(child);
             }
         }
     }
     // in all cases, for drags
     if ((newVisibility == VISIBLE) && (mCurrentDragStartEvent!=nullptr)) {
-        if (!mChildrenInterestedInDrag.count(child)) {
+        if (!(mChildrenInterestedInDrag && mChildrenInterestedInDrag->count(child))) {
             notifyChildOfDragStart(child);
         }
     }
 }
 
 void ViewGroup::attachViewToParent(View* child, int index, LayoutParams* params){
-    child->mLayoutParams = params;
+    /* AOSP assigns child.mLayoutParams = params and lets GC reclaim the old
+     * params (the CTS cluster cases re-attach with null). C++ counterpart:
+     * delete the displaced params, same ownership rule as the
+     * preventRequestLayout arm of addView below. */
+    if (child->mLayoutParams != params) {
+        delete child->mLayoutParams;
+        child->mLayoutParams = params;
+    }
 
     if (index < 0) {
         index = getChildCount();
@@ -1115,10 +1284,10 @@ bool ViewGroup::dispatchDragEvent(DragEvent& event) {
 
         // Set up our tracking of drag-started notifications
         mCurrentDragStartEvent = DragEvent::obtain(event);
-        /*if (mChildrenInterestedInDrag == nullptr) {
-            mChildrenInterestedInDrag = new HashSet<View>();
-        } else */{
-            mChildrenInterestedInDrag.clear();
+        if (mChildrenInterestedInDrag == nullptr) {
+            mChildrenInterestedInDrag = new std::set<View*>();
+        } else {
+            mChildrenInterestedInDrag->clear();
         }
 
         // Now dispatch down to our children, caching the responses
@@ -1148,15 +1317,22 @@ bool ViewGroup::dispatchDragEvent(DragEvent& event) {
     } break;
 
     case DragEvent::ACTION_DRAG_ENDED: {
-        // Release the bookkeeping now that the drag lifecycle has ended
-        if (mChildrenInterestedInDrag.size()) {
-            for (View* child : mChildrenInterestedInDrag) {
+        // Release the bookkeeping now that the drag lifecycle has ended.
+        // Snapshot + live-membership check: dispatchDragEvent is app code
+        // (a child removing itself in onDragEvent erases from the live set
+        // via removeViewInternal — the contract is those views are simply
+        // skipped, and a range-for over the mutating set is iterator UB).
+        if (mChildrenInterestedInDrag != nullptr) {
+            std::vector<View*> interested(mChildrenInterestedInDrag->begin(),
+                                          mChildrenInterestedInDrag->end());
+            for (View* child : interested) {
+                if (mChildrenInterestedInDrag->count(child) == 0) continue;  // removed mid-loop
                 // If a child was interested in the ongoing drag, it's told that it's over
                 if (child->dispatchDragEvent(event)) {
                     retval = true;
                 }
             }
-            mChildrenInterestedInDrag.clear();
+            mChildrenInterestedInDrag->clear();
         }
         if (mCurrentDragStartEvent != nullptr) {
             mCurrentDragStartEvent->recycle();
@@ -1280,7 +1456,8 @@ bool ViewGroup::notifyChildOfDragStart(View* child) {
     mCurrentDragStartEvent->mY = ty;
     mCurrentDragStartEvent->mEventHandlerWasCalled = false;
     if (canAccept) {
-        mChildrenInterestedInDrag.insert(child);
+        if (mChildrenInterestedInDrag == nullptr) mChildrenInterestedInDrag = new std::set<View*>();
+        mChildrenInterestedInDrag->insert(child);
         if (!child->canAcceptDrag()) {
             child->mPrivateFlags2 |= View::PFLAG2_DRAG_CAN_ACCEPT;
             child->refreshDrawableState();
@@ -1588,7 +1765,7 @@ void ViewGroup::setAccessibilityFocus(View* view, AccessibilityNodeInfo* node){
 }
 
 View* ViewGroup::findChildWithAccessibilityFocus() {
-    ViewGroup* viewRoot = getRootView();//ViewRootImpl();
+    ViewGroup* viewRoot = getRootView();
     if (viewRoot == nullptr) {
         return nullptr;
     }
@@ -1782,6 +1959,11 @@ void ViewGroup::addView(View* view){
 }
 
 void ViewGroup::addView(View* child, int index){
+    // android-36 ViewGroup.java:5046-5050: IllegalArgumentException in AOSP,
+    // checked before child.getLayoutParams() below.
+    if (child == nullptr) {
+        throw std::invalid_argument("Cannot add a null child view to a ViewGroup");
+    }
     LayoutParams* params = child->getLayoutParams();
     if (params == nullptr) {
         params = generateDefaultLayoutParams();
@@ -1810,7 +1992,9 @@ void ViewGroup::removeView(View* view){
 
 void ViewGroup::addView(View* child, int index,ViewGroup::LayoutParams* params){
     if(child==nullptr)
-         throw std::runtime_error("Cannot add a null child view to a ViewGroup");
+         // 36 IllegalArgumentException -> std::invalid_argument (unified with
+         // the addView(View*, int) guard).
+         throw std::invalid_argument("Cannot add a null child view to a ViewGroup");
     requestLayout();
     invalidate(true);
     addViewInner(child, index, params, false);
@@ -1821,10 +2005,18 @@ void ViewGroup::addInArray(View* child, int index){
         //reserve more memory for opitimize
         mChildren.reserve(mChildren.size() + (int)ARRAY_CAPACITY_INCREMENT);
     }
-    if(index>=mChildren.size())
+    const int count = (int)mChildren.size();
+    if (index == count || index < 0) {
+        // addViewInner clamps negative indices to append (36:5306-5308).
         mChildren.push_back(child);
-    else
-        mChildren.insert(mChildren.begin()+index,child);
+    } else if (index < count) {
+        mChildren.insert(mChildren.begin() + index, child);
+    } else {
+        // 36 addInArray (ViewGroup.java:5424-5426): an index past the end
+        // throws instead of silently clamping to append.
+        throw std::out_of_range("addInArray: index=" + std::to_string(index)
+                + " count=" + std::to_string(count));
+    }
 }
 
 void ViewGroup::cleanupLayoutState(View* child)const{
@@ -1843,11 +2035,14 @@ void ViewGroup::addViewInner(View* child, int index,ViewGroup::LayoutParams* par
         mTransition->addChild(this,child);
     }
     if (!checkLayoutParams(params)) {
-        const LayoutParams*olp =params;
+        // AOSP discards the incoming params after generating the converted
+        // copy (GC reclaims); it NEVER frees them here - the CTS installs
+        // the same LayoutParams object twice (addView + setLayoutParams),
+        // and deleting the caller's object is a use-after-free on the
+        // second use (reviewer 56; the consumptive-params trap). The
+        // generated copy becomes the child's params - caller-owned input
+        // stays caller-owned.
         params = generateLayoutParams(params);
-        if(child->mLayoutParams!=olp){
-            delete olp;//params is unbinded ,must be destroied!
-        }
     }
 
     if (preventRequestLayout) {
@@ -1895,11 +2090,11 @@ void ViewGroup::addViewInner(View* child, int index,ViewGroup::LayoutParams* par
 
     if (child->getVisibility() !=GONE) notifySubtreeAccessibilityStateChangedIfNeeded();
 
-    const int transientCount = mTransientIndices.size();
+    const int transientCount = mTransientIndices ? mTransientIndices->size() : 0;
     for (int i = 0; i < transientCount; ++i) {
-        int oldIndex = mTransientIndices.at(i);
+        int oldIndex = mTransientIndices->at(i);
         if (index <= oldIndex) {
-            mTransientIndices[i]= oldIndex + 1;
+            (*mTransientIndices)[i]= oldIndex + 1;
         }
     }
 
@@ -1913,6 +2108,56 @@ void ViewGroup::addViewInner(View* child, int index,ViewGroup::LayoutParams* par
         setDefaultFocus(child);
     }
     touchAccessibilityNodeProviderIfNeeded(child);
+
+    // android-36 ViewGroup.java:5379-5382 — if a propagated value exists,
+    // pass it to the child.
+    if (sToolkitViewGroupFrameRateApiFlagValue && !std::isnan(getRequestedFrameRate())
+            && (mGroupFlags & FLAG_PROPAGATED_FRAME_RATE) != 0) {
+        child->overrideFrameRate(getRequestedFrameRate(), getForcedOverrideFrameRateFlag());
+    }
+}
+
+// android-36 ViewGroup.java:9535-9547 (@FlaggedApi
+// FLAG_TOOLKIT_VIEWGROUP_SET_REQUESTED_FRAME_RATE_API).
+void ViewGroup::setRequestedFrameRate(float frameRate) {
+    if (sToolkitViewGroupFrameRateApiFlagValue) {
+        if (getForcedOverrideFrameRateFlag()) {
+            return;
+        }
+        View::setRequestedFrameRate(frameRate);
+        // NaN means it was set to the default value — only mark
+        // self-requested for real values.
+        setSelfRequestedFrameRateFlag(!std::isnan(getRequestedFrameRate()));
+        mGroupFlags &= ~FLAG_PROPAGATED_FRAME_RATE;
+    }
+}
+
+// android-36 ViewGroup.java:9558-9573.
+void ViewGroup::propagateRequestedFrameRate(float frameRate, bool forceOverride) {
+    if (sToolkitViewGroupFrameRateApiFlagValue) {
+        // Skip setting the frame rate if it's currently in forced override mode.
+        if (getForcedOverrideFrameRateFlag()) {
+            return;
+        }
+        // frame rate could be set previously with setRequestedFrameRate
+        // or propagateRequestedFrameRate
+        setSelfRequestedFrameRateFlag(false);
+        overrideFrameRate(frameRate, forceOverride);
+        setSelfRequestedFrameRateFlag(true);
+    }
+}
+
+// android-36 ViewGroup.java:9576-9588 — in forceOverride mode or with no
+// self-requested rate, the subtree takes the rate.
+void ViewGroup::overrideFrameRate(float frameRate, bool forceOverride) {
+    if (forceOverride || !getSelfRequestedFrameRateFlag()) {
+        View::overrideFrameRate(frameRate, forceOverride);
+        mGroupFlags |= FLAG_PROPAGATED_FRAME_RATE;
+        const int count = (int)mChildren.size();
+        for (int i = 0; i < count; i++) {
+            mChildren[i]->overrideFrameRate(frameRate, forceOverride);
+        }
+    }
 }
 
 void ViewGroup::touchAccessibilityNodeProviderIfNeeded(View* child) {
@@ -1926,7 +2171,16 @@ LayoutParams* ViewGroup::generateLayoutParams(const AttributeSet& attrs)const{
 }
 
 LayoutParams* ViewGroup::generateLayoutParams(const LayoutParams* p)const{
-    return (LayoutParams*)p;
+    // DELIBERATE C++-safety deviation: android-36 (ViewGroup.java:6863)
+    // returns p itself (its javadoc only RECOMMENDS subclasses copy). The
+    // old input-pointer return was a use-after-free under addViewInner's
+    // old-params delete (viewgroup.cc:2001-2008); do NOT "restore
+    // fidelity" to the aliasing return. 36 has no null face here (its
+    // callers never pass null); guard the copy for the C++ deref anyway.
+    if (p == nullptr) {
+        throw std::invalid_argument("generateLayoutParams: params is null");
+    }
+    return new LayoutParams(*p);
 }
 
 LayoutParams* ViewGroup::generateDefaultLayoutParams()const{
@@ -2010,7 +2264,14 @@ void ViewGroup::measureChild(View* child, int parentWidthMeasureSpec,int parentH
 
 void ViewGroup::measureChildWithMargins(View* child,int parentWidthMeasureSpec, int widthUsed,
             int parentHeightMeasureSpec, int heightUsed){
-    const MarginLayoutParams* lp = (const MarginLayoutParams*) child->getLayoutParams();
+    // 36 (ViewGroup.java:7023) casts to MarginLayoutParams and throws
+    // ClassCastException when it is not; the port's unchecked C-cast read
+    // 16 bytes past a plain LayoutParams (valgrind-visible UB).
+    const MarginLayoutParams* lp = dynamic_cast<const MarginLayoutParams*>(child->getLayoutParams());
+    if (lp == nullptr) {
+        throw std::runtime_error("measureChildWithMargins: child LayoutParams must be a "
+                "MarginLayoutParams (36 ClassCastException)");
+    }
 
     const int childWidthMeasureSpec = getChildMeasureSpec(parentWidthMeasureSpec,
             mPaddingLeft + mPaddingRight + lp->leftMargin + lp->rightMargin + widthUsed, lp->width);
@@ -2020,7 +2281,14 @@ void ViewGroup::measureChildWithMargins(View* child,int parentWidthMeasureSpec, 
 }
 
 void ViewGroup::removeViewAt(int index){
-    removeViewInternal(index, getChildAt(index));
+    // 36 (ViewGroup.java:5574): removeViewInternal(index, getChildAt(index))
+    // - a past-end index yields a null child and NPEs inside; the port's
+    // removeViewInternal null-early-returns, so translate here.
+    View* child = getChildAt(index);
+    if (child == nullptr) {
+        throw std::invalid_argument("removeViewAt: no child at index " + std::to_string(index));
+    }
+    removeViewInternal(index, child);
     requestLayout();
     invalidate();
 }
@@ -2071,8 +2339,7 @@ void ViewGroup::removeAllViewsInLayout() {
         cancelTouchTarget(view);
         cancelHoverTarget(view);
 
-        if (view->getAnimation() ||(std::find(mTransitioningViews.begin(),
-		        mTransitioningViews.end(),view)!=mTransitioningViews.end())) {
+        if (view->getAnimation() || isViewTransitioning(view)) {
             addDisappearingView(view);
         } else if (detach) {
             view->dispatchDetachedFromWindow();
@@ -2125,6 +2392,15 @@ void ViewGroup::removeViewInternal(int index, View* view){
 
     cancelTouchTarget(view);
     cancelHoverTarget(view);
+    /* AOSP (ViewGroup.java:247/:2398-2423) has the same mTooltipHoverTarget
+     * walk and NEVER clears it on child removal - Java GC keeps the removed
+     * child alive until the next hover move replaces the reference. C++ has
+     * no GC: a removed child is freed, and the next ACTION_HOVER_MOVE would
+     * dispatch ACTION_HOVER_EXIT into freed memory (the vg-proven invalid
+     * read). This explicit clear is the port's GC-substitute seam. */
+    if (mTooltipHoverTarget == view) {
+        mTooltipHoverTarget = nullptr;
+    }
 
     if (view->getAnimation() ||isViewTransitioning(view)){
         addDisappearingView(view);
@@ -2149,17 +2425,17 @@ void ViewGroup::removeViewInternal(int index, View* view){
 
     if (view->getVisibility() != View::GONE)notifySubtreeAccessibilityStateChangedIfNeeded();
 
-    const int transientCount =  mTransientIndices.size();
+    const int transientCount = mTransientIndices ? mTransientIndices->size() : 0;
     for (int i = 0; i < transientCount; ++i) {
-        const int oldIndex = mTransientIndices.at(i);
+        const int oldIndex = mTransientIndices->at(i);
         if (index < oldIndex) {
-            mTransientIndices[i]=oldIndex-1;//mTransientIndices.set(i, oldIndex - 1);
+            (*mTransientIndices)[i]=oldIndex-1;
         }
     }
-    if (mCurrentDragStartEvent != nullptr){
-        auto it = mChildrenInterestedInDrag.find(view);
-        if(it != mChildrenInterestedInDrag.end()){
-            mChildrenInterestedInDrag.erase(it);
+    if (mCurrentDragStartEvent != nullptr && mChildrenInterestedInDrag != nullptr){
+        auto it = mChildrenInterestedInDrag->find(view);
+        if(it != mChildrenInterestedInDrag->end()){
+            mChildrenInterestedInDrag->erase(it);
         }
     }
 }
@@ -2193,8 +2469,7 @@ void ViewGroup::removeViewsInternal(int start, int count){
         cancelTouchTarget(view);
         cancelHoverTarget(view);
 
-        if (view->getAnimation() ||(std::find(mTransitioningViews.begin(),
-                mTransitioningViews.end(),view)!=mTransitioningViews.end())) {
+        if (view->getAnimation() || isViewTransitioning(view)) {
             addDisappearingView(view);
         } else if (detach) {
             view->dispatchDetachedFromWindow();
@@ -2302,7 +2577,7 @@ void ViewGroup::dispatchWindowFocusChanged(bool hasFocus) {
     }
 }
 
-void ViewGroup::addTouchables(std::vector<View*>&views){
+void ViewGroup::addTouchables(std::vector<View*>&views) const{
     View::addTouchables(views);
 
     for (View*child:mChildren){
@@ -2320,6 +2595,33 @@ void ViewGroup::dispatchDisplayHint(int hint){
 }
 
 bool ViewGroup::drawChild(Canvas& canvas, View* child, int64_t drawingTime){
+    /* AOSP clips each child's display list to the group bounds when
+     * FLAG_CLIP_CHILDREN is set (RenderNode.setClipToBounds — the software
+     * era expressed it as drawChild's canvas.clipRect, which is what the
+     * MockCanvas CTS case observes). The port draws straight through cairo,
+     * so the equivalent is the canvas clip right here. A child fully inside
+     * the bounds skips the clip: a contained clip is a visual no-op, and the
+     * common case must not pay a per-frame save/rectangle/clip/restore on
+     * the hot draw path. (The clip region follows the sibling
+     * clipToPadding arm's convention: scroll-adjusted group-local space.) */
+    if ((mGroupFlags & FLAG_CLIP_CHILDREN) == FLAG_CLIP_CHILDREN) {
+        const int w = mRight - mLeft;
+        const int h = mBottom - mTop;
+        if (w > 0 && h > 0) {   // an un-laid-out group has no clip region to offer
+            const int cl = child->mLeft - mScrollX;
+            const int ct = child->mTop - mScrollY;
+            const int cr = child->mRight - mScrollX;
+            const int cb = child->mBottom - mScrollY;
+            if (cl < 0 || ct < 0 || cr > w || cb > h) {
+                canvas.save();
+                canvas.rectangle(mScrollX, mScrollY, w, h);
+                canvas.clip();
+                const bool more = child->draw(canvas, this, drawingTime);
+                canvas.restore();
+                return more;
+            }
+        }
+    }
     return child->draw(canvas,this,drawingTime);
 }
 
@@ -2330,6 +2632,7 @@ void ViewGroup::onDebugDrawMargins(Canvas& canvas){
 }
 
 void ViewGroup::drawInvalidateRegion(Canvas&canvas){
+    if(!mInvalidRgn)return;/*lazily null — nothing accumulated*/
     int num=mInvalidRgn->get_num_rectangles();
     canvas.set_source_rgb(0,1,0);
     for(int i=0;i<num;i++){
@@ -2424,8 +2727,8 @@ void ViewGroup::dispatchDraw(Canvas&canvas){
         mGroupFlags &= ~FLAG_RUN_ANIMATION;
         mGroupFlags &= ~FLAG_ANIMATION_DONE;
 
-        if (mAnimationListener.onAnimationStart) {
-            mAnimationListener.onAnimationStart(*controller->getAnimation());
+        if (mAnimationListener && mAnimationListener->onAnimationStart) {
+            mAnimationListener->onAnimationStart(*controller->getAnimation());
         }
     }
 
@@ -2447,21 +2750,27 @@ void ViewGroup::dispatchDraw(Canvas&canvas){
     const int64_t drawingTime = getDrawingTime();
 
     //if (usingRenderNodeProperties) canvas.insertReorderBarrier();
-    const int transientCount = mTransientIndices.size();
-    int transientIndex = transientCount != 0 ? 0 : -1;
+    // Live-size re-checks (not a captured count): drawChild below is app
+    // code (a listener may removeTransientView a not-yet-drawn sibling) and
+    // a captured count would .at() past the shrunk vector's end.
+    const auto transientRemaining = [this]() -> int {
+        return mTransientIndices ? (int)mTransientIndices->size() : 0;
+    };
+    int transientIndex = transientRemaining() != 0 ? 0 : -1;
     // Only use the preordered list if not HW accelerated, since the HW pipeline will do the
     // draw reordering internally
     std::vector<View*> preorderedList=buildOrderedChildList();
     const bool customOrder = preorderedList.empty() && isChildrenDrawingOrderEnabled();
     for (int i = 0; i < childrenCount; i++) {
-        while (transientIndex >= 0 && mTransientIndices.at(transientIndex) == i) {
-            View* transientChild = mTransientViews.at(transientIndex);
+        while (transientIndex >= 0 && transientIndex < transientRemaining()
+                && mTransientIndices->at(transientIndex) == i) {
+            View* transientChild = mTransientViews->at(transientIndex);
             if ((transientChild->mViewFlags & VISIBILITY_MASK) == VISIBLE ||
                     transientChild->getAnimation() != nullptr) {
                 more |= drawChild(canvas, transientChild, drawingTime);
             }
             transientIndex++;
-            if (transientIndex >= transientCount) {
+            if (transientIndex >= transientRemaining()) {
                 transientIndex = -1;
             }
         }
@@ -2474,26 +2783,32 @@ void ViewGroup::dispatchDraw(Canvas&canvas){
     }
     while (transientIndex >= 0) {
         // there may be additional transient views after the normal views
-        View* transientChild = mTransientViews.at(transientIndex);
+        if (transientIndex >= transientRemaining()) break;
+        View* transientChild = mTransientViews->at(transientIndex);
         if ((transientChild->mViewFlags & VISIBILITY_MASK) == VISIBLE ||
                 transientChild->getAnimation() != nullptr) {
             more |= drawChild(canvas, transientChild, drawingTime);
         }
         transientIndex++;
-        if (transientIndex >= transientCount) {
+        if (transientIndex >= transientRemaining()) {
             break;
         }
     }
     preorderedList.clear();
 
     // Draw any disappearing views that have animations
-    if (mDisappearingChildren.size())  {
-        std::vector<View*>&disappearingChildren = mDisappearingChildren;
-        int disappearingCount = disappearingChildren.size() - 1;
-        // Go backwards -- we may delete as animations finish
-        for (int i = disappearingCount; i >= 0; i--) {
+    if (mDisappearingChildren != nullptr && !mDisappearingChildren->empty())  {
+        std::vector<View*>&disappearingChildren = *mDisappearingChildren;
+        // Go backwards -- we may delete as animations finish. Re-clamp after
+        // every child: one drawChild can shed several entries (its own
+        // finishAnimatingView plus a listener un-parking a sibling), and a
+        // stale index would walk off the end (.at -> out_of_range).
+        const int startIndex = (int)disappearingChildren.size() - 1;
+        int i = startIndex;
+        while (i >= 0) {
             View* child = disappearingChildren.at(i);
             more |= drawChild(canvas, child, drawingTime);
+            i = std::min(i - 1, std::min((int)disappearingChildren.size() - 1, startIndex));
         }
     }
     //if (usingRenderNodeProperties) canvas.insertInorderBarrier();
@@ -2522,6 +2837,9 @@ void ViewGroup::dispatchDraw(Canvas&canvas){
 }
 
 void ViewGroup::invalidateChild(View*child,Rect&dirty){
+    /* AOSP ViewGroup.java:6113: the deprecated invalidateChild fires
+     * onDescendantInvalidated(child, child) - the CTS contract. */
+    onDescendantInvalidated(child, child);
     if(mAttachInfo==nullptr) return;
     
     ViewGroup* parent=this;
@@ -2575,7 +2893,12 @@ void ViewGroup::invalidateChild(View*child,Rect&dirty){
         }
 
         parent = parent->invalidateChildInParent(location, dirty);
-        if ( view && !view->hasIdentityMatrix() ) { // Account for transform on current parent
+        /* Root (window) matrix is compose-only (walker/draw family
+         * invariant): child invalidations during a compose animation were
+         * measured shifted by the translation (52 hits/5s, +20px), the
+         * wrong surface band repainted while the real dirty area kept
+         * stale content. */
+        if ( view && view->getParent() != nullptr && !view->hasIdentityMatrix() ) {
             Matrix m = view->getMatrix();
             m.transform_rectangle((RectangleInt&)dirty);
         }
@@ -2585,7 +2908,53 @@ void ViewGroup::invalidateChild(View*child,Rect&dirty){
     if(child->isTemporarilyDetached()==false){
         ViewGroup*root = getRootView();
         dirty.intersect(0,0,root->getWidth(),root->getHeight());
+        if(!root->mInvalidRgn) root->mInvalidRgn = Cairo::Region::create();/*lazy*/
         root->mInvalidRgn->do_union((const RectangleInt&)dirty);
+    }
+}
+
+void ViewGroup::requestTransparentRegion(View* child) {
+    // AOSP ViewGroup.java:7340-7347: mark the child, then relay through the
+    // parent chain. The port's mParent is a ViewGroup* directly (the AOSP
+    // ViewParent hop collapses); the chain ends at the Window root, where
+    // mParent is null — AOSP's ViewRootImpl would switch the window surface
+    // to translucent there, which the Cairo compositor has no face for.
+    if (child != nullptr) {
+        child->mPrivateFlags |= View::PFLAG_REQUEST_TRANSPARENT_REGIONS;
+        if (mParent != nullptr) {
+            mParent->requestTransparentRegion(this);
+        }
+    }
+}
+
+// AOSP ViewGroup.java:6879-6908 debug(int depth): the group dump — the
+// focused/default/cluster members recurse first, then the brace-wrapped
+// children at depth+1. The CTS recursion contract (child.debugDepth ==
+// parentDepth + 1) rides the child walk.
+void ViewGroup::debug(int depth) {
+    View::debug(depth);
+
+    if (mFocused != nullptr) {
+        LOGD("%s", (debugIndent(depth) + "mFocused").c_str());
+        mFocused->debug(depth + 1);
+    }
+    if (mDefaultFocus != nullptr) {
+        LOGD("%s", (debugIndent(depth) + "mDefaultFocus").c_str());
+        mDefaultFocus->debug(depth + 1);
+    }
+    if (mFocusedInCluster != nullptr) {
+        LOGD("%s", (debugIndent(depth) + "mFocusedInCluster").c_str());
+        mFocusedInCluster->debug(depth + 1);
+    }
+    const int count = getChildCount();
+    if (count != 0) {
+        LOGD("%s", (debugIndent(depth) + "{").c_str());
+    }
+    for (int i = 0; i < count; i++) {
+        getChildAt(i)->debug(depth + 1);
+    }
+    if (count != 0) {
+        LOGD("%s", (debugIndent(depth) + "}").c_str());
     }
 }
 
@@ -2825,6 +3194,13 @@ bool ViewGroup::requestChildRectangleOnScreen(View* child,Rect& rectangle, bool 
     return false;
 }
 
+// android-37.1 ViewParent.java:377 default method: source-bearing face
+// delegates onto the legacy virtual.
+bool ViewGroup::requestChildRectangleOnScreen(View* child,Rect& rectangle,
+        bool immediate, int source) {
+    return requestChildRectangleOnScreen(child, rectangle, immediate);
+}
+
 namespace {
 class SentinelActionMode : public ActionMode {
 public:
@@ -2945,11 +3321,23 @@ void ViewGroup::requestChildFocus(View*child,View*focused){
 }
 
 bool ViewGroup::hasPointerCapture()const{
+    /* AOSP: pointer capture is WINDOW-level state (View.hasPointerCapture
+     * reads mAttachInfo.mPointerCapture - every view in the window reports
+     * it). The port keeps the flag on the root group; a non-root group must
+     * ask the root, not its own (stale) copy. */
+    if (mParent != nullptr) {
+        return View::hasPointerCapture();   // routes through getRootView()
+    }
     return mPointerCapture;
 }
 
-void ViewGroup::requestPointerCapture(bool){
-    //TODO
+void ViewGroup::requestPointerCaptureInternal(bool enabled){
+    /* AOSP ViewRootImpl.requestPointerCapture (:6472-6481) routes through
+     * InputManagerGlobal and the capture change arrives asynchronously; the
+     * port has no input-manager round trip, so the change applies
+     * immediately (same observable: onPointerCaptureChange callbacks +
+     * hasPointerCapture flip on the root). */
+    handlePointerCaptureChanged(enabled);
 }
 
 void ViewGroup::handlePointerCaptureChanged(bool hasCapture) {
@@ -2957,9 +3345,9 @@ void ViewGroup::handlePointerCaptureChanged(bool hasCapture) {
         return;
     }
     mPointerCapture = hasCapture;
-    /*if (mView != nullptr) {
-        mView->dispatchPointerCaptureChanged(hasCapture);
-    }*/
+    /* AOSP ViewRootImpl.handlePointerCaptureChanged (:6483-6492): dispatch
+     * from the root view - here, this root group itself. */
+    dispatchPointerCaptureChanged(hasCapture);
 }
 
 void ViewGroup::clearChildFocus(View* child){
@@ -3112,7 +3500,9 @@ void ViewGroup::offsetRectBetweenParentAndChild(const View* descendant,Rect&rect
                     descendant->mScrollY - descendant->mTop);
         }
    } else {
-         LOGE("parameter must be a descendant of this view");
+         // 36 (ViewGroup.java:6343): a non-descendant is a hard
+         // IllegalArgumentException, not a log-and-continue.
+         throw std::invalid_argument("parameter must be a descendant of this view");
    }
 }
 
@@ -3289,7 +3679,8 @@ LayoutAnimationController*ViewGroup::getLayoutAnimation() {
 }
 
 void ViewGroup::setLayoutAnimationListener(const Animation::AnimationListener& animationListener){
-    mAnimationListener = animationListener;
+    if (!mAnimationListener) mAnimationListener.reset(new Animation::AnimationListener(animationListener));
+    else *mAnimationListener = animationListener;
 }
 
 void ViewGroup::requestTransitionStart(LayoutTransition* transition){
@@ -3420,13 +3811,23 @@ void ViewGroup::resetResolvedLayoutDirection() {
 }
 
 Animation::AnimationListener ViewGroup::getLayoutAnimationListener(){
-    return mAnimationListener;
+    return mAnimationListener ? *mAnimationListener : Animation::AnimationListener{};
 }
 
 void ViewGroup::setLayoutTransition(LayoutTransition* transition) {
     if (mTransition != nullptr) {
-        mTransition->cancel();
-        mTransition->removeTransitionListener(mLayoutTransitionListener);
+        LayoutTransition* previous = mTransition;
+        previous->cancel();
+        previous->removeTransitionListener(mLayoutTransitionListener);
+        /* GC translation for the handoff: AOSP keeps the replaced transition
+         * alive, so the pending layout listeners it left on OUR children are
+         * harmless zombies the GC eventually reclaims. A C++ app deletes the
+         * replaced transition (else it leaks), and the transition's own dtor
+         * sweep only reaches window-attached children — a standalone tree
+         * would fire the stale `this` capture on freed memory at the next
+         * layout. At THIS point every child in its map is ours and alive:
+         * detach them here. */
+        previous->detachLayoutChangeListeners();
     }
     mTransition = transition;
     if (mTransition != nullptr) {
@@ -3458,9 +3859,9 @@ void ViewGroup::notifyAnimationListener(){
     mGroupFlags &= ~FLAG_NOTIFY_ANIMATION_LISTENER;
     mGroupFlags |= FLAG_ANIMATION_DONE;
 
-    if (mAnimationListener.onAnimationEnd){
+    if (mAnimationListener && mAnimationListener->onAnimationEnd){
         post([this](){
-            mAnimationListener.onAnimationEnd(*mLayoutAnimationController->getAnimation());
+            mAnimationListener->onAnimationEnd(*mLayoutAnimationController->getAnimation());
         });
     }
     invalidate(true);
@@ -3525,6 +3926,31 @@ void ViewGroup::clearFocusedInCluster(View* child) {
     clearFocusedInCluster();
 }
 
+bool ViewGroup::restoreFocusInCluster(int direction){
+    // 36 (ViewGroup.java:3428-3439).
+    if (isKeyboardNavigationCluster()) {
+        const bool blockedFocus = getTouchscreenBlocksFocus();
+        setTouchscreenBlocksFocusNoRefocus(false);
+        const bool restored = restoreFocusInClusterInternal(direction);
+        setTouchscreenBlocksFocusNoRefocus(blockedFocus);
+        return restored;
+    }
+    return restoreFocusInClusterInternal(direction);
+}
+
+bool ViewGroup::restoreFocusInClusterInternal(int direction){
+    // 36 (ViewGroup.java:3442-3450): the remembered focus-in-cluster view
+    // wins first (if visible and descendants not blocked), else the base
+    // restore (default focus / requestFocus).
+    if (mFocusedInCluster != nullptr
+            && getDescendantFocusability() != FOCUS_BLOCK_DESCENDANTS
+            && (mFocusedInCluster->mViewFlags & VISIBILITY_MASK) == VISIBLE
+            && mFocusedInCluster->restoreFocusInCluster(direction)) {
+        return true;
+    }
+    return View::restoreFocusInCluster(direction);
+}
+
 void ViewGroup::addKeyboardNavigationClusters(std::vector<View*>&views,int direction){
     const int focusableCount = views.size();
 
@@ -3553,6 +3979,7 @@ void ViewGroup::addKeyboardNavigationClusters(std::vector<View*>&views,int direc
     for (View*child:mChildren){
         if ((child->mViewFlags & VISIBILITY_MASK) == VISIBLE) {
             visibleChildren.push_back(child);
+            count++;
         }
     }
     FocusFinder::sort(visibleChildren, 0, count, this, isLayoutRtl());
@@ -3783,6 +4210,21 @@ void ViewGroup::onDescendantInvalidated(View* child,View* target){
     }
 }
 
+bool ViewGroup::dispatchKeyEventPreIme(KeyEvent& event){
+    // AOSP ViewGroup.java:1963: the FOCUSED child (with bounds) sees the
+    // pre-IME key; this view only when it is itself the focus.
+    LOGD("preIme vg=%p focused=%p flags=%x fflags=%x code=%d", this, mFocused,
+            mPrivateFlags, mFocused ? mFocused->mPrivateFlags : 0, event.getKeyCode());
+    if ((mPrivateFlags & (PFLAG_FOCUSED | PFLAG_HAS_BOUNDS))
+            == (PFLAG_FOCUSED | PFLAG_HAS_BOUNDS)) {
+        return View::dispatchKeyEventPreIme(event);
+    } else if (mFocused != nullptr && (mFocused->mPrivateFlags & PFLAG_HAS_BOUNDS)
+            == PFLAG_HAS_BOUNDS) {
+        return mFocused->dispatchKeyEventPreIme(event);
+    }
+    return false;
+}
+
 bool ViewGroup::dispatchKeyEvent(KeyEvent&event){
     if (mInputEventConsistencyVerifier)
         mInputEventConsistencyVerifier->onKeyEvent(event, 1);
@@ -3852,9 +4294,12 @@ bool ViewGroup::dispatchCapturedPointerEvent(MotionEvent& event){
 }
 
 void ViewGroup::dispatchPointerCaptureChanged(bool hasCapture){
+    /* AOSP ViewGroup.java:2051-2059: exit hover targets, self, then EVERY
+     * child - a broadcast (the CTS asserts every view in the hierarchy is
+     * notified, :351-358). */
     exitHoverTargets();
     View::dispatchPointerCaptureChanged(hasCapture);
-    for (View*child:mChildren){
+    for (View* child : mChildren) {
         child->dispatchPointerCaptureChanged(hasCapture);
     }
 }
@@ -3995,7 +4440,22 @@ bool ViewGroup::dispatchTouchEvent(MotionEvent&ev){
             TouchTarget* predecessor = nullptr;
             TouchTarget* target = mFirstTouchTarget;
             while (target ) {
-                TouchTarget* next = target->next;
+                // Snapshot the successor BEFORE dispatching (AOSP TouchTarget
+                // next is plain field read, but our recycle() parks the node
+                // in the bin while AOSP leans on GC): if a dispatched child
+                // synchronously removes views, cancelTouchTarget may recycle
+                // this node (and rewire the list) mid-loop — the stale
+                // `next`/`target` reads below then touched bin nodes
+                // (pool x callback audit: stale-next UAR).
+                TouchTarget* next = target->isRecycled() ? nullptr : target->next;
+                if (target->isRecycled()) {
+                    // this node was recycled inside the previous iteration's
+                    // dispatch; its links are bin-owned now — restart the walk
+                    // from the (possibly rewired) head.
+                    target = mFirstTouchTarget;
+                    predecessor = nullptr;
+                    continue;
+                }
                 if (alreadyDispatchedToNewTouchTarget && (target == newTouchTarget) ) {
                     handled = true;
                 } else {
@@ -4259,7 +4719,7 @@ void ViewGroup::dispatchDetachedFromWindow(){
     mLayoutCalledWhileSuppressed = false;
 
     // Tear down our drag tracking
-    mChildrenInterestedInDrag.clear();
+    if (mChildrenInterestedInDrag != nullptr) mChildrenInterestedInDrag->clear();
     mIsInterestedInDrag = false;
     if (mCurrentDragStartEvent != nullptr) {
         mCurrentDragStartEvent->recycle();
@@ -4270,9 +4730,21 @@ void ViewGroup::dispatchDetachedFromWindow(){
         child->dispatchDetachedFromWindow();
     }
     clearDisappearingChildren();
-    //final int transientCount = mTransientViews == null ? 0 : mTransientIndices.size();
-    for (View*view:mTransientViews){//int i = 0; i < transientCount; ++i) {
-        view->dispatchDetachedFromWindow();
+    if (mTransientViews != nullptr) {
+        // Index walk with re-validation: the virtual dispatch below is app
+        // code and may re-enter removeTransientView (its own or a sibling's
+        // entry), which erases from THIS vector — a range-for's captured
+        // iterators would dangle. An entry removed by an earlier sibling's
+        // callback shifts into this index and is still visited; a removed
+        // earlier-visited entry may shift the current one out of reach (the
+        // same rare skip AOSP's captured-count walk has — accepted).
+        for (size_t i = 0; i < mTransientViews->size(); ) {
+            View* view = (*mTransientViews)[i];
+            view->dispatchDetachedFromWindow();
+            if (i < mTransientViews->size() && (*mTransientViews)[i] == view) {
+                ++i;
+            }
+        }
     }
     // A scene root dying with pending/running transition clones (a pager torn
     // down mid page-flip, a window recreate landing while an exit transition
@@ -4372,7 +4844,12 @@ bool ViewGroup::requestLayoutDuringLayout(View* view){
 bool ViewGroup::requestFocus(int direction,Rect*previouslyFocusedRect){
     const int descendantFocusability = getDescendantFocusability();
 
-    bool result,took;
+    // AOSP throws a RuntimeException in the switch default (invalid
+    // descendantFocusability); the port logs and continues, which left
+    // `result` uninitialised through that branch — every caller then read
+    // garbage (vg: conditional jump at the result check). Deterministic
+    // "focus not taken" instead.
+    bool result = false, took;
     switch (descendantFocusability) {
     case FOCUS_BLOCK_DESCENDANTS:
         result = View::requestFocus(direction, previouslyFocusedRect);
@@ -4623,7 +5100,16 @@ int ViewGroup::ViewLocationHolder::compareBoundsOfTree(ViewLocationHolder* holde
     if ((child1 != nullptr) && (child2 != nullptr)) {
         ViewLocationHolder* childHolder1 = ViewLocationHolder::obtain(holder1->mRoot, child1);
         ViewLocationHolder* childHolder2 = ViewLocationHolder::obtain(holder1->mRoot, child2);
-        return compareBoundsOfTree(childHolder1, childHolder2);
+        const int result = compareBoundsOfTree(childHolder1, childHolder2);
+        /* Both holders come from holder1's root (AOSP ViewGroup.java:9341 —
+         * the two roots are equal by construction). AOSP lets GC reclaim
+         * them; C++ must recycle explicitly (pool idiom, like
+         * AccessibilityEvent::recycle) — without these two calls every
+         * tie-break comparison leaks its holder pair (definite-lost 40B
+         * blocks in vg autotest rounds). */
+        childHolder1->recycle();
+        childHolder2->recycle();
+        return result;
     }
 
     // If only one has a child, use that one
@@ -4640,7 +5126,12 @@ int ViewGroup::ViewLocationHolder::compareBoundsOfTree(ViewLocationHolder* holde
 }
 
 void ViewGroup::ViewLocationHolder::init(ViewGroup* root, View* view) {
-    Rect viewLocation = mLocation;
+    /* Java's "Rect viewLocation = mLocation" is a REFERENCE assignment — the
+     * two calls below write through to mLocation. A C++ value copy leaves
+     * mLocation at (0,0,0,0) for every holder: all comparisons tie, the
+     * comparator answers -1 for every pair, and the sort degenerates into a
+     * full reversal. Take the reference. */
+    Rect& viewLocation = mLocation;
     view->getDrawingRect(viewLocation);
     root->offsetDescendantRectToMyCoords(view, viewLocation);
     mView = view;
@@ -4692,7 +5183,12 @@ void ViewGroup::ChildListForAccessibility::init(ViewGroup* parent, bool sort) {
             ViewLocationHolder* holder = ViewLocationHolder::obtain(parent, child);
             holders.push_back(holder);
         }
-        std::sort(holders.begin(),holders.end());
+        /* AOSP init() routes through sort(holders) — the strategy-toggling
+         * wrapper below, NOT a bare sort. Sorting the raw pointer vector
+         * compares ADDRESSES: every a11y child list came out in heap order
+         * (pseudo-random per run), scrambling the hierarchy for anything
+         * that counts nodes top-to-bottom (a11y dump, agents). */
+        ChildListForAccessibility::sort(holders);
         for (int i = 0; i < childCount; i++) {
             ViewLocationHolder* holder = holders.at(i);
             children[i]=holder->mView;
@@ -4706,18 +5202,77 @@ void ViewGroup::ChildListForAccessibility::sort(std::vector<ViewGroup::ViewLocat
     // This is gross but the least risky solution. The current comparison
     // strategy breaks transitivity but produces very good results. Coming
     // up with a new strategy requires time which we do not have, so ...
+    /* Collections.sort(holders) orders by ViewLocationHolder.compareTo and is
+     * backed by TimSort — a STABLE merge sort. The C++ translation therefore
+     * must be std::stable_sort with the comparator spelled out (the holders
+     * are raw pointers; a bare sort compares addresses). Stability is not
+     * cosmetic here: the STRIPE strategy "breaks transitivity" (AOSP's own
+     * comment above), TimSort detects the contract violation and throws into
+     * the LOCATION fallback, while introsort's unguarded partition walks off
+     * the array under such a comparator — observed as a SIGSEGV inside
+     * __unguarded_partition with a garbage 0x111 holder. Merge sort never
+     * scans outside the range, so the invalid comparator degrades to an
+     * arbitrary-but-bounded order instead of UB. */
+    const auto byCompareTo = [](ViewLocationHolder* a, ViewLocationHolder* b) {
+        return a->compareTo(b) < 0;
+    };
     try {
         ViewLocationHolder::setComparisonStrategy(ViewLocationHolder::COMPARISON_STRATEGY_STRIPE);
-        std::sort(holders.begin(),holders.end());
+        std::stable_sort(holders.begin(),holders.end(), byCompareTo);
     } catch (std::exception& e) {
         // Note that in practice this occurs extremely rarely in a couple
         // of pathological cases.
         ViewLocationHolder::setComparisonStrategy(ViewLocationHolder::COMPARISON_STRATEGY_LOCATION);
-        std::sort(holders.begin(),holders.end());
+        std::stable_sort(holders.begin(),holders.end(), byCompareTo);
     }
 }
 
 void ViewGroup::ChildListForAccessibility::clear() {
     mChildren.clear();
+}
+
+/* ViewGroup's registry entry (Material ChildrenAlphaProperty lineage: drives
+ * every child's alpha, caching the value in the mtrl_children_alpha_tag). */
+static ClassLoader<Property>& viewGroupProperties() {
+    static ClassLoader<Property> table;   // ViewGroup's own registry (per-owner-class tables)
+    return table;
+}
+
+namespace {
+class ChildrenAlphaProperty :public Property{
+public:
+    ChildrenAlphaProperty():Property("childrenAlpha",FLOAT_TYPE){}
+    AnimateValue get(void*object) const override{
+        void* tag = ((ViewGroup*)object)->getTag(R::id::mtrl_internal_children_alpha_tag);
+        if (tag!=0) {
+            float fltAlpha;
+            const int intTag = (int)long(tag);
+            memcpy(&fltAlpha,&intTag,sizeof(int));
+            return fltAlpha;
+        } else {
+            return 1.f;
+        }
+    }
+
+    void set(void*object, const AnimateValue& value)const override {
+        int intAlpha;
+        const float fltAlpha = GET_VARIANT(value,float);
+        memcpy(&intAlpha,&fltAlpha,sizeof(int));
+        ((ViewGroup*)object)->setTag(R::id::mtrl_internal_children_alpha_tag, (void*)long(intAlpha));
+        for (int i = 0, count = ((ViewGroup*)object)->getChildCount(); i < count; i++) {
+            View* child = ((ViewGroup*)object)->getChildAt(i);
+            child->setAlpha(fltAlpha);
+        }
+    }
+};
+static const ChildrenAlphaProperty CHILDREN_ALPHA;
+}
+REGISTER_PROPERTY_IN(viewGroupProperties, "childrenAlpha", (Property*)&CHILDREN_ALPHA);
+
+/* Derived-first inheritance walk (Class.getMethod semantics): probe
+ * ViewGroup's registry, then the View chain. */
+const Property* ViewGroup::ofProperty(const std::string& propertyName) const {
+    const auto* f = propertyName.empty() ? nullptr : viewGroupProperties().find(propertyName);
+    return f ? (*f)() : View::ofProperty(propertyName);
 }
 }  // namespace ui

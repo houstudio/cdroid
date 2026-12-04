@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __TRANSMITION_DRAWABLE_H__
 #define __TRANSMITION_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/layerdrawable.h>
 
 namespace cdroid{
 
-class TransitionDrawable:public LayerDrawable{
+class CDROID_PUBLIC_API TransitionDrawable:public LayerDrawable{
 private:
     static constexpr int TRANSITION_STARTING = 0;
     static constexpr int TRANSITION_RUNNING = 1;
@@ -30,7 +31,7 @@ private:
     int  mTransitionState;
     bool mReverse = false;
     bool mCrossFade = false;
-    int64_t mStartTimeMillis;
+    int64_t mStartTimeMillis = 0;
     int  mFrom = 0;
     int  mTo = 0;
     int  mDuration = 0;

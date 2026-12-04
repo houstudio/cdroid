@@ -1,5 +1,6 @@
 #ifndef __SPANNABLE_STRING_H__
 #define __SPANNABLE_STRING_H__
+#include <core/cdroidefs.h>
 #include <core/predicate.h>
 #include <text/textutils.h>
 #include <text/textpaint.h>
@@ -15,7 +16,7 @@
 
 namespace cdroid {
 
-class Spanned : virtual public CharSequence {
+class CDROID_PUBLIC_API Spanned : virtual public CharSequence {
 public:
     enum {
         SPAN_POINT_MARK_MASK = 0x33,
@@ -38,21 +39,32 @@ public:
 public:
     virtual ~Spanned() = default;
     virtual std::vector<const ParcelableSpan*> getSpans(int start, int end, const SpanFilter&) const = 0;
+    // Fill form (clears `out`): lets SpanSet::init reuse a scratch, no temp vector per call.
+    virtual void getSpansInto(int start, int end, const SpanFilter& filter,
+                              std::vector<const ParcelableSpan*>& out) const {
+        auto spans = getSpans(start, end, filter);
+        out.assign(spans.begin(), spans.end());
+    }
     virtual int getSpanStart(const ParcelableSpan* what) const = 0;
     virtual int getSpanEnd(const ParcelableSpan* what) const = 0;
     virtual int getSpanFlags(const ParcelableSpan* what) const = 0;
     virtual int nextSpanTransition(int start, int limit, const SpanFilter& kind) const = 0;
 };
 
-class Spannable : virtual public Spanned {
+class CDROID_PUBLIC_API Spannable : virtual public Spanned {
 public:
     using Factory =std::function<Spannable*(CharSequence*)>;
     virtual ~Spannable() = default;
     virtual void setSpan(const ParcelableSpan* what, int start, int end, int flags) = 0;
     virtual void removeSpan(const ParcelableSpan* what) = 0;
+    /* AOSP Spannable.removeSpan(Object what, int flags) (@hide): the default
+       just delegates to the 1-arg overload. Implementations override it to
+       honor SPAN_INTERMEDIATE — the span is removed but the onSpanRemoved
+       notification is suppressed (framework-internal batch removals). */
+    virtual void removeSpan(const ParcelableSpan* what, int flags) { removeSpan(what); }
 };
 
-class SpannableStringInternal : virtual public Spanned {
+class CDROID_PUBLIC_API SpannableStringInternal : virtual public Spanned {
 protected:
     // One stored span plus its [start, end) bounds, flags, and ownership mode.
     // `owned == true`  => this container manages the span's lifetime (it is a
@@ -120,17 +132,20 @@ public:
     size_t length() const override;
     int charAt(int idx) const override;
     std::vector<const ParcelableSpan*> getSpans(int start, int end, const SpanFilter& filter) const override;
+    void getSpansInto(int start, int end, const SpanFilter& filter,
+                      std::vector<const ParcelableSpan*>& out) const override;
     int getSpanStart(const ParcelableSpan* what) const override;
     int getSpanEnd(const ParcelableSpan* what) const override;
     int getSpanFlags(const ParcelableSpan* what) const override;
     int nextSpanTransition(int start, int limit, const SpanFilter& kind) const override;
     void getChars(int start, int end, char16_t* dest, int destPos) const override;
+    const char16_t* u16data() const override { return mText.data(); }
     // Each class returns its own type — SSI returns SSI*, SpannedString returns
     // SpannedString* (covariant). No forward declaration needed.
     SpannableStringInternal* subSequence(int start, int end) const override;
 };
 
-class SpannedString : public SpannableStringInternal {
+class CDROID_PUBLIC_API SpannedString : public SpannableStringInternal {
 public:
     SpannedString() = default;
     SpannedString(const CharSequence*);
@@ -143,7 +158,7 @@ public:
     SpannedString* subSequence(int start, int end) const override;
 };
 
-class SpannableString : virtual public SpannableStringInternal, virtual public Spannable {
+class CDROID_PUBLIC_API SpannableString : virtual public SpannableStringInternal, virtual public Spannable {
 protected:
     void sendSpanAdded(const ParcelableSpan* what, int start, int end);
     void sendSpanRemoved(const ParcelableSpan* what, int start, int end);
@@ -155,6 +170,10 @@ public:
 
     void setSpan(const ParcelableSpan* what, int start, int end, int flags) override;
     void removeSpan(const ParcelableSpan* what) override;
+    /* AOSP SpannableStringInternal.removeSpan(what, flags) (@hide): same
+       removal as the 1-arg overload, but SPAN_INTERMEDIATE gates
+       sendSpanRemoved (SpannableStringInternal.java:270). */
+    void removeSpan(const ParcelableSpan* what, int flags) override;
 };
 
 }/*endof namespace*/

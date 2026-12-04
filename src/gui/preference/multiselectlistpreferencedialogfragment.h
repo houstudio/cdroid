@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_MULTISELECT_LIST_PREFERENCE_DIALOG_FRAGMENT_H__
 #define __CDROID_MULTISELECT_LIST_PREFERENCE_DIALOG_FRAGMENT_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <set>
@@ -29,7 +30,7 @@ namespace cdroid {
  * Port of androidx.preference.MultiSelectListPreferenceDialogFragmentCompat
  * (Compat suffix dropped).
  */
-class MultiSelectListPreferenceDialogFragment : public PreferenceDialogFragment {
+class CDROID_PUBLIC_API MultiSelectListPreferenceDialogFragment : public PreferenceDialogFragment {
 public:
     static MultiSelectListPreferenceDialogFragment* newInstance(const std::string& key);
 

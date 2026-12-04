@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ALERT_CONTROLLER_H__
 #define __ALERT_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <widget/button.h>
 #include <widget/edittext.h>
 #include <widget/imageview.h>
@@ -32,7 +33,7 @@ namespace cdroid{
 class Cursor;
 class TypedArray;
 
-class AlertController{
+class CDROID_PUBLIC_API AlertController{
 public:
     // Public like ~Dialog (74f99a303): ~AlertDialog deletes the controller.
     ~AlertController();
@@ -116,6 +117,10 @@ private:
     Window* mWindow;
 
     std::string mTitle;
+    /* Custom view set through setView. Pending ownership: the controller owns
+     * it until setupCustomContent transfers it into the window tree (nulls the
+     * field); ~AlertController frees whatever never transferred — the AOSP GC
+     * translation for a dialog constructed but never shown. */
     View* mView;
 
     int mViewLayoutResId = 0;
@@ -145,6 +150,8 @@ private:
     TextView* mTitleView;
     //MovementMethod mMessageMovementMethod;
     int  mMessageHyphenationFrequency;
+    /* Same pending-ownership contract as mView (setupTitle transfers, the
+     * dtor frees an untransferred view). */
     View* mCustomTitleView;
 
     bool mForceInverseBackground;
@@ -196,7 +203,8 @@ public:
     void setView(int layoutResId);
     void setView(View* view);
     void setView(View* view, int viewSpacingLeft, int viewSpacingTop, int viewSpacingRight,int viewSpacingBottom);
-    void setButton(int whichButton,const std::string&text,DialogInterface::OnClickListener listener);
+    void setButton(int whichButton,const std::string&text,const DialogInterface::OnClickListener& listener);
+    void setButtonPanelLayoutHint(int hint);
     void setIcon(int resId);
     void setIcon(Drawable* icon);
     int getIconAttributeResId(int attrId);

@@ -17,10 +17,11 @@
 */
 #ifndef __FLING_ANIMATION_H__
 #define __FLING_ANIMATION_H__
+#include <core/cdroidefs.h>
 #include <animation/force.h>
 #include <animation/dynamicanimation.h>
 namespace cdroid{
-class FlingAnimation:public DynamicAnimation {
+class CDROID_PUBLIC_API FlingAnimation:public DynamicAnimation {
 private:
     class DragForce;
     DragForce* mFlingForce;
@@ -94,7 +95,7 @@ public:
     bool isAtEquilibrium(float value, float velocity) const override;
     void setValueThreshold(float threshold) override;
 };
-class FlingAnimation::DragForce :public Force {
+class CDROID_PUBLIC_API FlingAnimation::DragForce :public Force {
 private:
     static constexpr float DEFAULT_FRICTION = -4.2f;
 

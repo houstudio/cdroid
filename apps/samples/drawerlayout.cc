@@ -2,6 +2,7 @@
 #include<widget/listview.h>
 #include<widget/drawerlayout.h>
 #include<cdlog.h>
+using namespace cdroid;
 
 class MyAdapter:public ArrayAdapter<std::string>{
 public:

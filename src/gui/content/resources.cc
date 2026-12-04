@@ -7,8 +7,12 @@
 #include <core/context.h>
 #include <core/app.h>                  // App::getInstance() (getSystem)
 #include <core/attributeset.h>
+#include <core/bundle.h>               // Bundle (parseBundleExtra)
 #include <content/typedarray.h>
 #include <core/xmlpullparser.h>
+#include <text/textutils.h>            // utf16_utf8 (parseBundleExtra)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
+#include <widget/internal_R.h>         // internal::R::attr::name/value
 #include <content/xmlblock.h>            // XmlBlock::Parser (the binary downcast below)
 #include <content/androidfw/assetmanager2.h>   // AM2 engine + cdroid::Theme
 #include <content/androidfw/attributeresolution.h>  // ApplyStyle/ResolveAttrs/RetrieveAttributes
@@ -100,8 +104,25 @@ bool Resources::getValue(const std::string& n, TypedValue* o, bool r) const {
     return mImpl->getValue(n, o, r);
 }
 
+bool Resources::getValueForDensity(int id, int density, TypedValue* o, bool r) const {
+    return mImpl->getValueForDensity(id, density, o, r);
+}
+
 std::string Resources::getString(int id) const {
-    return mImpl->getString(id);
+    /* AOSP Resources.getString throws NotFoundException only when the id does
+     * not RESOLVE (TextView.setText(-1), Toast.setText(-1), ... rely on it);
+     * a string that exists with an empty value returns "" (AOSP keeps
+     * legitimately empty strings, e.g. anr_title/etws_primary_*). */
+    TypedValue tv;
+    const bool found = mImpl->getValue(id, &tv, true)
+            && tv.type == TypedValue::TYPE_STRING;
+    if (id != 0 && !found) {
+        throw std::runtime_error("Resources.getString(id): resource not found 0x"
+                + std::to_string(id));
+    }
+    if (!found) return std::string();
+    return TextUtils::utf16_utf8(reinterpret_cast<const uint16_t*>(tv.string),
+            tv.stringLen);
 }
 
 std::u16string Resources::getText(int id) const {
@@ -188,12 +209,97 @@ std::unique_ptr<XmlResourceParser> Resources::getLayout(int id) const {
     return mImpl->loadXmlResourceParser(id);
 }
 
+std::unique_ptr<XmlResourceParser> Resources::getAnimation(int id) const {
+    // AOSP getAnimation = loadXmlPullParser under an anim-flavored name.
+    return mImpl->loadXmlResourceParser(id);
+}
+
+// AOSP XmlUtils.skipCurrentTag (the parseBundleExtras walk).
+static void skipCurrentTag(XmlPullParser& p) {
+    const int outerDepth = p.getDepth();
+    int type;
+    while ((type = p.next()) != XmlPullParser::END_DOCUMENT
+           && (type != XmlPullParser::END_TAG || p.getDepth() > outerDepth)) {}
+}
+
+void Resources::parseBundleExtras(XmlPullParser& parser, Bundle& outBundle) const {
+    // AOSP ResourcesImpl.parseBundleExtras: every START_TAG goes to
+    // parseBundleExtra, which ignores non-<extra> tags WITHOUT skipping
+    // their subtrees (the old else-skipCurrentTag swallowed the whole tree
+    // under the <input-extras> root — every extras parse came back empty).
+    const int outerDepth = parser.getDepth();
+    int type;
+    while ((type = parser.next()) != XmlPullParser::END_DOCUMENT
+           && (type != XmlPullParser::END_TAG || parser.getDepth() > outerDepth)) {
+        if (type == XmlPullParser::END_TAG || type == XmlPullParser::TEXT) {
+            continue;
+        }
+        if (parser.getName() == "extra") {
+            const AttributeSet& attrs = parser;
+            parseBundleExtra(parser.getName(), attrs, outBundle);
+            skipCurrentTag(parser);
+        }
+        // else: walk into it — AOSP warns inside parseBundleExtra and
+        // returns; children still get their chance.
+    }
+}
+
+void Resources::parseBundleExtra(const std::string& tagName, const AttributeSet& attrs,
+        Bundle& outBundle) const {
+    // AOSP: R.styleable.Extra == {android:name, android:value}.
+    const uint32_t extraAttrs[] = {
+        (uint32_t)internal::R::attr::name,
+        (uint32_t)internal::R::attr::value, 0};
+    auto sa = obtainAttributes(&attrs, extraAttrs);
+    if (!sa) {
+        throw std::runtime_error("<" + tagName + "> requires an android:name attribute at "
+                + attrs.getPositionDescription());
+    }
+    const std::string name = sa->getString(0);
+    if (name.empty()) {
+        throw std::runtime_error("<" + tagName + "> requires an android:name attribute at "
+                + attrs.getPositionDescription());
+    }
+    TypedValue v;
+    if (sa->peekValue(1, &v)) {
+        if (v.type == TypedValue::TYPE_STRING) {
+            outBundle.putString(name, TextUtils::utf16_utf8(
+                    reinterpret_cast<const uint16_t*>(v.string), v.stringLen));
+        } else if (v.type == TypedValue::TYPE_INT_BOOLEAN) {
+            outBundle.putBoolean(name, v.data != 0);
+        } else if (v.type >= TypedValue::TYPE_FIRST_INT && v.type <= TypedValue::TYPE_LAST_INT) {
+            outBundle.putInt(name, (int)v.data);
+        } else if (v.type == TypedValue::TYPE_FLOAT) {
+            outBundle.putFloat(name, v.getFloat());
+        } else {
+            throw std::runtime_error("<" + tagName
+                    + "> only supports string, integer, float, color, and boolean at "
+                    + attrs.getPositionDescription());
+        }
+    } else {
+        throw std::runtime_error("<" + tagName
+                + "> requires an android:value or android:resource attribute at "
+                + attrs.getPositionDescription());
+    }
+}
+
+int Resources::getAttributeSetSourceResId(const AttributeSet* set) {
+    // AOSP: 0 unless the set is a binary XmlBlock parser.
+    if (set == nullptr) return 0;
+    const auto* parser = dynamic_cast<const XmlBlock::Parser*>(set);
+    return parser ? (int)parser->getSourceResId() : 0;
+}
+
 
 
 
 
 Typeface* Resources::getFont(int id) const {
-    return mImpl->getFont(id);
+    // AOSP Resources.getFont: resolve the value, then ResourcesImpl.loadFont
+    // (the xml-vs-raw dispatch lives there, like the drawable factories).
+    TypedValue value;
+    getValue(id, &value, true);
+    return mImpl->loadFont(this, value, id);
 }
 
 // AOSP ResourcesImpl.loadComplexColor — owned by the aggregated ResourcesImpl
@@ -248,7 +354,11 @@ std::string formatWithArgs(const std::string& fmt, const std::vector<std::string
 } // anon
 
 std::string Resources::getString(int id, const std::vector<std::string>& formatArgs) const {
-    return formatWithArgs(mImpl->getString(id), formatArgs);
+    // Delegate to the throwing face: AOSP's String.format(getString(id), ...)
+    // inherits NotFoundException for a missing id — the old mImpl->getString
+    // path silently formatted "" (every sibling door throws; the silent path
+    // had exactly this one caller, audited).
+    return formatWithArgs(getString(id), formatArgs);
 }
 
 std::string Resources::getQuantityString(int id, int quantity, const std::vector<std::string>& formatArgs) const {
@@ -286,7 +396,25 @@ std::shared_ptr<ColorStateList> Resources::getColorStateList(int id, const Theme
 // AOSP Resources.obtainStyledAttributes(...)
 // ===========================================================================
 
-std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(const AttributeSet* set,
+namespace {
+// Per-thread resolution scratch (Plan-B pooling): the wire buffers are
+// filled synchronously by the engine and consumed before the call returns,
+// and re-entry only happens between calls (a nested obtain from a later
+// constructor), so a single thread_local set with retained capacity serves
+// every obtain path — the C++ face of AOSP TypedArray.obtain's pooled,
+// resize-only-grow arrays. The result TypedArray copies the styled contents
+// into its own recycled buffer, so nothing here escapes alive.
+struct ObtainScratch {
+    std::vector<uint32_t> values, indices, src;
+    std::vector<StyledAttr> styled;
+};
+ObtainScratch& obtainScratch() {
+    static thread_local ObtainScratch s;
+    return s;
+}
+} // namespace
+
+TypedArrayPtr Resources::obtainStyledAttributes(const AttributeSet* set,
          const uint32_t* attrs, int defStyleAttr, int defStyleRes) const {
     // The resolver lives once, in Theme::obtainStyledAttributes (same theme
     // engine, AM2, density and TypedArray wiring — this was a verbatim second
@@ -298,7 +426,7 @@ std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(const AttributeSet
 }
 
 // Convenience: AttributeSet& → AttributeSet* (for AOSP callers passing the reference).
-std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(const AttributeSet& set,
+TypedArrayPtr Resources::obtainStyledAttributes(const AttributeSet& set,
         const uint32_t* attrs, int defStyleAttr, int defStyleRes) const {
     return obtainStyledAttributes(&set, attrs, defStyleAttr, defStyleRes);
 }
@@ -322,59 +450,62 @@ void Resources::cacheStateListAnimator(int id, const void* themeEngine,
 // AOSP Resources.obtainAttributes(set, attrs): theme-less — only the
 // attributes explicitly set in the XML, no style/theme resolution
 // (AOSP ResourcesImpl.obtainStyledAttributes(set, attrs, theme=null)).
-std::unique_ptr<TypedArray> Resources::obtainAttributes(const AttributeSet* set, const uint32_t* attrs) const {
+TypedArrayPtr Resources::obtainAttributes(const AttributeSet* set, const uint32_t* attrs) const {
     if (mCtx == nullptr || set == nullptr) return nullptr;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     size_t count = 0;
     while (attrs[count]) ++count;   // sentinel-terminated
     const XmlBlock::Parser* parser = dynamic_cast<const XmlBlock::Parser*>(set);
     const ResXMLTree* xml = parser ? parser->getResXMLTree() : nullptr;
-    std::vector<StyledAttr> styled(count);
+    auto& scratch = obtainScratch();
+    scratch.styled.assign(count, StyledAttr());
     if (xml) {
         // AOSP nativeRetrieveAttributes: only the XML's own attributes, no
         // style/theme resolution.
-        std::vector<uint32_t> values(count * STYLE_NUM_ENTRIES);
-        RetrieveAttributes(&am2, xml, attrs, count, values.data(), nullptr);
-        styledAttrsFromBlocks(values.data(), count, styled.data());
+        scratch.values.assign(count * STYLE_NUM_ENTRIES, 0u);
+        RetrieveAttributes(&am2, xml, attrs, count, scratch.values.data(), nullptr);
+        styledAttrsFromBlocks(scratch.values.data(), count, scratch.styled.data());
     }
-    return std::make_unique<TypedArray>(&am2, std::move(styled), xml,
+    return TypedArray::obtain(&am2, scratch.styled, xml,
                                         getDisplayMetrics().density, this, /*theme*/nullptr);
 }
 
-std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(const uint32_t* attrs) const {
+TypedArrayPtr Resources::obtainStyledAttributes(const uint32_t* attrs) const {
     return obtainStyledAttributes(0, attrs);
 }
 
-std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(int resid, const uint32_t* attrs) const {
+TypedArrayPtr Resources::obtainStyledAttributes(int resid, const uint32_t* attrs) const {
     if (mCtx == nullptr) return nullptr;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     Resources::Theme _th = mCtx->getTheme();
     cdroid::Theme* theme = static_cast<cdroid::Theme*>(_th._engineHandle());
     size_t count = 0;
     while (attrs[count]) count++;
-    std::vector<uint32_t> values(count * STYLE_NUM_ENTRIES);
-    ResolveAttrs(theme, 0, (uint32_t)resid, nullptr, 0, attrs, count, values.data(), nullptr);
-    std::vector<StyledAttr> styled(count);
-    styledAttrsFromBlocks(values.data(), count, styled.data());
-    return std::make_unique<TypedArray>(&am2, std::move(styled), nullptr, getDisplayMetrics().density, this, &_th);
+    auto& scratch = obtainScratch();
+    scratch.values.assign(count * STYLE_NUM_ENTRIES, 0u);
+    ResolveAttrs(theme, 0, (uint32_t)resid, nullptr, 0, attrs, count, scratch.values.data(), nullptr);
+    scratch.styled.assign(count, StyledAttr());
+    styledAttrsFromBlocks(scratch.values.data(), count, scratch.styled.data());
+    return TypedArray::obtain(&am2, scratch.styled, nullptr, getDisplayMetrics().density, this, &_th);
 }
 
 // AOSP Resources.obtainTypedArray(@ArrayRes int id) — TypedArray view over a
 // typed array resource; each index is one element.
-std::unique_ptr<TypedArray> Resources::obtainTypedArray(int id) const {
+TypedArrayPtr Resources::obtainTypedArray(int id) const {
     if (mCtx == nullptr) return nullptr;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     auto bagResult = am2.GetBag((uint32_t)id);
     if (!bagResult.has_value() || (*bagResult)->entry_count == 0) return nullptr;
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
-    std::vector<StyledAttr> styled(count);
+    auto& scratch = obtainScratch();
+    scratch.styled.assign(count, StyledAttr());
     for (size_t i = 0; i < count; i++) {
-        styled[i].value = bag->entries[i].value;
-        styled[i].stringBlock = bag->entries[i].cookie;   // string pool cookie
-        styled[i].set = true;
+        scratch.styled[i].value = bag->entries[i].value;
+        scratch.styled[i].stringBlock = bag->entries[i].cookie;   // string pool cookie
+        scratch.styled[i].set = true;
     }
-    return std::make_unique<TypedArray>(&am2, std::move(styled), nullptr, getDisplayMetrics().density, this);
+    return TypedArray::obtain(&am2, scratch.styled, nullptr, getDisplayMetrics().density, this);
 }
 
 // --- Resources::Theme (AOSP Resources.Theme; view over the AM2 cdroid::Theme) ---
@@ -425,23 +556,24 @@ bool Resources::Theme::resolveAttribute(int resId, TypedValue* out, bool resolve
 // re-resolve the ?attr ids recorded by TypedArray.extractThemeAttrs() through
 // this theme, shaped like the original styleable (slot i of themeAttrs pairs
 // with attrs[i]; 0 slots stay unset). The applyTheme() re-resolution engine.
-std::unique_ptr<TypedArray> Resources::Theme::resolveAttributes(
+TypedArrayPtr Resources::Theme::resolveAttributes(
         const std::vector<int>& themeAttrs, const uint32_t* attrs) const {
     if (mEngine == nullptr) return nullptr;
     const cdroid::Theme* engine = static_cast<const cdroid::Theme*>(mEngine);
     const AssetManager2* am2p = engine->GetAssetManager();
     size_t count = 0; while (attrs[count]) ++count;   // sentinel-terminated
     if (themeAttrs.size() < count) count = themeAttrs.size();
+    auto& scratch = obtainScratch();
     // AOSP nativeResolveAttrs: the recorded ?attr ids ride in as src_values
     // (slot i pairs with attrs[i]; 0 slots stay unset).
-    std::vector<uint32_t> src((size_t)count, 0);
-    for (size_t i = 0; i < count; i++) src[i] = (uint32_t)themeAttrs[i];
-    std::vector<uint32_t> values(count * STYLE_NUM_ENTRIES);
-    ResolveAttrs(const_cast<cdroid::Theme*>(engine), 0, 0, src.data(), count,
-                 attrs, count, values.data(), nullptr);
-    std::vector<StyledAttr> styled(count);
-    styledAttrsFromBlocks(values.data(), count, styled.data());
-    return std::make_unique<TypedArray>(am2p, std::move(styled), nullptr,
+    scratch.src.assign((size_t)count, 0u);
+    for (size_t i = 0; i < count; i++) scratch.src[i] = (uint32_t)themeAttrs[i];
+    scratch.values.assign(count * STYLE_NUM_ENTRIES, 0u);
+    ResolveAttrs(const_cast<cdroid::Theme*>(engine), 0, 0, scratch.src.data(), count,
+                 attrs, count, scratch.values.data(), nullptr);
+    scratch.styled.assign(count, StyledAttr());
+    styledAttrsFromBlocks(scratch.values.data(), count, scratch.styled.data());
+    return TypedArray::obtain(am2p, scratch.styled, nullptr,
                                         mRes.getDisplayMetrics().density, &mRes, this);
 }
 
@@ -465,15 +597,18 @@ int Resources::Theme::getColor(int id) const {
 // defStyleAttr, defStyleRes) — same resolution ladder as Resources::
 // obtainStyledAttributes, but against THIS theme's engine (a Theme obtained
 // from a different Context/Assets resolves independently).
-std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const AttributeSet* set,
+TypedArrayPtr Resources::Theme::obtainStyledAttributes(const AttributeSet* set,
         const uint32_t* attrs, int defStyleAttr, int defStyleRes) const {
     if (mEngine == nullptr) return nullptr;
     cdroid::Theme* theme = static_cast<cdroid::Theme*>(mEngine);
     AssetManager2& am2 = *theme->GetAssetManager();
     size_t count = 0;
     while (attrs[count]) count++;
-    std::vector<uint32_t> values(count * STYLE_NUM_ENTRIES);
-    std::vector<uint32_t> indices(count + 1);
+    auto& scratch = obtainScratch();
+    scratch.values.assign(count * STYLE_NUM_ENTRIES, 0u);
+    scratch.indices.assign(count + 1, 0u);
+    uint32_t* values = scratch.values.data();
+    uint32_t* indices = scratch.indices.data();
 
     if (set != nullptr) {
         // AOSP ResourcesImpl.applyStyle: hard downcast to the binary parser
@@ -483,32 +618,32 @@ std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const Attri
             const ResXMLTree* xml = parser->getResXMLTree();
             if (xml) {
                 ApplyStyle(theme, xml, (uint32_t)defStyleAttr, (uint32_t)defStyleRes,
-                           attrs, count, values.data(), indices.data());
-                std::vector<StyledAttr> styled(count);
-                styledAttrsFromBlocks(values.data(), count, styled.data());
-                return std::make_unique<TypedArray>(&am2, std::move(styled), xml,
+                           attrs, count, values, indices);
+                scratch.styled.assign(count, StyledAttr());
+                styledAttrsFromBlocks(values, count, scratch.styled.data());
+                return TypedArray::obtain(&am2, scratch.styled, xml,
                         mRes.getDisplayMetrics().density, &mRes, this);
             }
         }
     }
     ResolveAttrs(theme, (uint32_t)defStyleAttr, (uint32_t)defStyleRes,
-                 nullptr, 0, attrs, count, values.data(), nullptr);
-    std::vector<StyledAttr> styled(count);
-    styledAttrsFromBlocks(values.data(), count, styled.data());
-    return std::make_unique<TypedArray>(&am2, std::move(styled), nullptr,
+                 nullptr, 0, attrs, count, values, nullptr);
+    scratch.styled.assign(count, StyledAttr());
+    styledAttrsFromBlocks(values, count, scratch.styled.data());
+    return TypedArray::obtain(&am2, scratch.styled, nullptr,
             mRes.getDisplayMetrics().density, &mRes, this);
 }
 
-std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const AttributeSet* set,
+TypedArrayPtr Resources::Theme::obtainStyledAttributes(const AttributeSet* set,
         const uint32_t* attrs) const {
     return obtainStyledAttributes(set, attrs, 0, 0);
 }
 
-std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const uint32_t* attrs) const {
+TypedArrayPtr Resources::Theme::obtainStyledAttributes(const uint32_t* attrs) const {
     return obtainStyledAttributes(nullptr, attrs, 0, 0);
 }
 
-std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(int resid, const uint32_t* attrs) const {
+TypedArrayPtr Resources::Theme::obtainStyledAttributes(int resid, const uint32_t* attrs) const {
     return obtainStyledAttributes(nullptr, attrs, 0, resid);
 }
 

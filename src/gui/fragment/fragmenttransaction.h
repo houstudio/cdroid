@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTTRANSACTION_H__
 #define __FRAGMENTTRANSACTION_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentTransaction (abstract base). Records a
  * list of Ops (add/replace/remove/hide/show/attach/detach). Concrete commit/
@@ -31,7 +32,7 @@ class View;
 class Fragment;
 class FragmentFactory;
 
-class FragmentTransaction{
+class CDROID_PUBLIC_API FragmentTransaction{
 public:
     // Op commands (verbatim from androidx).
     static const int OP_NULL = 0;
@@ -74,12 +75,6 @@ public:
     FragmentTransaction& setPrimaryNavigationFragment(Fragment* fragment);
     FragmentTransaction& setMaxLifecycle(Fragment* fragment, lifecycle::Lifecycle::State state);
     FragmentTransaction& addToBackStack(const std::string& name);
-    // AOSP addToBackStack(@Nullable String): a null name is a legal unnamed
-    // back-stack entry (e.g. LabelDialogFragment's addToBackStack(null)).
-    // std::string(nullptr) throws, so nullptr needs its own route.
-    FragmentTransaction& addToBackStack(std::nullptr_t) {
-        return addToBackStack(std::string());
-    }
     FragmentTransaction& disallowAddToBackStack();
     FragmentTransaction& setReorderingAllowed(bool reorderingAllowed);
     FragmentTransaction& setCustomAnimations(int enterAnim, int exitAnim,

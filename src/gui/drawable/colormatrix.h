@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __COLOR_MATRIX_H__
 #define __COLOR_MATRIX_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <cairomm/refptr.h>
 #include <cairomm/surface.h>
 namespace cdroid{
 
-class ColorVector{
+class CDROID_PUBLIC_API ColorVector{
 public:
     float values[5];
     ColorVector();
@@ -31,7 +32,7 @@ public:
     const float& operator[](size_t i)const{return values[i];}
 };
 
-class ColorMatrix{
+class CDROID_PUBLIC_API ColorMatrix{
 public:
     float mArray[20];
     static const ColorMatrix Identity;

@@ -6,7 +6,7 @@
 #include <cstdint>   // INT64_MIN
 #include <content/sharedpreferences.h>
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 
 #include <settingsdao.h>
@@ -66,12 +66,10 @@ void TimerModel::addTimerListener(const TimerListener& timerListener) {
 }
 
 void TimerModel::removeTimerListener(const TimerListener& timerListener) {
-    for (auto it = mTimerListeners.begin(); it != mTimerListeners.end(); ++it) {
-        if (*it == timerListener) {
-            mTimerListeners.erase(it);
-            return;
-        }
-    }
+    // Drop EVERY match: a re-created view can register the same listener
+    // identity more than once, and the registry must stay balanced.
+    mTimerListeners.erase(std::remove(mTimerListeners.begin(),
+            mTimerListeners.end(), timerListener), mTimerListeners.end());
 }
 
 std::vector<Timer>& TimerModel::getTimers() {

@@ -165,9 +165,19 @@ public:
 protected:
     virtual const Cairo::RefPtr<cdroid::Path> getUpdatedPath(bool useStagingData,Cairo::RefPtr<cdroid::Path> tempStagingPath);
 
+    // Lazily created per-node scratch reused across draws (render thread
+    // only). AOSP's renderer owns reusable scratch paths; constructing a
+    // fresh cdroid::Path per draw opens a new cairo context (plus control
+    // blocks) every frame for animated vector drawables.
+    Cairo::RefPtr<cdroid::Path> obtainTempStagingPath() {
+        if (!mTempStagingPath) mTempStagingPath = std::make_shared<cdroid::Path>();
+        return mTempStagingPath;
+    }
+
     // Internal data, render thread only.
     bool mSkPathDirty = true;
     Cairo::RefPtr<cdroid::Path> mSkPath;
+    Cairo::RefPtr<cdroid::Path> mTempStagingPath;
 private:
     PathProperties mProperties = PathProperties(this);
     PathProperties mStagingProperties = PathProperties(this);
@@ -632,6 +642,14 @@ private:
     public:
         Bitmap bitmap;  // used by HWUI pipeline and software
         bool dirty = true;
+        // When the bitmap is mmap-backed (arena bypass for multi-MB
+        // full-screen caches; see allocateBitmapIfNeeded), its ownership
+        // lives here — cairo never frees for_data pixel buffers, and the
+        // surface must not outlive the mapping: ~Cache releases both,
+        // in order.
+        void* mmapBuffer = nullptr;
+        size_t mmapBytes = 0;
+        ~Cache();
     };
     void updatePaint(TreeProperties*prop,Cairo::RefPtr<Cairo::Pattern>&stroke,Cairo::RefPtr<Cairo::Pattern>&fill);
     bool allocateBitmapIfNeeded(Cache& cache, int width, int height);

@@ -1,7 +1,8 @@
 #ifndef __DYNAMIC_ANIMATION_FLOAT_PROPERTYCOMPAT_H__
 #define __DYNAMIC_ANIMATION_FLOAT_PROPERTYCOMPAT_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class FloatPropertyCompat {
+class CDROID_PUBLIC_API FloatPropertyCompat {
 protected:
     std::string mPropertyName;
 public:

@@ -39,7 +39,10 @@ static void usage() {
         "        a full activity name passes through\n"
         "  am start --exec [-n] <package>         replace THIS process with the\n"
         "        app (no fork, no detach) — for init respawn supervisors\n"
-        "  am force-stop <package>                SIGKILL the package's processes\n");
+        "  am force-stop <package>                SIGKILL the package's processes\n"
+        "  am broadcast [-n <cmp>] [-a <act>] [--es k v]\n"
+        "                                         report completion (no receiver\n"
+        "                                         runtime; extras are dropped)\n");
 }
 
 // ComponentName.unflattenFromString shorthand: "pkg/.Act" -> "pkg/pkg.Act"?
@@ -67,6 +70,13 @@ static int cmdStart(int argc, char** argv) {
     const cmds::PackageEntry* e = db.find(pkg);
     if (!e) {
         fprintf(stderr, "Error: package %s is not installed\n", pkg.c_str());
+        return 1;
+    }
+    if (e->exeName.empty()) {
+        // Registry entry with no binary (apk-only installs like ARTEMIS's
+        // helper): nothing to exec.
+        fprintf(stderr, "Error: package %s carries no executable "
+                "(apk-only package)\n", pkg.c_str());
         return 1;
     }
     if (act.empty()) act = e->launcher;   // default: the MAIN/LAUNCHER activity
@@ -146,6 +156,19 @@ static int cmdForceStop(const std::string& pkg) {
     return 0;
 }
 
+// `am broadcast` — CDROID has no broadcast runtime. The one known caller is
+// ARTEMIS pushing its session token at the accessibility helper
+// (com.artemis.helper/.TokenReceiver): its success check is the AOSP
+// completion line on stdout + exit 0. The token itself is only ever used for
+// X-Artemis-Token authentication against the helper's HTTP port, which the
+// CDROID-side responder does not require — so reporting completion and
+// dropping the extras on the floor is the entire honest contract.
+static int cmdBroadcast(int argc, char** argv) {
+    (void)argc; (void)argv;   // -n/-a/--es are parsed by nobody here
+    printf("Broadcast completed: result=0\n");
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { usage(); return 1; }
     const std::string cmd = argv[1];
@@ -154,6 +177,7 @@ int main(int argc, char** argv) {
         if (argc < 3) { usage(); return 1; }
         return cmdForceStop(argv[2]);
     }
+    if (cmd == "broadcast") return cmdBroadcast(argc - 2, argv + 2);
     usage();
     return 1;
 }

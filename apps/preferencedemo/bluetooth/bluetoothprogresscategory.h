@@ -12,6 +12,8 @@
 #include <preference/preference.h>
 #include <preference/preferenceviewholder.h>
 
+#include <vector>
+
 namespace preferencedemo {
 
 using cdroid::Preference;
@@ -21,6 +23,7 @@ using cdroid::Context;
 class BluetoothProgressCategory : public PreferenceCategory {
 public:
     explicit BluetoothProgressCategory(Context* context);
+    ~BluetoothProgressCategory() override;
 
     void setProgress(bool progress);
     bool getProgress() const { return mProgress; }
@@ -35,6 +38,12 @@ private:
     /* AOSP mNoDeviceFoundPreference: centered empty-list row, shown when a
      * scan ends with no devices. */
     Preference* mNoDeviceFoundPreference = nullptr;
+    /* Rows removed from the group but not yet freed: PreferenceGroupAdapter
+     * caches raw pointers and posts async syncs, so a freed row left the
+     * adapter's stale copy dangling (updatePreferences' listener-clear write
+     * and oldVisibleList dynamic_cast both crashed on freed memory). The
+     * adapter is destroyed before this category, so freeing here is safe. */
+    std::vector<Preference*> mRetiredRows;
 };
 
 } // namespace preferencedemo

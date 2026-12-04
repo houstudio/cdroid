@@ -17,8 +17,9 @@
 */
 #ifndef __DYNAMIC_ANIMATION_FORCE_H__
 #define __DYNAMIC_ANIMATION_FORCE_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class Force {
+class CDROID_PUBLIC_API Force {
 public:
     // Acceleration based on position.
     virtual float getAcceleration(float position, float velocity)const=0;

@@ -1,11 +1,12 @@
 #ifndef __ACCESSIBILITY_RECORD_H__
 #define __ACCESSIBILITY_RECORD_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <view/accessibility/accessibilitynodeinfo.h>
 #include <view/accessibility/accessibilitywindowinfo.h>
 namespace cdroid{
-class AccessibilityRecord {
+class CDROID_PUBLIC_API AccessibilityRecord {
 protected:
     static constexpr bool DEBUG_CONCISE_TOSTRING = false;
 private:
@@ -95,7 +96,7 @@ public:
      * @param sourceNodeId The source node Id
      * @hide
      */
-    void setSourceNodeId(long sourceNodeId);
+    void setSourceNodeId(int64_t sourceNodeId);
 
     /**
      * Gets the {@link AccessibilityNodeInfo} of the event source.
@@ -498,7 +499,7 @@ public:
      *
      * @hide
      */
-    long getSourceNodeId()const;
+    int64_t getSourceNodeId()const;
 
     /**
      * Sets the unique id of the IAccessibilityServiceConnection over which

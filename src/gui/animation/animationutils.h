@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATION_UTILS_H__
 #define __ANIMATION_UTILS_H__
+#include <core/cdroidefs.h>
 #include <memory>
 #include <map>
 #include <utility>
@@ -26,14 +27,20 @@
 #include <content/resources.h>   // Resources::Theme (the @hide loadInterpolator face)
 namespace cdroid{
 
-class AnimationUtils{
+class CDROID_PUBLIC_API AnimationUtils{
 private:
-    // Interpolator cache, keyed by resource id (AOSP AnimationUtils caches by
-    // @InterpolatorRes int). The legacy string overload resolves its name to an
-    // id and shares this cache. Keyed (id, theme engine) — same theme under a
-    // different engine resolves independently, matching the themed animator
-    // cache on Resources (AOSP has no interpolator cache; every load re-parses).
-    static std::map<std::pair<int,void*>,std::shared_ptr<Interpolator>>mInterpolators;
+    // Interpolator cache, keyed by resource id alone — the table is bounded by
+    // the number of distinct interpolator resources (dozens), so it never
+    // grows with theme/dialog churn. (The previous (id, theme-engine-address)
+    // key re-cached the same resource under every dialog theme's new engine
+    // address and never retired dead ones: PathInterpolator +612/h in soak.)
+    // PREMISE, audited against android-12 and android-35 (neither caches
+    // interpolators at all): interpolator XML reads only literal attributes
+    // (factor/tension/cycles/pathData) — no ?attr theme references anywhere
+    // in-tree, so an id-keyed entry is theme-independent. If a resource ever
+    // introduces ?attr here, this keying serves cross-theme bleed and must be
+    // reverted or folded into the interpolator-ownership rework.
+    static std::map<int,std::shared_ptr<Interpolator>>mInterpolators;
     static Animation* createAnimationFromXml(Context* c, XmlPullParser& parser,AnimationSet* parent,const AttributeSet& attrs);
     static LayoutAnimationController* createLayoutAnimationFromXml(Context* c,XmlPullParser& parser,const AttributeSet& attrs);
     // AOSP createInterpolatorFromXml(Resources, Theme, parser) (java:452): the
@@ -41,6 +48,26 @@ private:
     static std::shared_ptr<Interpolator> createInterpolatorFromXml(Resources* res,const Resources::Theme* theme,XmlPullParser& parser);
 public:
     static int64_t currentAnimationTimeMillis();
+    // AOSP @hide lockAnimationClock(long)/unlockAnimationClock()
+    // (AnimationUtils.java:130/:153): pins currentAnimationTimeMillis() to the
+    // frame's vsync time for the calling thread. Choreographer wraps its four
+    // callback phases in this lock so everything observing animation time
+    // during one frame agrees on it; tests use it for a deterministic
+    // headless clock. Per-thread, NOT reference counted — any unlock frees
+    // it for the thread; must pair or animations/scrolls/flings freeze.
+    static void lockAnimationClock(int64_t vsyncMillis);
+    // AOSP @FlaggedApi lockAnimationClock(long, long) (AnimationUtils.java:102):
+    // the expected-presentation-time half rides the FrameTimeline, which
+    // CDROID has not ported; with the flag unported (false) the stored value
+    // is never read. Kept for parity with the two-arg call site shape.
+    static void lockAnimationClock(int64_t vsyncMillis, int64_t expectedPresentationTimeNanos);
+    static void unlockAnimationClock();
+    // AOSP @FlaggedApi getExpectedPresentationTimeNanos/Millis
+    // (AnimationUtils.java:185+). CDROID's flag plumbing (DeviceConfig) is
+    // absent, so the flag resolves false and these fall back to the uptime
+    // clock — exactly an unflagged AOSP build's behavior.
+    static int64_t getExpectedPresentationTimeNanos();
+    static int64_t getExpectedPresentationTimeMillis();
     static Animation* loadAnimation(Context* context,int id);
     static LayoutAnimationController* loadLayoutAnimation(Context* context,int id);
     static Animation* makeInAnimation(Context* c, bool fromLeft);

@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_FAILUREHANDLER_H
 #define CDROID_ESPRESSO_FAILUREHANDLER_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.FailureHandler — used by Espresso to handle
@@ -13,7 +14,7 @@ class View;
 
 namespace espresso {
 
-class FailureHandler {
+class CDROID_PUBLIC_API FailureHandler {
 public:
     virtual ~FailureHandler() = default;
 

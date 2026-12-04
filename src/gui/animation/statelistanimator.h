@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __STATELIST_ANIMATOR_H__
 #define __STATELIST_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <animation/valueanimator.h>
 namespace cdroid{
 
-class StateListAnimator{
+class CDROID_PUBLIC_API StateListAnimator{
 protected:
     class Tuple;
 private:
@@ -67,7 +68,7 @@ public:
     std::shared_ptr<ConstantState<StateListAnimator*>>createConstantState();
 };
 
-class StateListAnimator::Tuple{
+class CDROID_PUBLIC_API StateListAnimator::Tuple{
 public:
     std::vector<int>mSpecs;
     Animator* mAnimator;

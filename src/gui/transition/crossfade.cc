@@ -22,6 +22,8 @@
 #include <view/viewoverlay.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(Crossfade, "android.transition.Crossfade");
+
 
 namespace {
 
@@ -130,7 +132,12 @@ Animator* Crossfade::createAnimator(ViewGroup* /*sceneRoot*/,
         } else {
             anim = ObjectAnimator::ofInt(startDrawable, &ALPHA_PROPERTY, {0});
         }
-        anim->addUpdateListener([view, startDrawable](ValueAnimator&) {
+        // Same No-GC seam as the end listener below: the host view may be freed by its owner
+        // mid-fade (adapter churn / remove+delete) — guard EVERY per-frame touch (review 1004).
+        std::weak_ptr<bool> fadeHostAlive = view->getAliveFlag();
+        anim->addUpdateListener([view, startDrawable, fadeHostAlive](ValueAnimator&) {
+            std::shared_ptr<bool> alive = fadeHostAlive.lock();
+            if (!alive || !*alive) return;
             view->invalidate(startDrawable->getBounds());
         });
 
@@ -142,8 +149,12 @@ Animator* Crossfade::createAnimator(ViewGroup* /*sceneRoot*/,
         }
 
         int fadeBehavior = mFadeBehavior;
+        // No-GC seam: the overlay dies with its host view; guard the end-of-animation
+        // overlay/drawable teardown on the crossfaded view's liveness flag (fade.cc pattern).
+        std::weak_ptr<bool> hostAlive = endValues->view->getAliveFlag();
         Animator::AnimatorListener endListener;
-        endListener.onAnimationEnd = [overlay, startDrawable, endDrawable, fadeBehavior](Animator&, bool) {
+        endListener.onAnimationEnd = [overlay, startDrawable, endDrawable, fadeBehavior, hostAlive](Animator&, bool) {
+            if (!hostAlive.lock()) return;
             overlay->remove(startDrawable);
             if (fadeBehavior == FADE_BEHAVIOR_REVEAL) {
                 overlay->remove(endDrawable);

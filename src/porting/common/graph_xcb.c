@@ -234,9 +234,6 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
     return 0;
 }
 
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
-}
 
 static void XCBExpose(int x,int y,int width,int height){
     xcb_expose_event_t ev;
@@ -250,7 +247,8 @@ static void XCBExpose(int x,int y,int width,int height){
     //xcb_clear_area(xcbConnection,0,xcbWindow,x,y,width,height);
 }
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    if (op == GOP_SRC_OVER) return E_ERROR;   /* no blending fill on this backend */
     xcb_image_t*img=(xcb_image_t*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};
@@ -296,7 +294,23 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
     return E_OK;
 }
 
-int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect* srcrect) {
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect* srcrect, const GFXBlitOpt* opt) {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+    if (dstrect != NULL) {
+        const uint32_t sw = srcrect ? srcrect->w : ((xcb_image_t*)srcsurface)->width;
+        const uint32_t sh = srcrect ? srcrect->h : ((xcb_image_t*)srcsurface)->height;
+        if (dstrect->w != sw || dstrect->h != sh)
+            return E_ERROR;   /* scaling needs a scaler - not on this backend */
+    }
+
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
+           ))
+        return E_ERROR;   /* no scaler on this backend */
+    (void)opt;
     xcb_image_t *ndst=(xcb_image_t*)dstsurface;
     xcb_image_t *nsrc=(xcb_image_t*)srcsurface;
     GFXRect rs= {0,0};
@@ -322,6 +336,12 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
     }
     if(dx + rs.w > ndst->width -screenMargin.x - screenMargin.w) rs.w = ndst->width -screenMargin.x - screenMargin.w -dx;
     if(dy + rs.h > ndst->height-screenMargin.y - screenMargin.h) rs.h = ndst->height-screenMargin.y - screenMargin.h -dy;
+    /* Source-bounds clamp (case 12-2 sibling): a mid-resize compose can carry
+     * a rect measured against the NEW frame while the surface is still the
+     * OLD one - clip the read to what the source actually holds. */
+    if (rs.x >= (int)nsrc->width || rs.y >= (int)nsrc->height) return E_INVALID_PARA;
+    if ((int)rs.x + (int)rs.w > (int)nsrc->width)  rs.w = (uint32_t)((int)nsrc->width  - rs.x);
+    if ((int)rs.y + (int)rs.h > (int)nsrc->height) rs.h = (uint32_t)((int)nsrc->height - rs.y);
 
     pbs += rs.y*nsrc->stride+rs.x*4;
     pbd += dy*ndst->stride+dx*4;

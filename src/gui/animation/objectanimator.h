@@ -17,16 +17,21 @@
  *********************************************************************************/
 #ifndef __OBJECT_ANIMATOR_H__
 #define __OBJECT_ANIMATOR_H__
+#include <core/cdroidefs.h>
 
 #include <animation/valueanimator.h>
 #include <animation/animationhandler.h>
 #include <core/path.h>   // cdroid::Path + Cairo::RefPtr for ofFloat(target, propX, propY, Path)
 namespace cdroid{
 
-class ObjectAnimator:public ValueAnimator{
+class CDROID_PUBLIC_API ObjectAnimator:public ValueAnimator{
 private:
     void* mTarget;
-    std::string mTargetClass;
+    /* mTargetClass removed (RC Wave 2 audit B10): 4d7b0965a threaded it
+     * through setTarget/setup*, 7082e0aad reverted the PVH side and missed
+     * this one — the declaration was the last reference in the tree. AOSP
+     * ObjectAnimator.java:74-80 carries only mTarget/mPropertyName/
+     * mProperty/mAutoCancel. */
     std::string mPropertyName;
     const Property* mProperty;
     bool mAutoCancel;
@@ -53,6 +58,12 @@ public:
     const std::string getPropertyName()const;
     void setIntValues(const std::vector<int>&)override;
     void setFloatValues(const std::vector<float>&values)override;
+    // AOSP ObjectAnimator.java:785 — piecemeal construction routes through the
+    // property/propertyName ofObject; with holders present it defers to
+    // ValueAnimator::setObjectValues. Non-virtual like the base's (see
+    // ValueAnimator.h — the AnimateValue vtable-slot seam); statically typed
+    // callers observe exactly what AOSP's override delivered.
+    void setObjectValues(const std::vector<AnimateValue>&values);
     ObjectAnimator*clone()const override;
     void setAutoCancel(bool);
     bool shouldAutoCancel(const AnimationHandler::AnimationFrameCallback*anim);

@@ -60,11 +60,6 @@ static void appendOption(std::vector<unsigned char>& out, int code, const void* 
     out.insert(out.end(), bytes, bytes + len);
 }
 
-static void appendU32Option(std::vector<unsigned char>& out, int code, uint32_t value) {
-    const uint32_t be = htonl(value);
-    appendOption(out, code, &be, sizeof(be));
-}
-
 static void appendIpOption(std::vector<unsigned char>& out, int code, const std::string& dotted) {
     struct in_addr addr;
     if (inet_pton(AF_INET, dotted.c_str(), &addr) != 1) return;
@@ -242,8 +237,10 @@ public:
         if (mSock >= 0) close(mSock);
     }
 
-    bool requestLease(Lease& lease, int timeoutMs) override {
+    bool requestLease(Lease& lease, int timeoutMs,
+                      const std::atomic<bool>* stop) override {
         if (!openSocket()) return false;
+        mSeenFrames = mPassedUdp = mXidMatched = 0;   /* per-window telemetry */
         const uint32_t deadline = nowMs() + (uint32_t) timeoutMs;
         if (!sendBootp(DhcpClient::buildDiscover(mTransactionId, mMac, sizeof(mMac)),
                        "0.0.0.0"))
@@ -255,10 +252,12 @@ public:
          * single lost broadcast must not fail the whole acquisition. */
         uint32_t retransmitMs = 2000;
         while (nowMs() < deadline) {
+            if (stop && stop->load()) return false;   /* prompt cancel */
             const int type = receiveReply(lease, (int) std::min<uint32_t>(
-                    retransmitMs, deadline - nowMs()));
+                    retransmitMs, deadline - nowMs()), stop);
             if (type == 0) {
                 if (nowMs() >= deadline) break;
+                if (stop && stop->load()) return false;   /* cancelled mid-backoff */
                 if (!requested)
                     sendBootp(DhcpClient::buildDiscover(mTransactionId, mMac, sizeof(mMac)),
                               "0.0.0.0");
@@ -269,7 +268,7 @@ public:
                 retransmitMs = std::min<uint32_t>(retransmitMs * 2, 60000);
                 continue;
             }
-            mSeenFrames = mPassedUdp = 0; /* got a real reply */
+            mSeenFrames = mPassedUdp = mXidMatched = 0; /* got a real reply */
             if (type == DHCP_NAK) return false;
             if (type == DHCP_OFFER && !requested) {
                 offeredIp = lease.ipAddress;
@@ -286,13 +285,16 @@ public:
                 return true;
             }
         }
-        DHCP_LOGE("request window closed: seen=%d udp68=%d (seen>0 udp68=0: "
-                  "replies arrive but the BOOTP filter drops them; seen=0: "
-                  "nothing reaches this socket)", mSeenFrames, mPassedUdp);
+        DHCP_LOGE("request window closed: seen=%d udp68=%d xid=%d "
+                  "(udp68>0 xid=0: replies arrive but for another client's "
+                  "xid; seen>0 udp68=0: the BOOTP filter drops them; seen=0: "
+                  "nothing reaches this socket)",
+                  mSeenFrames, mPassedUdp, mXidMatched);
         return false;
     }
 
-    bool renewLease(const Lease& lease, Lease& renewed, int timeoutMs) override {
+    bool renewLease(const Lease& lease, Lease& renewed, int timeoutMs,
+                    const std::atomic<bool>* stop) override {
         if (!openSocket()) return false;
         /* broadcast RENEWING-form REQUEST (ciaddr set) — see header note */
         if (!sendBootp(DhcpClient::buildRequest(mTransactionId, mMac, sizeof(mMac),
@@ -301,7 +303,8 @@ public:
             return false;
         const uint32_t deadline = nowMs() + (uint32_t) timeoutMs;
         while (nowMs() < deadline) {
-            const int type = receiveReply(renewed, (int) (deadline - nowMs()));
+            if (stop && stop->load()) return false;   /* prompt cancel */
+            const int type = receiveReply(renewed, (int) (deadline - nowMs()), stop);
             if (type == DHCP_ACK) { renewed.bound = true; return true; }
             if (type == DHCP_NAK) return false;
         }
@@ -413,28 +416,50 @@ private:
     /* debug counters, dumped when a request window closes empty */
     int mSeenFrames = 0;
     int mPassedUdp = 0;
+    int mXidMatched = 0;
 
-    int receiveReply(Lease& lease, int timeoutMs) {
-        if (timeoutMs <= 0) timeoutMs = 1;
-        struct pollfd pfd = {mSock, POLLIN, 0};
-        const int rc = poll(&pfd, 1, timeoutMs);
-        if (rc <= 0) return 0;
-        mSeenFrames++;
-        unsigned char buffer[2048];
-        const ssize_t len = recv(mSock, buffer, sizeof(buffer), 0);
-        if (len < (ssize_t) (20 + 8 + BOOTP_MIN_LEN)) return 0;
-        /* software filter: IPv4 + UDP destined to the bootpc port */
-        const unsigned char* ip = buffer;
-        if ((ip[0] >> 4) != 4) return 0;
-        const size_t ihl = (size_t) (ip[0] & 0xF) * 4;
-        if (ihl < 20 || (size_t) len < ihl + 8 + BOOTP_MIN_LEN) return 0;
-        if (ip[9] != 17) return 0;                     /* UDP */
-        const unsigned char* udp = ip + ihl;
-        const uint16_t dport = (uint16_t) ((udp[2] << 8) | udp[3]);
-        if (dport != 68) return 0;
-        mPassedUdp++;
-        return DhcpClient::parseReply(udp + 8, (size_t) len - ihl - 8, mTransactionId,
-                                      mMac, sizeof(mMac), lease);
+    int receiveReply(Lease& lease, int timeoutMs, const std::atomic<bool>* stop = nullptr) {
+        /* Consume foreign frames INSIDE this window and keep waiting: the
+         * caller treats a 0 return as "retransmit timer expired" (resend +
+         * backoff doubling), so a single non-DHCP broadcast (wrong IP
+         * version, non-UDP, dport != 68, short frame, or a valid BOOTP
+         * reply to SOMEONE ELSE's xid) used to masquerade as a timeout —
+         * on a noisy L2 the client rescheduled immediately and burned the
+         * whole window doubling its backoff. Only the timer ends in 0
+         * now; a real matching reply returns its type. */
+        const uint32_t deadline = nowMs() + (uint32_t) (timeoutMs <= 0 ? 1 : timeoutMs);
+        for (;;) {
+            const int wait = (int) (int64_t) (deadline - nowMs());
+            if (wait <= 0) return 0;
+            if (stop && stop->load()) return 0;   /* caller is waiting to join */
+            struct pollfd pfd = {mSock, POLLIN, 0};
+            const int rc = poll(&pfd, 1, wait);
+            if (rc == 0) return 0;              /* timer expired */
+            if (rc < 0) {
+                if (errno == EINTR) continue;   /* signal: keep waiting */
+                return 0;
+            }
+            mSeenFrames++;
+            unsigned char buffer[2048];
+            const ssize_t len = recv(mSock, buffer, sizeof(buffer), 0);
+            if (len < (ssize_t) (20 + 8 + BOOTP_MIN_LEN)) continue;
+            /* software filter: IPv4 + UDP destined to the bootpc port */
+            const unsigned char* ip = buffer;
+            if ((ip[0] >> 4) != 4) continue;
+            const size_t ihl = (size_t) (ip[0] & 0xF) * 4;
+            if (ihl < 20 || (size_t) len < ihl + 8 + BOOTP_MIN_LEN) continue;
+            if (ip[9] != 17) continue;                     /* UDP */
+            const unsigned char* udp = ip + ihl;
+            const uint16_t dport = (uint16_t) ((udp[2] << 8) | udp[3]);
+            if (dport != 68) continue;
+            mPassedUdp++;
+            const int type = DhcpClient::parseReply(udp + 8, (size_t) len - ihl - 8,
+                                                    mTransactionId, mMac, sizeof(mMac),
+                                                    lease);
+            if (type == 0) continue;   /* right shape, someone else's xid */
+            mXidMatched++;
+            return type;
+        }
     }
 
     std::string mIface;

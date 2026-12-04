@@ -15,6 +15,7 @@
  */
 #ifndef __ACHART_PIE_MAPPER_H__
 #define __ACHART_PIE_MAPPER_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <cmath>
 #include <widget/achart/chart/piesegment.h>
@@ -24,7 +25,7 @@ class SeriesSelection;
 /**
  * PieChart Segment Selection Management.
  */
-class PieMapper{
+class CDROID_PUBLIC_API PieMapper{
 private:
     int mPieChartRadius;
     int mCenterX, mCenterY;

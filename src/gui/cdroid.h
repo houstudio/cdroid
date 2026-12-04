@@ -16,7 +16,7 @@
  * 02110-1301, USA.
  */
 //#include <core/build.h>
-#include <gui/gui_features.h>
+#include <gui_features.h>
 #include <core/app.h>
 #include <view/viewgroup.h>
 #include <view/viewoverlay.h>

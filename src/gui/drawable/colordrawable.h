@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __COLOR_DRAWABLE_H__
 #define __COLOR_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 
 namespace cdroid{
-class ColorDrawable:public Drawable{
+class CDROID_PUBLIC_API ColorDrawable:public Drawable{
 private:
     class ColorState:public std::enable_shared_from_this<ColorState>,public ConstantState{
     public:

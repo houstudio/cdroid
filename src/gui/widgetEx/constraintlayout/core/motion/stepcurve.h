@@ -24,6 +24,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_STEP_CURVE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_STEP_CURVE_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -33,7 +34,7 @@
 
 namespace cdroid {
 
-class StepCurve : public Easing {
+class CDROID_PUBLIC_API StepCurve : public Easing {
   public:
     explicit StepCurve(const std::string& configString);
     double get(double x) const override;

@@ -28,7 +28,7 @@ AdapterHelper::AdapterHelper(Callback callback, bool disableRecycler)
     mCallback = callback;
     mDisableRecycler = disableRecycler;
     OpReorderer::Callback cbk;
-    cbk.obtainUpdateOp = [this](int cmd, int positionStart, int itemCount, Object* payload){
+    cbk.obtainUpdateOp = [this](int cmd, int positionStart, int itemCount, void* payload){
         return obtainUpdateOp(cmd,positionStart,itemCount,payload);
     };
     cbk.recycleUpdateOp= [this](UpdateOp* op){recycleUpdateOp(op);};
@@ -36,6 +36,11 @@ AdapterHelper::AdapterHelper(Callback callback, bool disableRecycler)
 }
 
 AdapterHelper::~AdapterHelper(){
+    // Ops still pending or postponed (a notify landed but the layout pass never
+    // completed — e.g. teardown mid-layout) are owned here; upstream leans on
+    // GC. The UpdateOp pool frees its cached entries in its own destructor.
+    recycleUpdateOpsAndClearList(mPendingUpdates);
+    recycleUpdateOpsAndClearList(mPostponedList);
     delete mOpReorderer;
 }
 
@@ -166,7 +171,7 @@ void AdapterHelper::applyUpdate(UpdateOp* op) {
         tmpCount++;
     }
     if (tmpCount != op->itemCount) { // all 1 effect
-        Object* payload = op->payload;
+        void* payload = op->payload;
         recycleUpdateOp(op);
         op = obtainUpdateOp(UpdateOp::UPDATE, tmpStart, tmpCount, payload);
     }
@@ -182,7 +187,7 @@ void AdapterHelper::dispatchAndUpdateViewHolders(UpdateOp* op) {
     // traverse all postpones and revert their changes on this op if necessary, apply updated
     // dispatch to them since now they are after this op.
     if (op->cmd == UpdateOp::ADD || op->cmd == UpdateOp::MOVE) {
-        throw "should not dispatch add or move for pre layout";
+        throw std::logic_error("should not dispatch add or move for pre layout");
     }
     if (_Debug) {
         LOGD("dispatch (pre)%p" ,op);
@@ -228,7 +233,7 @@ void AdapterHelper::dispatchAndUpdateViewHolders(UpdateOp* op) {
             tmpCnt = 1;
         }
     }
-    Object* payload = op->payload;
+    void* payload = op->payload;
     recycleUpdateOp(op);
     if (tmpCnt > 0) {
         UpdateOp* tmp = obtainUpdateOp(op->cmd, tmpStart, tmpCnt, payload);
@@ -319,7 +324,7 @@ int AdapterHelper::updatePositionWithPostponed(int pos, int cmd) {
             LOGD("dispath (step %d)",i);
             LOGD("postponed state:%d, pos:%d",i,pos);
             for (UpdateOp* updateOp : mPostponedList) {
-                LOGD(updateOp->toString().c_str());
+                LOGD("%s",updateOp->toString().c_str());
             }
         }
     }
@@ -335,7 +340,7 @@ int AdapterHelper::updatePositionWithPostponed(int pos, int cmd) {
             recycleUpdateOp(op);
         }
     }
-    LOGD("mPostponedList.size %d->%d",count,mPostponedList.size());
+    LOGD_IF(_Debug,"mPostponedList.size %d->%d",count,(int)mPostponedList.size());
     return pos;
 }
 
@@ -425,7 +430,7 @@ int AdapterHelper::findPositionOffset(int position, int firstPostponedItem) {
     return position;
 }
 
-bool AdapterHelper::onItemRangeChanged(int positionStart, int itemCount, Object* payload) {
+bool AdapterHelper::onItemRangeChanged(int positionStart, int itemCount, void* payload) {
     if (itemCount < 1) {
         return false;
     }
@@ -546,7 +551,7 @@ bool AdapterHelper::hasUpdates() {
     return !mPostponedList.empty() && !mPendingUpdates.empty();
 }
 
-AdapterHelper::UpdateOp* AdapterHelper::obtainUpdateOp(int cmd, int positionStart, int itemCount, Object* payload) {
+AdapterHelper::UpdateOp* AdapterHelper::obtainUpdateOp(int cmd, int positionStart, int itemCount, void* payload) {
     UpdateOp* op = mUpdateOpPool.acquire();
     if (op == nullptr) {
         op = new UpdateOp(cmd, positionStart, itemCount, payload);
@@ -580,11 +585,12 @@ void AdapterHelper::recycleUpdateOpsAndClearList(std::vector<UpdateOp*>& ops) {
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 AdapterHelper::UpdateOp::UpdateOp(){
     cmd = 0;
+    positionStart = 0;  // leave no indeterminate field for pool construction
     itemCount = 0;
     payload = nullptr;
 }
 
-AdapterHelper::UpdateOp::UpdateOp(int cmd, int positionStart, int itemCount, Object* payload) {
+AdapterHelper::UpdateOp::UpdateOp(int cmd, int positionStart, int itemCount, void* payload) {
     this->cmd = cmd;
     this->positionStart = positionStart;
     this->itemCount = itemCount;
@@ -594,7 +600,7 @@ AdapterHelper::UpdateOp::UpdateOp(int cmd, int positionStart, int itemCount, Obj
 const std::string AdapterHelper::UpdateOp::toString()const{
     std::ostringstream oss;
     const char*cmds[]={"add","rm","up","mv"};
-    const int idx = __builtin_clz(cmd);
+    const int idx = __builtin_ctz(cmd);  // clz indexes past the array
     oss<<cmds[idx]<<",s:"<<positionStart<<" c:"<<itemCount;
     return oss.str();
 }

@@ -84,8 +84,7 @@ ViewPropertyAnimator::ViewPropertyAnimator(View* view){
         }
         auto it2 = mAnimatorMap.find(&animation);
         if(it2!=mAnimatorMap.end()){
-            delete it2->first;
-            mAnimatorMap.erase(it2);
+            mAnimatorMap.erase(it2);   // AOSP: map.remove — the sp drop frees after the unwind
         }
     };
 
@@ -97,7 +96,7 @@ ViewPropertyAnimator::ViewPropertyAnimator(View* view){
         }
 
         const bool hardwareAccelerated = mView->isHardwareAccelerated();
-        PropertyBundle& propertyBundle =it->second;/* = mAnimatorMap.get(animation);*/
+        PropertyBundle& propertyBundle =it->second.bundle;/* = mAnimatorMap.get(animation);*/
 
         // alpha requires slightly different treatment than the other (transform) properties.
         // The logic in setAlpha() is not simply setting mAlpha, plus the invalidation
@@ -165,10 +164,7 @@ ViewPropertyAnimator::ViewPropertyAnimator(View* view){
 
 ViewPropertyAnimator::~ViewPropertyAnimator(){
     delete mTempValueAnimator;
-    for(auto am:mAnimatorMap){
-        delete am.first;
-    }
-    mAnimatorMap.clear();
+    mAnimatorMap.clear();   // entries' sp owners release
 }
 
 ViewPropertyAnimator& ViewPropertyAnimator::setDuration(long duration) {
@@ -250,7 +246,7 @@ void ViewPropertyAnimator::start() {
     startAnimation();
 }
 
-std::set<Animator*>ViewPropertyAnimator::map2set(const std::unordered_map<Animator*, ViewPropertyAnimator::PropertyBundle>&amap){
+std::set<Animator*>ViewPropertyAnimator::map2set(const std::unordered_map<Animator*, ViewPropertyAnimator::AnimatorMapEntry>&amap){
     std::set<Animator*>aset;
     for(auto a:amap){
         aset.insert(a.first);
@@ -260,8 +256,13 @@ std::set<Animator*>ViewPropertyAnimator::map2set(const std::unordered_map<Animat
 
 void ViewPropertyAnimator::cancel() {
     if (mAnimatorMap.size() > 0) {
-        std::set<Animator*>aset= map2set(mAnimatorMap);
-        for (auto a: aset) {
+        // Hold the owners across the cancel loop (AOSP java:424's clone holds
+        // strong refs); the in-listener erase then can't free mid-dispatch.
+        std::vector<sp<Animator>> retired;
+        retired.reserve(mAnimatorMap.size());
+        for (auto& kv : mAnimatorMap) retired.push_back(kv.second.owner);
+        mAnimatorMap.clear();
+        for (const sp<Animator>& a : retired) {
             a->cancel();
         }
     }
@@ -422,7 +423,8 @@ void ViewPropertyAnimator::startAnimation(){
         NameValuesHolder& nameValuesHolder = nameValueList.at(i);
         propertyMask |= nameValuesHolder.mNameConstant;
     }
-    mAnimatorMap.insert(std::pair<Animator*,PropertyBundle>(animator,PropertyBundle(propertyMask, nameValueList)));
+    mAnimatorMap.insert(std::make_pair(animator,
+            AnimatorMapEntry{sp<Animator>(animator), PropertyBundle(propertyMask, nameValueList)}));
     if (mPendingSetupAction) {
         mAnimatorSetupMap.insert(std::pair<Animator*,Runnable>(animator, mPendingSetupAction));
         mPendingSetupAction = nullptr;
@@ -470,7 +472,7 @@ void ViewPropertyAnimator::animatePropertyBy(int constantName, float startValue,
         std::set<Animator*> animatorSet = map2set(mAnimatorMap);
         for (Animator* runningAnim : animatorSet) {
             auto it =mAnimatorMap.find(runningAnim);
-            PropertyBundle& bundle = it->second;
+            PropertyBundle& bundle = it->second.bundle;
             if (bundle.cancel(constantName)) {
                 // property was canceled - cancel the animation if it's now empty
                 // Note that it's safe to break out here because every new animation

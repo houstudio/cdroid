@@ -15,17 +15,27 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/ninepatchdrawable.h>
+#include <core/memorytag.h>   // NinePatchState pixel accounting (memlimiter P0)
 #include <drawable/ninepatchrenderer.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <content/asset.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedvalue.h>
 #include <text/textutils.h>
 #include <porting/cdlog.h>
 #include <fstream>
 using namespace Cairo;
+
+// memlimiter P0: the .9.png source-pixels tag (MemoryTagBySurface's
+// RefPtr-shared contract — state copies take references, pixels charge once).
+static cdroid::MemoryTag* ninePatchPixelsTag() {
+    static cdroid::MemoryTag* tag = cdroid::MemoryTagRegistry::findOrCreate("drawable.ninepatch");
+    return tag;
+}
 namespace cdroid{
 using namespace cdroid::internal;
 //https://github.com/soramimi/QtNinePatch/blob/master/NinePatch.cpp
@@ -53,8 +63,9 @@ NinePatchDrawable::NinePatchDrawable(std::shared_ptr<NinePatchState>state, Resou
     computeBitmapSize();
 }
 
-NinePatchDrawable::NinePatchDrawable(RefPtr<ImageSurface>bmp,const std::vector<uint8_t>*ninePatchChunk):NinePatchDrawable(){
-    mNinePatchState->setBitmap(bmp,nullptr,ninePatchChunk);
+NinePatchDrawable::NinePatchDrawable(RefPtr<ImageSurface>bmp,const std::vector<uint8_t>*npTc,
+        const std::vector<uint8_t>*npLb,const std::vector<uint8_t>*npOl):NinePatchDrawable(){
+    mNinePatchState->setBitmap(bmp,nullptr,npTc,npLb,npOl);
     computeBitmapSize();
 }
 
@@ -369,13 +380,15 @@ void NinePatchDrawable::updateStateFromTypedArray(const TypedArray& a){
             if (sz > 0) {
                 std::string buf((size_t)sz, '\0');
                 asset->read(&buf[0], (size_t)sz);
-                std::vector<uint8_t> ninePatchChunk;
+                ImageDecoder::NinePatchData nine;
                 auto stream = std::make_unique<std::istringstream>(std::move(buf));
-                auto bitmap = ImageDecoder::loadImage(*stream, -1, -1, &ninePatchChunk);
+                auto bitmap = ImageDecoder::loadImage(*stream, -1, -1, &nine);
                 if (bitmap) {
-                    const std::vector<uint8_t>* chunkPtr = ninePatchChunk.empty() ? nullptr : &ninePatchChunk;
                     try {
-                        state->mNinePatch = std::make_shared<NinePatchRenderer>(bitmap, chunkPtr);
+                        state->mNinePatch = std::make_shared<NinePatchRenderer>(bitmap,
+                                nine.empty() ? nullptr : &nine.npTc,
+                                nine.npLb.empty() ? nullptr : &nine.npLb,
+                                nine.npOl.empty() ? nullptr : &nine.npOl);
                     } catch (...) {
                         LOGW("<nine-patch> renderer threw");
                     }
@@ -430,9 +443,17 @@ NinePatchDrawable::NinePatchState::NinePatchState(){
 }
 
 void NinePatchDrawable::NinePatchState::setBitmap(RefPtr<ImageSurface>bitmap,const Rect*padding,
-        const std::vector<uint8_t>*ninePatchChunk){
+        const std::vector<uint8_t>*npTc,const std::vector<uint8_t>*npLb,
+        const std::vector<uint8_t>*npOl){
     if(bitmap){
-        mNinePatch = RefPtr<NinePatchRenderer>(new NinePatchRenderer(bitmap,ninePatchChunk));
+        // memlimiter P0: the previous image's holder releases here (the
+        // renderer drop below is the last reference for a non-shared swap).
+        if (mNinePatch && mNinePatch->mImage) {
+            MemoryTagBySurface::release(ninePatchPixelsTag(), mNinePatch->mImage->cobj());
+        }
+        mNinePatch = RefPtr<NinePatchRenderer>(new NinePatchRenderer(bitmap,npTc,npLb,npOl));
+        MemoryTagBySurface::charge(ninePatchPixelsTag(), bitmap->cobj(),
+                (uint64_t)bitmap->get_stride() * bitmap->get_height());
         mPadding   = mNinePatch->getPadding();
         mOpticalInsets = mNinePatch->getOpticalInsets();
     }
@@ -460,6 +481,16 @@ NinePatchDrawable::NinePatchState::NinePatchState(const NinePatchState&orig){
     //mThemeAttrs = orig.mThemeAttrs;
 }
 
+uint64_t NinePatchDrawable::NinePatchState::estimateMemoryBytes()const{
+    if (mNinePatch) {
+        Cairo::RefPtr<Cairo::ImageSurface> bmp = mNinePatch->mImage;
+        if (bmp && bmp->get_data()) {
+            return (uint64_t)bmp->get_stride() * bmp->get_height();
+        }
+    }
+    return (uint64_t)sizeof(NinePatchState);
+}
+
 NinePatchDrawable*NinePatchDrawable::NinePatchState::newDrawable(){
     return new NinePatchDrawable(shared_from_this(), nullptr);
 }
@@ -477,5 +508,10 @@ void NinePatchDrawable::NinePatchState::draw(Canvas&canvas,const Rect&rect,int a
     mNinePatch->draw(canvas,rect.left,rect.top,float(alpha)/255.f);
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(NinePatchDrawable, "nine-patch")
+
 }
+
 

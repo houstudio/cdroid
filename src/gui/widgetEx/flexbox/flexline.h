@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __FLEX_LINE_H__
 #define __FLEX_LINE_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/flexbox/flexitem.h>
 namespace cdroid{
-class FlexLine {
+class CDROID_PUBLIC_API FlexLine {
 protected:
     int mLeft= INT_MAX;
     int mTop = INT_MAX;

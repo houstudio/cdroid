@@ -15,31 +15,15 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/listpopupwindow.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/linearlayout.h>
 #include <cdlog.h>
 namespace cdroid{
 using namespace cdroid::internal;
-
-class PopupDataSetObserver:public DataSetObserver{
-private:
-    ListPopupWindow*mListPopupWindow;
-public:
-    PopupDataSetObserver(ListPopupWindow*p){
-        mListPopupWindow = p;
-    }
-    void onChanged()override{
-        if(mListPopupWindow->isShowing())
-            mListPopupWindow->show();
-    }
-    void onInvalidated()override{
-        mListPopupWindow->dismiss();
-    }
-    void clearSavedState()override{
-    }
-};
 
 ListPopupWindow::ListPopupWindow(Context*ctx)
     :ListPopupWindow(ctx,nullptr){}
@@ -61,8 +45,20 @@ ListPopupWindow::ListPopupWindow(Context* context,const AttributeSet* atts, int 
     if (ta) {
         mDropDownHorizontalOffset = ta->getDimensionPixelOffset(R::styleable::ListPopupWindow_dropDownHorizontalOffset, 0);
         mDropDownVerticalOffset   = ta->getDimensionPixelOffset(R::styleable::ListPopupWindow_dropDownVerticalOffset, 0);
+        if (mDropDownVerticalOffset != 0) mDropDownVerticalOffsetSet = true;   // 36:236
     }
     mPopup = new PopupWindow(mContext,atts,defStyleAttr,defStyleRes);
+    // AOSP ListPopupWindow ctor (36:241): the dropdown always needs the IME
+    // mode up front (PopupWindow's own default is INPUT_METHOD_FROM_FOCUSABLE).
+    mPopup->setInputMethodMode(PopupWindow::INPUT_METHOD_NEEDED);
+    /* Non-modal dropdowns are satellite windows: CDROID's PopupWindow
+     * defaults focusable=true (init), but a focusable application-layer
+     * popup STEALS window focus on addWindow — the host editor then gets
+     * onWindowFocusChanged(false) and (AOSP-faithful) widgets dismiss
+     * their drop-down on focus loss, killing it at birth. AOSP keeps the
+     * editor's token focus via the sub-panel windowing; the port's
+     * equivalent is unfocusable-until-modal (setModal drives it, next). */
+    mPopup->setFocusable(false);
     // The inner dismiss wrapper (ALWAYS installed - with or without an app
     // listener): run this object's post-dismiss member cleanup, then hand
     // control to the app listener (if any). By the time the app listener runs,
@@ -89,9 +85,19 @@ ListPopupWindow::ListPopupWindow(Context* context,const AttributeSet* atts, int 
 ListPopupWindow::~ListPopupWindow(){
     *mAliveFlag = false;  // the dismiss wrapper must not run on a dead object
     LOGD("%p mPopup=%p",this,mPopup);
+    /* Unregister the observer BEFORE deleting it: it was registered on the
+     * adapter (setAdapter), and a plain delete leaves the freed observer
+     * listed in a still-live adapter's observable — a later
+     * notifyDataSetChanged would call into freed memory (AOSP is GC-covered
+     * on both sides). OWNERSHIP CONTRACT: the adapter outlives this window
+     * — the owner frees it only after the views are gone — or detaches
+     * first via the public setAdapter(nullptr), which unregisters while
+     * the adapter is provably alive. */
+    if (mAdapter != nullptr && mObserver.onChanged) {
+        mAdapter->unregisterDataSetObserver(mObserver);
+    }
     delete mHandler;
     delete mPopup;
-    delete mObserver;
     delete mDropDownListHighlight;
 }
 
@@ -104,7 +110,13 @@ void ListPopupWindow::initPopupWindow(){
     mDropDownVerticalOffset = 0;
     mDropDownHorizontalOffset = 0;
     mPopup = nullptr;
-    mObserver = nullptr;
+    // The only member initPopupWindow used to miss — and the one the
+    // observer-migration guards read first (setAdapter's unregister check,
+    // and the dtor's): an uninitialised mAdapter made every fresh window's
+    // first setAdapter branch on garbage (valgrind: conditional jump on
+    // uninitialised value at listpopupwindow.cc setAdapter).
+    mAdapter = nullptr;
+    mObserver = DataSetObserver();
     mPromptView = nullptr;
     mDropDownList = nullptr;
     mDropDownAnchorView = nullptr;
@@ -136,13 +148,30 @@ void ListPopupWindow::initPopupWindow(){
 }
 
 void ListPopupWindow::setAdapter(Adapter*adapter){
-    if( mObserver == nullptr){
-        mObserver = new PopupDataSetObserver(this);
-    } else if( mAdapter!=nullptr){
+    /* Former PopupDataSetObserver, as value-semantic callbacks: data change
+     * re-shows a showing popup (resize), invalidation dismisses it. The
+     * unregister uses EventSet identity against the copy stored by the
+     * previous adapter. */
+    if( mAdapter!=nullptr && static_cast<bool>(mObserver)){
         mAdapter->unregisterDataSetObserver(mObserver);
     }
     mAdapter = adapter;
-    if(adapter) adapter->registerDataSetObserver(mObserver);
+    if(adapter){
+        mObserver = DataSetObserver();
+        /* The registered copy outlives this window inside the adapter's
+         * EventSet (value semantics — 28ad8dc8d): if the popup dies without
+         * unregistering (teardown ordering, or the host freed the data
+         * adapter first, where an unregister-forward would itself fault),
+         * a later data change fires this stale copy. Guard it with the
+         * shared alive flag — same pattern as the dismiss wrapper — so a
+         * stale copy is a no-op instead of a use-after-free on `this`. */
+        auto alive = mAliveFlag;
+        mObserver.onChanged     = [alive, this]{ if(!*alive) return; if(isShowing()) show(); };
+        mObserver.onInvalidated = [alive, this]{ if(!*alive) return; dismiss(); };
+        adapter->registerDataSetObserver(mObserver);
+    } else {
+        mObserver = DataSetObserver();
+    }
     if(mDropDownList)
         mDropDownList->setAdapter(mAdapter);
 }
@@ -157,6 +186,7 @@ int ListPopupWindow::getPromptPosition()const{
 
 void ListPopupWindow::setModal(bool modal) {
      mModal = modal;
+     mPopup->setFocusable(modal);   // AOSP ListPopupWindow.setModal parity (android-36:298-301)
      mPopup->setFocusable(modal);
 }
 
@@ -227,11 +257,13 @@ void ListPopupWindow::setHorizontalOffset(int offset) {
 }
 
 int ListPopupWindow::getVerticalOffset() const{
+    if (!mDropDownVerticalOffsetSet) return 0;   // 36:460
     return mDropDownVerticalOffset;
 }
 
 void ListPopupWindow::setVerticalOffset(int offset) {
     mDropDownVerticalOffset = offset;
+    mDropDownVerticalOffsetSet = true;   // 36:474
 }
 
 void ListPopupWindow::setEpicenterBounds(Rect bounds) {
@@ -272,7 +304,7 @@ int ListPopupWindow::getHeight() const{
 void ListPopupWindow::setHeight(int height) {
     if ((height < 0) && (LayoutParams::WRAP_CONTENT != height)
             && (LayoutParams::MATCH_PARENT != height)) {
-        throw "Invalid height. Must be a positive value, MATCH_PARENT, or WRAP_CONTENT.";
+        throw std::invalid_argument("Invalid height. Must be a positive value, MATCH_PARENT, or WRAP_CONTENT.");
     }
     mDropDownHeight = height;
 }
@@ -308,7 +340,14 @@ void ListPopupWindow::postShow(){
 }
 
 void ListPopupWindow::show() {
-     const int height = buildDropDown();
+    /* Dismiss unregisters our observer (see there); a re-show must observe
+     * again for the resize-on-change behavior. */
+    if (mAdapter != nullptr && !static_cast<bool>(mObserver)) {
+        mObserver.onChanged     = [this]{ if(isShowing()) show(); };
+        mObserver.onInvalidated = [this]{ dismiss(); };
+        mAdapter->registerDataSetObserver(mObserver);
+    }
+    const int height = buildDropDown();
 
      const bool noInputMethod = isInputMethodNotNeeded();
      mPopup->setWindowLayoutType(mDropDownWindowLayoutType);
@@ -409,6 +448,11 @@ void ListPopupWindow::dismiss() {
     // deferred-exit world needed (a re-show racing the dying decor) is gone —
     // the decor is already removed by the time the wrapper runs.
     mPopup->dismiss();
+    /* The dismissal contract (the borrowed-adapter test's): at
+     * teardown-complete everything is still alive, and the host may free a
+     * borrowed adapter right after onDismiss — so unregister our observer
+     * HERE, not at destruction. show() re-registers on the next open. */
+    unregisterPopupObserver();
 }
 
 // Drop the borrowed adapter and our pointer to the drop-down list. The list
@@ -797,8 +841,10 @@ int ListPopupWindow::buildDropDown() {
         padding = mTempRect.top + mTempRect.height;
 
         // If we don't have an explicit vertical offset, determine one from
-        // the window background so that content will line up.
-        if (mDropDownVerticalOffset!=0){
+        // the window background so that content will line up. (36:1260: the
+        // SET flag, not a zero check — the old !=0 test stomped every
+        // explicit offset on show.)
+        if (!mDropDownVerticalOffsetSet){
             mDropDownVerticalOffset = -mTempRect.top;
         }
     } else {
@@ -815,18 +861,23 @@ int ListPopupWindow::buildDropDown() {
         return maxHeight + padding;
     }
 
+    /* Logical screen width (the app's rotated view), not the physical
+     * DisplayMetrics width — see View::getWindowVisibleDisplayFrame. */
+    View* anchorView = getAnchorView();
+    View* anchorRoot = (anchorView != nullptr) ? anchorView->getRootView() : nullptr;
+    const int logicalW = (anchorRoot && anchorRoot->getWidth() > 0)
+            ? anchorRoot->getWidth()
+            : mContext->getDisplayMetrics().widthPixels;
     int childWidthSpec;
     switch (mDropDownWidth) {
     case LayoutParams::WRAP_CONTENT:
         childWidthSpec = MeasureSpec::makeMeasureSpec(
-                mContext->getDisplayMetrics().widthPixels
-                       - (mTempRect.left + mTempRect.width),
+                logicalW - (mTempRect.left + mTempRect.width),
                 MeasureSpec::AT_MOST);
         break;
     case LayoutParams::MATCH_PARENT:
         childWidthSpec = MeasureSpec::makeMeasureSpec(
-                mContext->getDisplayMetrics().widthPixels
-                        - (mTempRect.left + mTempRect.width),
+                logicalW - (mTempRect.left + mTempRect.width),
                 MeasureSpec::EXACTLY);
         break;
     default:

@@ -42,7 +42,12 @@ struct PackageEntry {
     long installTime = 0;      // time(nullptr) at install
 
     std::string exePath() const { return codePath + "/" + exeName; }
-    std::string pakPath() const { return codePath + "/" + exeName + ".pak"; }
+    // The resource payload beside the binary; apk-only installs (no exeName)
+    // stage the payload itself as base.apk — AOSP's installed-payload name.
+    std::string pakPath() const {
+        return codePath + "/" + (exeName.empty() ? std::string("base.apk")
+                                                 : exeName + ".pak");
+    }
 };
 
 // What pm can learn from a bundle pak without starting an App: the compiled

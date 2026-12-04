@@ -12,7 +12,6 @@ find_package(Freetype REQUIRED)
 find_package(HarfBuzz)
 find_package(EXPAT REQUIRED)
 find_package(Cairo REQUIRED)
-find_package(UniBreak REQUIRED)
 find_package(RTAUDIO)
 find_package(Pthread)
 find_package(GIF)
@@ -42,7 +41,6 @@ option(ENABLE_TRANSITION "Enable Transition scene animation" ON)
 option(ENABLE_FLEXBOXLAYOUT "Enable FlexboxLayout(use ConstraintLayout instead)" OFF)
 option(ENABLE_COORDINATORLAYOUT "Enable CoordinatorLayout(use MotionLayout instead)" ON)
 option(ENABLE_CONSTRAINTLAYOUT "Enable ConstraintLayout(contains MotionLayout)" ON)
-option(ENABLE_I18N "Enable I18N" ON)
 option(ENABLE_MENU "Enable MENU(Experience)" ON)
 option(ENABLE_WEARABLE_WIDGETS "Enable wearable Widgets(Experience)" ON)
 option(ENABLE_KPLOT "Enable QT KPlot " ON)
@@ -70,7 +68,6 @@ list(APPEND CDROID_PRIVATE_DEPLIBS
     ${PNG_LIBRARIES}
     ${ZIP_LIBRARIES}
     ${EXPAT_LIBRARIES}
-    ${UNIBREAK_LIBRARIES}
     ${Iconv_LIBRARIES}
 )
 
@@ -110,6 +107,7 @@ list(APPEND CDROID_DEPINCLUDES
     ${ZIP_INCLUDE_DIRS}
     ${EXPAT_INCLUDE_DIRS}
     ${CAIRO_INCLUDE_DIRS}
+    ${FREETYPE_INCLUDE_DIRS}
     ${HARFBUZZ_INCLUDE_DIRS}
 )
 

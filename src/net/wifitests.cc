@@ -15,6 +15,7 @@
 #include <macaddress.h>
 #include <natcontroller.h>
 #include <wifi/hostapdclient.h>
+#include <wifi/wifimanager.h>
 #include <wifi/softapcapability.h>
 #include <wifi/softapconfigstore.h>
 #include <wifi/softapconfiguration.h>
@@ -792,6 +793,71 @@ static void testHostapdChannelAutoSelect() {
     unlink(path.c_str());
 }
 
+/* --- empty-scan watchdog bench (da1a26e01) ---------------------------------
+ * Bench, not a hermetic test: it needs the event-injection fake wpa daemon
+ * (/tmp/fake-wpa-ctrl.py /tmp/wpa-fake/wlan0) and self-skips without it, so
+ * CI stays hermetic. Two chained runs demonstrate the whole recovery
+ * contract: arm-on-two-empty-reads -> SCAN wait -> bounce -> "still empty"
+ * stderr probe; then an immediate re-arm inside the 60 s bounce window
+ * trips the rate-limit probe, and restoring the scan source mid-chain flips
+ * the same chain to the SCAN-cure verdict. Watch the process stderr for
+ * "empty-scan watchdog" lines. */
+static void testEmptyScanWatchdogBench() {
+    const char* kFakeSock = "/tmp/wpa-fake/wlan0";
+    const char* kScanSize = "/tmp/wpa-fake/wlan0.scansize";
+    const char* kStatus = "/tmp/wpa-fake/wlan0.status";
+    if (access(kFakeSock, F_OK) != 0) {
+        printf("watchdog bench: SKIP (no fake wpa at %s)\n", kFakeSock);
+        return;
+    }
+    setenv("WPA_CTRL_PATH", "/tmp/wpa-fake/wlan0", 1);   /* the SOCKET path,
+        wpa_cli-style — not the directory (defaultCtrlPath semantics) */
+    setenv("CDROID_DATA_DIR", "/tmp/wifi-watchdog-bench", 1);
+    mkdir("/tmp/wifi-watchdog-bench", 0755);   /* sandbox the config store */
+
+    /* Unassociated station (the fake's bench recipe): no bssid/ip lines,
+     * wpa_state=SCANNING — so the healthy-association guard stays OFF and
+     * the full chain (with the bounce leg) can be exercised. */
+    FILE* f = fopen(kStatus, "w");
+    CHECK(f != nullptr);
+    if (f != nullptr) {
+        fputs("freq=2412\nssid=HUAWEI-houzh\nid=0\nmode=station\n"
+              "wpa_state=SCANNING\naddress=02:00:00:00:00:00\n", f);
+        fclose(f);
+    }
+
+    cdroid::WifiManager& wm = cdroid::WifiManager::getInstance();
+    CHECK(wm.setWifiEnabled(true));
+    CHECK(wm.getWifiState() == cdroid::WifiManager::WIFI_STATE_ENABLED);
+    /* gate: the watchdog only counts empties with known networks */
+    CHECK(!wm.getConfiguredNetworks().empty());
+
+    /* Act 1 — full chain: inject the AIC symptom (empty scan list), refresh
+     * twice, let the chain run to its end: SCAN -> 3 s -> still empty ->
+     * bounce (ioctl no-op on x64, no wlan0) -> 1 s -> SCAN -> 3 s ->
+     * "still empty after bounce" stderr probe. */
+    f = fopen(kScanSize, "w");
+    CHECK(f != nullptr);
+    if (f != nullptr) { fputs("0\n", f); fclose(f); }
+    (void)wm.getScanResults();
+    (void)wm.getScanResults();          /* second empty read arms the chain */
+    sleep(10);
+    CHECK(wm.getScanResults().empty()); /* still empty: scansize still 0 */
+
+    /* Act 2 — rate limit + SCAN cure: re-arm immediately (inside the 60 s
+     * bounce window): the chain logs the rate-limit stderr probe, and this
+     * time the scan source is restored mid-chain so the SAME chain ends
+     * with the SCAN-cure verdict. */
+    (void)wm.getScanResults();
+    (void)wm.getScanResults();          /* arms chain 2 */
+    sleep(1);                           /* mid chain-2's first SCAN wait */
+    unlink(kScanSize);                  /* restore: the fake serves 5 rows */
+    sleep(9);                           /* chain 2 completes recovered */
+    CHECK(!wm.getScanResults().empty());
+
+    wm.setWifiEnabled(false);
+}
+
 static void testNatControllerRules() {
     /* rule builders: exact netd-style wording */
     CHECK_EQ(cdroid::NatController::masqueradeRule("eno1"),
@@ -835,6 +901,7 @@ int main() {
     testSoftApConfigStore();
     testHostapdChannelAutoSelect();
     testNatControllerRules();
+    testEmptyScanWatchdogBench();
     printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures;
 }

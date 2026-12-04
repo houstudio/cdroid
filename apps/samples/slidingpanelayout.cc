@@ -3,6 +3,7 @@
 #include <widget/cdwindow.h>
 #include <widget/linearlayout.h>
 #include <widget/slidingpanelayout.h>
+using namespace cdroid;
 
 int main(int argc,const char*argv[]){
     App app(argc,argv);

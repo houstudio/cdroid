@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_VISIBILITY_H__
 #define __CDROID_TRANSITION_VISIBILITY_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -38,13 +39,13 @@ class Animator;
  * end scenes. Ported from android-36 android.transition.Visibility. Intended as a base
  * for subclasses (Fade, Slide, Explode) which override onAppear/onDisappear.
  */
-class Visibility: public Transition {
+class CDROID_PUBLIC_API Visibility: public Transition {
   public:
     static constexpr int MODE_IN  = 0x1;
     static constexpr int MODE_OUT = 0x2;
 
     Visibility() = default;
-    Visibility(Context* context, AttributeSet* attrs): Transition(context, attrs) {}
+    Visibility(Context* context, AttributeSet* attrs);   // parses transitionVisibilityMode
 
     void setSuppressLayout(bool suppress);
     void setMode(int mode);

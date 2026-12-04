@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __DEFAULT_ITEM_ANIMATOR_H__
 #define __DEFAULT_ITEM_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/simpleitemanimator.h>
 
 namespace cdroid{
-class DefaultItemAnimator:public SimpleItemAnimator {
+class CDROID_PUBLIC_API DefaultItemAnimator:public SimpleItemAnimator {
 private:
-    static constexpr bool _Debug = true;
+    static constexpr bool _Debug = false;
     static const TimeInterpolator* sDefaultInterpolator;
 protected:
     class MoveInfo;
@@ -94,7 +95,10 @@ public:
     void endAnimation(RecyclerView::ViewHolder& item)override;
     bool isRunning()override;
     void endAnimations()override;
-    bool canReuseUpdatedViewHolder(RecyclerView::ViewHolder& viewHolder,std::vector<Object*>& payloads)override;
+    /* Java has no name hiding: the 1-arg overload stays visible next to the
+     * 2-arg override, and super's 2-arg dispatches virtually into it. */
+    using SimpleItemAnimator::canReuseUpdatedViewHolder;
+    bool canReuseUpdatedViewHolder(RecyclerView::ViewHolder& viewHolder,std::vector<void*>& payloads)override;
 };
 }
 #endif/*__DEFAULT_ITEM_ANIMATOR_H__*/

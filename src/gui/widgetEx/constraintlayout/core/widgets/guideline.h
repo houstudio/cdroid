@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_GUIDELINE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_GUIDELINE_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <unordered_map>
@@ -37,7 +38,7 @@ class LinearSystem;
 
 namespace clcore {
 
-class Guideline : public ConstraintWidget {
+class CDROID_PUBLIC_API Guideline : public ConstraintWidget {
   public:
     static const int HORIZONTAL = 0;
     static const int VERTICAL   = 1;

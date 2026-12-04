@@ -125,7 +125,13 @@ private:
     // Fragment and replaced R.id.fragment_container with it (see header note).
     void onNavItemSelected(int pos) {
         ViewGroup* container = (ViewGroup*)findViewById(weardemos::R::id::fragment_container);
-        container->removeAllViews();
+        // Upstream replaces the fragment and GC reclaims the old view tree;
+        // removeAllViews only detaches — free the replaced tree here.
+        for (int i = container->getChildCount() - 1; i >= 0; i--) {
+            View* child = container->getChildAt(i);
+            container->removeView(child);
+            delete child;
+        }
         LayoutInflater::from(getContext())->inflate(mNavItems[pos].mLayoutResId, container, true);
     }
 };

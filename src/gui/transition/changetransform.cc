@@ -4,6 +4,8 @@
  * (LGPL 2.1+) — ported from android-36 android.transition.ChangeTransform.
  *********************************************************************************/
 #include <transition/changetransform.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
+#include <widget/framework_styleable.h>
 
 #include <animation/animator.h>
 #include <animation/valueanimator.h>
@@ -17,6 +19,18 @@
 #include <transition/transitionlisteneradapter.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeTransform, "android.transition.ChangeTransform");
+
+
+ChangeTransform::ChangeTransform(Context* context, AttributeSet* attrs)
+    : Transition(context, attrs) {
+    // android-36 ChangeTransform(Context, AttributeSet): reparent flags.
+    auto a = context->obtainStyledAttributes(attrs,
+            internal::R::styleable::ChangeTransform);
+    setReparent(a->getBoolean(internal::R::styleable::ChangeTransform_reparent, true));
+    setReparentWithOverlay(a->getBoolean(
+            internal::R::styleable::ChangeTransform_reparentWithOverlay, true));
+}
 
 namespace {
 
@@ -144,14 +158,18 @@ Animator* ChangeTransform::createAnimator(ViewGroup* sceneRoot,
     setIdentityTransforms(view);
 
     ValueAnimator* anim = ValueAnimator::ofFloat({0.0f, 1.0f});
-    anim->addUpdateListener([view, startMatrix, endMatrix](ValueAnimator& a) {
+    // No-GC seam: liveness guards on every raw view capture (fade.cc pattern).
+    std::weak_ptr<bool> viewAlive = view->getAliveFlag();
+    anim->addUpdateListener([view, viewAlive, startMatrix, endMatrix](ValueAnimator& a) {
+        if (!viewAlive.lock()) return;
         float f = a.getAnimatedFraction();
         Cairo::Matrix m = lerpMatrix(startMatrix, endMatrix, f);
         view->setAnimationMatrix(&m); // no-op on cairo (property transforms are the render path)
     });
     Animator::AnimatorListener listener;
     bool useOverlay = mUseOverlay;
-    listener.onAnimationEnd = [view, transforms, useOverlay, sceneRoot, startValues, endValues, handleParentChange, this](Animator&, bool) {
+    listener.onAnimationEnd = [view, viewAlive, transforms, useOverlay, sceneRoot, startValues, endValues, handleParentChange, this](Animator&, bool) {
+        if (!viewAlive.lock()) return;
         view->setAnimationMatrix(nullptr);
         transforms.restore(view);
         if (handleParentChange && useOverlay) {
@@ -162,10 +180,13 @@ Animator* ChangeTransform::createAnimator(ViewGroup* sceneRoot,
             GhostView* ghost = GhostView::addGhost(view, sceneRoot, &localEnd);
             if (ghost != nullptr) {
                 View* startView = startValues->view;
+                std::weak_ptr<bool> startViewAlive = startView ? startView->getAliveFlag()
+                                                               : std::weak_ptr<bool>();
                 Transition::TransitionListener gl;
-                gl.onTransitionEnd = [view, startView](Transition&) {
+                gl.onTransitionEnd = [view, viewAlive, startView, startViewAlive](Transition&) {
+                    if (!viewAlive.lock()) return;
                     GhostView::removeGhost(view);
-                    startView->setTransitionAlpha(1);
+                    if (startViewAlive.lock()) startView->setTransitionAlpha(1);
                 };
                 gl.onTransitionPause = [ghost](Transition&) {
                     ghost->setVisibility(View::INVISIBLE);

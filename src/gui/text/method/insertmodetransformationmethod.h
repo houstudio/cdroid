@@ -11,13 +11,14 @@
  */
 #ifndef CDROID_INSERTMODE_TRANSFORMATION_METHOD_H
 #define CDROID_INSERTMODE_TRANSFORMATION_METHOD_H
+#include <core/cdroidefs.h>
 
 #include <text/method/transformationmethod.h>
 #include <text/textwatcher.h>
 
 namespace cdroid {
 
-class InsertModeTransformationMethod
+class CDROID_PUBLIC_API InsertModeTransformationMethod
         : public TransformationMethod, public TextWatcher {
 public:
     InsertModeTransformationMethod(int offset, bool singleLine, TransformationMethod* oldMethod);

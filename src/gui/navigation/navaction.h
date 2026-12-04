@@ -1,3 +1,4 @@
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Copyright (C) [2019] [houzh@msn.com]
  *
@@ -18,7 +19,7 @@
 namespace cdroid{
 class NavOptions;
 
-class NavAction {
+class CDROID_PUBLIC_API NavAction {
 private:
     int mDestinationId;
     NavOptions*mNavOptions;

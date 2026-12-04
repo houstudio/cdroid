@@ -36,6 +36,13 @@ protected:
     }
 
     void TearDown() override {
+        // setLocale writes BOTH the Resources configuration and
+        // Locale::setDefault; restoring only the latter left the resource
+        // table on ru-RU (RatingBar's a11y description came out Russian in
+        // every later suite of a full battery).
+        Configuration config = App::getInstance().getResources().getConfiguration();
+        config.setLocales(LocaleList(mOriginalLocale, nullptr));
+        App::getInstance().getResources().updateConfiguration(&config, nullptr);
         Locale::setDefault(mOriginalLocale);
     }
 

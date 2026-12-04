@@ -240,8 +240,9 @@ void AccessibilityWindowInfo::setNumInstancesInUseCounter(int counter) {
 
 void AccessibilityWindowInfo::recycle() {
     clear();
-    sPool.release(this);
-    sNumInstancesInUse--;
+    sNumInstancesInUse--;   // static counter: safe to touch before the free
+    // AOSP rides the GC when the pool rejects the instance; C++ must free it.
+    if (!sPool.release(this)) delete this;
 }
 
 /*int AccessibilityWindowInfo::describeContents() {

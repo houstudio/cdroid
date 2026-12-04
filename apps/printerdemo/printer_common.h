@@ -12,11 +12,17 @@
 #include "printer_viewmodel.h"
 
 namespace cdroid {
+class Context;
 class NavController;
 class Fragment;
 } // namespace cdroid
 
 cdroid::NavController* navControllerOf(cdroid::Fragment* f);
+
+/* Theme-aware color resolve (Resources.Theme.obtainStyledAttributes): resolves
+ * a ?attr against the live theme so code-built views survive the dark theme —
+ * hardcoded palette values would vanish on the dark card background. */
+uint32_t themedColor(cdroid::Context& ctx, uint32_t attrId, uint32_t fallback);
 
 printerdemo::PrinterViewModel* sharedPrinterVM(cdroid::Fragment* f);
 

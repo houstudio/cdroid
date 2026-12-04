@@ -21,6 +21,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_METRICS_H__
 #define __CONSTRAINTLAYOUT_CORE_METRICS_H__
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <string>
@@ -32,7 +33,7 @@ namespace cdroid {
  * Utility class to track metrics during the system resolution.
  * Ported verbatim from androidx.constraintlayout.core.Metrics.
  */
-class Metrics {
+class CDROID_PUBLIC_API Metrics {
   public:
     int64_t measuresWidgetsDuration = 0;  // time spent in child measures (ns)
     int64_t measuresLayoutDuration  = 0;  // time spent in child measures (ns)

@@ -315,7 +315,8 @@ std::string Nl80211Radio::buildCapabilitiesString(
     };
 
     std::string caps;
-    if (const auto* rsn = findIe(ies, IE_RSN); rsn && rsn->bytes.size() >= 2) {
+    const auto* rsn = findIe(ies, IE_RSN);
+    if (rsn && rsn->bytes.size() >= 2) {
         const std::string token = renderSecurity(rsn->bytes.data(), rsn->bytes.size(), "WPA2");
         if (!token.empty()) caps += "[" + token + "]";
     }
@@ -345,11 +346,13 @@ void Nl80211Radio::applyScanEnhancements(ScanResult& result) {
     }
     /* channel width: HT operation secondary offset then the VHT operation
      * width field (AOSP InformationElementUtil derivation). */
-    if (const auto* htOp = findIe(ies, IE_HT_OP); htOp && htOp->bytes.size() >= 2) {
+    const auto* htOp = findIe(ies, IE_HT_OP);
+    if (htOp && htOp->bytes.size() >= 2) {
         if (((htOp->bytes[1] >> 2) & 0x3) != 0)
             result.channelWidth = ScanResult::CHANNEL_WIDTH_40MHZ;
     }
-    if (const auto* vhtOp = findIe(ies, IE_VHT_OP); vhtOp && vhtOp->bytes.size() >= 3) {
+    const auto* vhtOp = findIe(ies, IE_VHT_OP);
+    if (vhtOp && vhtOp->bytes.size() >= 3) {
         const int width = vhtOp->bytes[0];
         const int seg0 = vhtOp->bytes[1];
         const int seg1 = vhtOp->bytes[2];
@@ -499,6 +502,59 @@ std::vector<ScanResult> Nl80211Radio::getScanResults(const std::string& iface) {
         if (done) break;
     }
     return results;
+}
+
+bool Nl80211Radio::setInterfaceUp(const std::string& iface, bool up,
+        std::string* error) {
+    /* RTM_NEWLINK with the IFF_UP bit — the same request `ip link set
+     * DEV up/down` issues (ifinfomsg.ifi_change = IFF_UP). */
+    if (iface.empty()) {
+        if (error) *error = "empty interface name";
+        return false;
+    }
+    const int fd = ::socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
+    if (fd < 0) {
+        if (error) *error = std::string("NETLINK_ROUTE socket: ") + strerror(errno);
+        return false;
+    }
+    struct {
+        nlmsghdr nl;
+        ifinfomsg ifi;
+        char pad[64];
+    } req{};
+    req.nl.nlmsg_len = NLMSG_LENGTH(sizeof(req.ifi));
+    req.nl.nlmsg_type = RTM_NEWLINK;
+    req.nl.nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK;
+    req.nl.nlmsg_seq = 1;
+    req.ifi.ifi_family = AF_UNSPEC;
+    req.ifi.ifi_index = static_cast<int>(if_nametoindex(iface.c_str()));
+    req.ifi.ifi_change = IFF_UP;
+    req.ifi.ifi_flags = up ? IFF_UP : 0;
+    bool ok = false;
+    if (req.ifi.ifi_index != 0
+            && ::send(fd, &req, req.nl.nlmsg_len, 0) == static_cast<ssize_t>(req.nl.nlmsg_len)) {
+        /* The ACK carries the verdict: 0 for success, an nlmsgerr with the
+         * kernel's errno otherwise. */
+        char buf[4096];
+        ssize_t len = ::recv(fd, buf, sizeof(buf), 0);
+        for (const nlmsghdr* nh = reinterpret_cast<const nlmsghdr*>(buf);
+                NLMSG_OK(nh, static_cast<unsigned>(len));
+                nh = NLMSG_NEXT(nh, len)) {
+            if (nh->nlmsg_type == NLMSG_ERROR) {
+                const nlmsgerr* err = reinterpret_cast<const nlmsgerr*>(NLMSG_DATA(nh));
+                ok = err->error == 0;
+                if (!ok && error) *error = std::string("RTM_NEWLINK: ") + strerror(-err->error);
+                break;
+            }
+            if (nh->nlmsg_type == NLMSG_DONE) break;
+        }
+    } else if (error) {
+        *error = req.ifi.ifi_index == 0
+                ? "if_nametoindex: " + iface + ": no such interface"
+                : std::string("send: ") + strerror(errno);
+    }
+    ::close(fd);
+    return ok;
 }
 
 WifiRadioData* WifiRadioData::create() {

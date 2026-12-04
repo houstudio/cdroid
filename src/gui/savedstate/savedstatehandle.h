@@ -1,5 +1,6 @@
 #ifndef __SAVEDSTATEHANDLE_H__
 #define __SAVEDSTATEHANDLE_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.SavedStateHandle. A key-value store passed to a ViewModel
  * so its state persists across process death. Backed by the stage-1 SavedState (map<string,
@@ -11,7 +12,7 @@
 namespace cdroid{
 namespace savedstate{
 
-class SavedStateHandle{
+class CDROID_PUBLIC_API SavedStateHandle{
 public:
     SavedStateHandle() = default;
     explicit SavedStateHandle(SavedState* state){ if(state) mData.putAll(*state); }

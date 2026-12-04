@@ -15,13 +15,14 @@
  */
 #ifndef __BUBBLE_CHART_H__
 #define __BUBBLE_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <widget/achart/chart/xychart.h>
 namespace cdroid{
 /**
  * The bubble chart rendering class.
  */
-class BubbleChart :public XYChart {
+class CDROID_PUBLIC_API BubbleChart :public XYChart {
     /** The constant to identify this chart type. */
 private:
     /** The legend shape width. */

@@ -17,6 +17,7 @@
 */
 #include <widgetEx/wear/wearabledraweractionview.h>
 #include <widgetEx/wear/wearabledraweractionmenu.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <widgetEx/wear/resourcesutil.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
@@ -125,7 +126,7 @@ WearableActionDrawerView::WearableActionDrawerView(Context* context, const Attri
 
     mActionList = new RecyclerView(context);
     mActionList->setId((int) internal::R::id::action_list);
-    mActionList->setLayoutManager(std::make_unique<LinearLayoutManager>(context));
+    mActionList->setLayoutManager(new LinearLayoutManager(context));
     mActionListAdapter = new ActionListAdapter(*this, getMenu());
     // Do not bind the mActionListAdapter to the action list here. We will bind it when/if the
     // drawer is first opened to avoid the inflation cost in the case that the drawer is never
@@ -137,6 +138,13 @@ WearableActionDrawerView::~WearableActionDrawerView() {
     // Upstream relies on GC. CDROID: the adapter and the menu are owned here. updatePeekIcons
     // may have detached mActionList (setDrawerContent(nullptr) removes without deleting), so
     // free it only when no parent owns it.
+    // Sever the binding before freeing the adapter: the base-class dtor below
+    // deletes the view tree, and the list's teardown walk (removeAndRecycleAll
+    // -> dispatchChildDetached) calls back into its adapter per row. Same
+    // order unbindPreferences-style teardown uses: setAdapter(null), then free.
+    if (mActionList != nullptr) {
+        mActionList->setAdapter(static_cast<RecyclerView::Adapter*>(nullptr));
+    }
     delete mActionListAdapter;
     delete mMenu;
     if (mActionList != nullptr && mActionList->getParent() == nullptr) {

@@ -18,6 +18,7 @@
 #include <widgetEx/recyclerview/gridlayoutmanager.h>
 #include <widgetEx/recyclerview/orientationhelper.h>
 #include <core/build.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 
 namespace cdroid{
@@ -28,7 +29,6 @@ GridLayoutManager::GridLayoutManager(Context* context,const AttributeSet* pAttrs
     Properties properties = getProperties(context, pAttrs, defStyleAttr, defStyleRes);
     mSpanSizeLookup = new DefaultSpanSizeLookup();
     setSpanCount(properties.spanCount);
-    mPendingSpanCountChange = false;
 }
 
 GridLayoutManager::GridLayoutManager(Context* context, int spanCount)
@@ -575,13 +575,14 @@ void GridLayoutManager::onItemsRemoved(RecyclerView& recyclerView, int positionS
 }
 
 void GridLayoutManager::onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,
-        Object* payload) {
+        void* payload) {
     mSpanSizeLookup->invalidateSpanIndexCache();
     mSpanSizeLookup->invalidateSpanGroupIndexCache();
 }
 
 void GridLayoutManager::onItemsMoved(RecyclerView& recyclerView, int from, int to, int itemCount) {
     mSpanSizeLookup->invalidateSpanIndexCache();
+    mSpanSizeLookup->invalidateSpanGroupIndexCache();
 }
 
 GridLayoutManager::LayoutParams* GridLayoutManager::generateDefaultLayoutParams()const {
@@ -609,6 +610,12 @@ bool GridLayoutManager::checkLayoutParams(const RecyclerView::LayoutParams* lp)c
 }
 
 void GridLayoutManager::setSpanSizeLookup(SpanSizeLookup* spanSizeLookup) {
+    /* Guarded takeover (the dtor deletes - survey cat-1): free the displaced
+     * lookup, identity-guarded; note the ctor-installed DefaultSpanSizeLookup
+     * is heap too, so every re-set leaked it before. */
+    if (mSpanSizeLookup != spanSizeLookup) {
+        delete mSpanSizeLookup;
+    }
     mSpanSizeLookup = spanSizeLookup;
 }
 
@@ -683,7 +690,10 @@ int GridLayoutManager::findPositionOfLastItemOnARowAboveForHorizontalGrid(int st
     // ... the generated map - {0 -> 6, 1 -> 6, 2 -> 7} - can be used to scroll left from,
     // say, "3" (adapter position 2) in the third row to "7" (adapter position 6) on the
     // second row, and then to "5" (adapter position 4).
-    std::map<int,int> rowToLastItemPositionMap;
+    /* Java uses a reverse-order TreeMap + Map.put: keys iterate descending
+     * (nearest row above first) and put OVERWRITES (last item of the row
+     * wins). std::greater + operator[] reproduces both. */
+    std::map<int,int,std::greater<int>> rowToLastItemPositionMap;
     for (int position = 0; position < getItemCount(); position++) {
         std::set<int> rows = getRowIndices(position);
         for (int row: rows) {
@@ -694,7 +704,7 @@ int GridLayoutManager::findPositionOfLastItemOnARowAboveForHorizontalGrid(int st
                 }*/
                 return INVALID_POSITION;
             }
-            rowToLastItemPositionMap.insert({row, position});
+            rowToLastItemPositionMap[row] = position;  // overwrite: last item wins
         }
     }
 
@@ -916,7 +926,7 @@ View* GridLayoutManager::findReferenceChild(RecyclerView::Recycler& recycler, Re
 int GridLayoutManager::getSpanGroupIndex(RecyclerView::Recycler& recycler, RecyclerView::State& state,
         int viewPosition) {
     if (!state.isPreLayout()) {
-        return mSpanSizeLookup->getSpanGroupIndex(viewPosition, mSpanCount);
+        return mSpanSizeLookup->getCachedSpanGroupIndex(viewPosition, mSpanCount);
     }
     const int adapterPosition = recycler.convertPreLayoutPositionToPostLayout(viewPosition);
     if (adapterPosition == -1) {
@@ -926,7 +936,7 @@ int GridLayoutManager::getSpanGroupIndex(RecyclerView::Recycler& recycler, Recyc
         LOGW("Cannot find span size for pre layout position. ",viewPosition);
         return 0;
     }
-    return mSpanSizeLookup->getSpanGroupIndex(adapterPosition, mSpanCount);
+    return mSpanSizeLookup->getCachedSpanGroupIndex(adapterPosition, mSpanCount);
 }
 
 int GridLayoutManager::getSpanIndex(RecyclerView::Recycler& recycler, RecyclerView::State& state, int pos) {
@@ -1663,5 +1673,9 @@ int GridLayoutManager::LayoutParams::getSpanIndex()const{
 int GridLayoutManager::LayoutParams::getSpanSize()const{
     return mSpanSize;
 }
+
+// Registered where it lives (recyclerview.h's one-line macro; the registry
+// itself is the shared ClassLoader — see core/classloader.h).
+REGISTER_LAYOUTMANAGER(GridLayoutManager, "androidx.recyclerview.widget.GridLayoutManager");
 
 }/*endof namespace*/

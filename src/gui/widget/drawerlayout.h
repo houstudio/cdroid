@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __DRAWER_LAYOUT_H__
 #define __DRAWER_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <view/accessibility/accessibilityviewcommand.h>
 #include <widget/viewdraghelper.h>
 #include <widget/openable.h>
 namespace cdroid{
 
-class DrawerLayout:public ViewGroup, public Openable{
+class CDROID_PUBLIC_API DrawerLayout:public ViewGroup, public Openable{
 public:
     static constexpr int STATE_IDLE = ViewDragHelper::STATE_IDLE;
     static constexpr int STATE_DRAGGING = ViewDragHelper::STATE_DRAGGING;
@@ -285,6 +286,11 @@ public:
     bool isDrawerOpen(int drawerGravity)const;
     bool isDrawerVisible(View* drawer)const;
     bool isDrawerVisible(int drawerGravity)const;
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    // androidx DrawerLayout.java:2032/:1999 — protected upstream, public here
+    // with the View base's convention (CTS drives them directly).
+    Parcelable* onSaveInstanceState()override;
+    void onRestoreInstanceState(Parcelable& state)override;
     // androidx.customview.widget.Openable: open()/close() act on the drawer
     // matching the default (start) gravity.
     void open() override;
@@ -294,6 +300,33 @@ public:
     bool onKeyDown(int keyCode, KeyEvent& event)override;
     bool onKeyUp(int keyCode, KeyEvent& event)override;
     void addView(View* child, int index, ViewGroup::LayoutParams* params)override;
+};
+
+/* androidx DrawerLayout.SavedState (DrawerLayout.java:2093): the open
+ * drawer's gravity and the four lock modes that survive save/restore. */
+class CDROID_PUBLIC_API DrawerLayout::SavedState:public AbsSavedState {
+public:
+    int openDrawerGravity = Gravity::NO_GRAVITY;
+    int lockModeLeft = 0;
+    int lockModeRight = 0;
+    int lockModeStart = 0;
+    int lockModeEnd = 0;
+    explicit SavedState(Parcelable* superState) : AbsSavedState(superState) {}
+    explicit SavedState(Parcel& in) : AbsSavedState(in) {
+        openDrawerGravity = in.readInt();
+        lockModeLeft = in.readInt();
+        lockModeRight = in.readInt();
+        lockModeStart = in.readInt();
+        lockModeEnd = in.readInt();
+    }
+    void writeToParcel(Parcel& dest, int flags)override{
+        AbsSavedState::writeToParcel(dest, flags);
+        dest.writeInt(openDrawerGravity);
+        dest.writeInt(lockModeLeft);
+        dest.writeInt(lockModeRight);
+        dest.writeInt(lockModeStart);
+        dest.writeInt(lockModeEnd);
+    }
 };
 
 }/*endof namespace*/

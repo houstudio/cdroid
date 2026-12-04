@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/layerdrawable.h>
 #include <drawable/ninepatchdrawable.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <cdlog.h>
 #include <limits.h>
@@ -583,6 +585,11 @@ void LayerDrawable::setDrawable(int index, Drawable* drawable){
     if (drawable != nullptr)
         drawable->setCallback(this);
 
+    /* Guarded takeover (ChildDrawable's dtor deletes - survey cat-1, item 4):
+     * free the displaced drawable after the hygiene above, identity-guarded. */
+    if (childDrawable->mDrawable != nullptr && childDrawable->mDrawable != drawable) {
+        delete childDrawable->mDrawable;
+    }
     childDrawable->mDrawable = drawable;
     mLayerState->invalidateCache();
     refreshChildPadding(index, childDrawable);    
@@ -1290,4 +1297,9 @@ void LayerDrawable::updateLayerFromTypedArray(ChildDrawable*layer,const TypedArr
     }
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(LayerDrawable, "layer-list")
+
 }
+

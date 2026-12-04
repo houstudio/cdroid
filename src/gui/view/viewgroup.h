@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_GROUPVIEW_H__
 #define __CDROID_GROUPVIEW_H__
+#include <core/cdroidefs.h>
 
 #include <view/view.h>
 #include <view/viewgroupoverlay.h>
@@ -25,7 +26,7 @@
 
 namespace cdroid {
 
-class ViewGroup : public View {
+class CDROID_PUBLIC_API ViewGroup : public View {
 private:
     static constexpr int FLAG_CLIP_CHILDREN   = 0x01;
     static constexpr int FLAG_CLIP_TO_PADDING = 0x02;
@@ -33,6 +34,10 @@ private:
     static constexpr int FLAG_RUN_ANIMATION   = 0x8;
     static constexpr int FLAG_ANIMATION_DONE  = 0x10;
     static constexpr int FLAG_PADDING_NOT_NULL= 0x20;
+    // android-36 ViewGroup.java:457 — set by overrideFrameRate's fan-out,
+    // cleared by setRequestedFrameRate; addView hands a propagated rate to
+    // late-arriving children while it is set.
+    static constexpr int FLAG_PROPAGATED_FRAME_RATE = 0x40000000;
 
     static constexpr int FLAG_ANIMATION_CACHE = 0x40;
     static constexpr int FLAG_OPTIMIZE_INVALIDATE  = 0x80;
@@ -101,29 +106,38 @@ private:
     View* mFocused;
     View* mDefaultFocus;
     View* mFocusedInCluster;
+    /** 36 ViewGroup.java:3442-3450 - mFocusedInCluster-first recursion. */
+    bool restoreFocusInClusterInternal(int direction);
     class LayoutTransition*mTransition;
-    std::vector<View*>mTransitioningViews;
-    std::vector<View*>mVisibilityChangingChildren;
-    std::vector<View*>mTransientViews;
-    std::vector<int>mTransientIndices;
+    void sweepDisappearingChildren();
+    // AOSP nullable ArrayLists — lazily allocated, null gates are AOSP semantics.
+    std::vector<View*>* mTransitioningViews = nullptr;
+    std::vector<View*>* mVisibilityChangingChildren = nullptr;
+    std::vector<View*>* mTransientViews = nullptr;
+    std::vector<int>* mTransientIndices = nullptr;
     int mChildCountWithTransientState;
     int mChildUnhandledKeyListeners;
-    bool mSuppressLayout;
-    bool mLayoutCalledWhileSuppressed;
-    bool mIsInterestedInDrag;
-    bool mHoveredSelf;
-    bool mTooltipHoveredSelf;
-    bool mPointerCapture;
+    bool mSuppressLayout;   // NOT packed: touched outside view/ (2 sites)
+    // Packed bools (uint8_t bitfield group — 4 bits of one byte); initGroup()
+    // zeroes all four, so no C++14 bitfield NSDMI is needed.
+    uint8_t mLayoutCalledWhileSuppressed : 1;
+    uint8_t mIsInterestedInDrag : 1;
+    uint8_t mHoveredSelf : 1;
+    uint8_t mTooltipHoveredSelf : 1;
+    bool mPointerCapture = false;   // NOT packed: touched outside view/. Java zero-default (window-level state: root's copy is authoritative)
     // Current frontmost child that can accept drag and lies under the drag location.
     // Used only to generate ENTER/EXIT events for pre-Nougat aps.
     View* mCurrentDragChild;
     DragEvent*mCurrentDragStartEvent;
-    Animation::AnimationListener mAnimationListener;
+    // AOSP holds both as null-until-set references (ViewGroup.java:162/216);
+    // plain function aggregates, lazily allocated. mLayoutTransitionListener
+    // (below) stays eager — AOSP news it at its field initializer (:7253).
+    std::unique_ptr<Animation::AnimationListener> mAnimationListener;
     LayoutTransition::TransitionListener mLayoutTransitionListener;
     class LayoutAnimationController* mLayoutAnimationController;
     class TouchTarget* mFirstTouchTarget;
     class HoverTarget* mFirstHoverTarget;
-    View* mTooltipHoverTarget;
+    View* mTooltipHoverTarget = nullptr;
     Transformation* mChildTransformation;
     void initGroup();
     void initFromAttributes(Context*,const AttributeSet*);
@@ -158,7 +172,13 @@ private:
     bool dispatchTransformedGenericPointerEvent(MotionEvent& event, View* child);
     bool dispatchTooltipHoverEvent(MotionEvent& event, View* child);
     void setTouchscreenBlocksFocusNoRefocus(bool touchscreenBlocksFocus);
+public:
+    /* AOSP ViewRootImpl.handlePointerCaptureChanged (:6483) - package-private
+     * there; public here because the port's Window IS the root group (no
+     * separate ViewRootImpl) and must drive it on window focus loss. */
     void handlePointerCaptureChanged(bool hasCapture);
+protected:
+
 
     void touchAccessibilityNodeProviderIfNeeded(View* child);
     void addInArray(View* child, int index);
@@ -179,14 +199,21 @@ protected:
     int mGroupFlags;
     int mPersistentDrawingCache;
     std::vector<View*> mChildren;
-    std::vector<View*> mDisappearingChildren;
-    std::set<View*> mChildrenInterestedInDrag;
+    // Removed-but-animating-out lot; entries are back-linked from View::mDisappearingHost.
+    std::vector<View*>* mDisappearingChildren = nullptr;
+    // AOSP nullable HashSet — lazily allocated at drag start, freed in ~ViewGroup.
+    std::set<View*>* mChildrenInterestedInDrag = nullptr;
     View* mAccessibilityFocusedHost;
     AccessibilityNodeInfo* mAccessibilityFocusedVirtualView;
+    /* Root-view damage accumulator, null until first write (Window::initWindow
+     * materializes it — a window IS its tree's root; the producers do too).
+     * AOSP ViewGroup holds no per-group Region: damage rides to
+     * ViewRootImpl.mDirty, and its own mInvalidateRegion (ViewGroup.java:177)
+     * is a lazy null RectF. */
     Cairo::RefPtr<Cairo::Region>mInvalidRgn;
     Transformation*mInvalidationTransformation;
     int64_t time_lastframe;
-    OnHierarchyChangeListener mOnHierarchyChangeListener;
+    std::unique_ptr<OnHierarchyChangeListener> mOnHierarchyChangeListener;
     bool getChildVisibleRect(View*child,Rect&r,Point*offset,bool forceParentCheck);
     virtual bool canAnimate()const;
     void setDefaultFocus(View* child);
@@ -226,6 +253,11 @@ protected:
     bool dispatchTooltipHoverEvent(MotionEvent& event)override;
     virtual bool onRequestFocusInDescendants(int direction,Rect* previouslyFocusedRect);
     virtual bool requestChildRectangleOnScreen(View* child,Rect& rectangle, bool immediate);
+    /* android-37.1 ViewParent.java:377 default method: the source-bearing
+     * face delegates onto the legacy virtual (the walk calls this one so
+     * overriding parents observe the source). */
+    virtual bool requestChildRectangleOnScreen(View* child,Rect& rectangle,
+            bool immediate, int source);
     virtual ActionMode* startActionModeForChild(View* child, const ActionMode::Callback& callback);
     virtual ActionMode* startActionModeForChild(View* child, const ActionMode::Callback& callback, int type);
     virtual bool onRequestSendAccessibilityEvent(View* child, AccessibilityEvent& event);
@@ -240,6 +272,16 @@ protected:
     void setChildrenDrawnWithCacheEnabled(bool enabled);
     bool isChildrenDrawingOrderEnabled()const;
     void setChildrenDrawingOrderEnabled(bool enabled);
+public:
+    /* android-36 ViewGroup.java:9528-9588 (@FlaggedApi
+     * FLAG_TOOLKIT_VIEWGROUP_SET_REQUESTED_FRAME_RATE_API): the override
+     * clears the propagation flag; propagateRequestedFrameRate drives
+     * overrideFrameRate down the subtree (respecting children that set
+     * their own rate unless forceOverride). */
+    void setRequestedFrameRate(float frameRate) override;
+    void propagateRequestedFrameRate(float frameRate, bool forceOverride);
+protected:
+    void overrideFrameRate(float frameRate, bool forceOverride) override;
     void setLayoutMode(int layoutMode,bool explicity);
 
     void attachViewToParent(View* child, int index, LayoutParams* params);
@@ -305,6 +347,9 @@ protected:
 
     void setAccessibilityFocus(View* view, AccessibilityNodeInfo* node);
 public:
+    // Keep View's public 0-arg hasFocusable() wrapper visible (the 2-arg
+    // protected override below would hide it otherwise).
+    using View::hasFocusable;
     ViewGroup(Context*ctx);   // AOSP ViewGroup(Context)
     ViewGroup(Context*ctx,const AttributeSet* attrs);
     ViewGroup(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
@@ -341,7 +386,7 @@ public:
     void unFocus(View* focused)override;
     void clearChildFocus(View* child);
     void clearFocus()override;
-    void focusableViewAvailable(View*);
+    virtual void focusableViewAvailable(View*);
     bool isShowingContextMenuWithCoords()const;
     virtual bool showContextMenuForChild(View* originalView);
     virtual bool showContextMenuForChild(View* originalView, float x, float y);
@@ -362,6 +407,9 @@ public:
     void setTouchscreenBlocksFocus(bool touchscreenBlocksFocus);
     virtual void setOnHierarchyChangeListener(const OnHierarchyChangeListener& listener);
     bool restoreFocusNotInCluster()override;
+    /** 36 ViewGroup.java:3428-3439 - cluster navigation may enter
+     *  touchscreenBlocksFocus groups (block lifted for the probe). */
+    bool restoreFocusInCluster(int direction)override;
     View*keyboardNavigationClusterSearch(View* currentCluster,int direction)override;
     bool requestFocus(int direction=FOCUS_DOWN,Rect*previouslyFocusedRect=nullptr)override;
     virtual bool requestLayoutDuringLayout(View* view);
@@ -369,6 +417,9 @@ public:
     int getChildCount()const;
     View*getChildAt(int idx)const;
     int indexOfChild(View* child)const;
+    /* ViewGroup's registry adds "childrenAlpha" (Material ChildrenAlphaProperty
+     * lineage — drives every child's alpha). Base resolution via the View chain. */
+    const Property* ofProperty(const std::string& propertyName) const override;
     void setChildrenDrawingCacheEnabled(bool);
     virtual bool onNestedPrePerformAccessibilityAction(View* target, int action, Bundle* args);
     bool isLayoutModeOptical()const;
@@ -408,9 +459,16 @@ public:
     void resetResolvedTextAlignment()override;
 
     Animation::AnimationListener getLayoutAnimationListener();
-    void setLayoutTransition(LayoutTransition*);
+    virtual void setLayoutTransition(LayoutTransition*);
     LayoutTransition*getLayoutTransition()const; 
     void clearDisappearingChildren();
+public:
+    // B1 no-GC counterpart (GC in AOSP keeps parked views reachable): erase a
+    // destroyed view from mDisappearingChildren. Called from ~View through the
+    // mDisappearingHost back-link so this list never holds a dead pointer —
+    // dispatchDraw renders it every frame and dispatchDetachedFromWindow walks
+    // it at teardown.
+    void unparkDisappearingView(View* view);
     void startViewTransition(View* view);
     void endViewTransition(View* view);
   
@@ -418,6 +476,17 @@ public:
     virtual void onViewRemoved(View* child);
     virtual ViewGroup*invalidateChildInParent(int* location,Rect& dirty);
     void invalidateChild(View*child,Rect&dirty);
+    /* AOSP ViewGroup.java:7340 — public void requestTransparentRegion(View
+     * child): mark the child and walk the chain up. A ViewRootImpl at the
+     * top would then make the window translucent; the port's chain ends at
+     * the Window root (no hw-surface translucency to switch) — the
+     * parent-chain propagation is the observable contract (and the
+     * PFLAG_REQUEST_TRANSPARENT_REGIONS consumption at viewgroup.cc:3531). */
+    virtual void requestTransparentRegion(View* child);
+    /* AOSP ViewGroup.java:6879 debug(int depth): the group dump — focused/
+     * default/cluster members first, then every child at depth+1 (the CTS
+     * recursion contract). */
+    void debug(int depth) override;
 
     virtual LayoutParams* generateLayoutParams(const AttributeSet& attrs)const;
     static int getChildMeasureSpec(int spec, int padding, int childDimension);
@@ -425,10 +494,14 @@ public:
     virtual void removeView(View* view);/*only remove view from children,no deleteion*/
     virtual void removeViewAt(int idx);
     virtual void removeAllViews();
+    // AOSP ViewGroup members are implicitly virtual; the port made this one
+    // non-virtual, so a RecyclerView receiving removeAllViewsInLayout() ran
+    // the raw ViewGroup strip (children erased without recycling) instead of
+    // an override. Signature-fidelity fix.
+    virtual void removeAllViewsInLayout();
     virtual void removeViews(int start, int count);
     virtual void removeViewInLayout(View* view);
     virtual void removeViewsInLayout(int start,int count);
-    void removeAllViewsInLayout();
     View* findViewTraversal(int)override;
     View* findViewByPredicateTraversal(const Predicate<View*>&predicate,View* childToSkip)override;
     View* findViewWithTagTraversal(void*tag)override;
@@ -458,6 +531,9 @@ public:
     void setMotionEventSplittingEnabled(bool split);
     bool isMotionEventSplittingEnabled()const; 
     bool dispatchKeyEvent(KeyEvent&)override;
+    /* AOSP ViewGroup.dispatchKeyEventPreIme (ViewGroup.java:1963): walk the
+     * focus path to the focused view before normal dispatch. */
+    bool dispatchKeyEventPreIme(KeyEvent& event)override;
     bool dispatchKeyShortcutEvent(KeyEvent&)override;
     bool dispatchDragEvent(DragEvent& event)override;
     bool dispatchTrackballEvent(MotionEvent& event)override;
@@ -467,7 +543,7 @@ public:
     bool dispatchTouchEvent(MotionEvent& event)override;
     bool dispatchHoverEvent(MotionEvent&event)override;
     void dispatchWindowFocusChanged(bool hasFocus)override;
-    void addTouchables(std::vector<View*>&)override;
+    void addTouchables(std::vector<View*>&) const override;
     void dispatchDisplayHint(int hint)override;
     bool isTransitionGroup()const;
     void setTransitionGroup(bool isTransitionGroup);
@@ -483,16 +559,21 @@ public:
     virtual void dispatchInvalidateOnAnimation(View* view);
     virtual void dispatchInvalidateRectOnAnimation(View*,const Rect&);
     virtual void dispatchInvalidateDelayed(View*,long delay);
-    virtual void dispatchInvalidateRectDelayed(const AttachInfo::InvalidateInfo*,long delay);
+    virtual void dispatchInvalidateRectDelayed(AttachInfo::InvalidateInfo*,long delay);
     virtual void cancelInvalidate(View* view);
     //ViewRootImpl
-    void requestPointerCapture(bool);
+    /* AOSP ViewRootImpl.requestPointerCapture(boolean) (:6472) - the window
+     * side capture machinery. Ported on ViewGroup because the Window IS the
+     * root view (no separate ViewRootImpl). Renamed ...Internal so it stops
+     * name-hiding View::requestPointerCapture()/releasePointerCapture() -
+     * AOSP has NO ViewGroup-level public face for this. */
+    void requestPointerCaptureInternal(bool enabled);
     View* getAccessibilityFocusedHost()const;
     AccessibilityNodeInfo*getAccessibilityFocusedVirtualView()const;
 };
 
 
-class ViewGroup::ViewLocationHolder{
+class CDROID_PUBLIC_API ViewGroup::ViewLocationHolder{
 public:
     static constexpr int COMPARISON_STRATEGY_STRIPE = 1;
     static constexpr int COMPARISON_STRATEGY_LOCATION = 2;
@@ -516,7 +597,7 @@ private:
     void clear();
 };
 
-class ViewGroup::ChildListForAccessibility {
+class CDROID_PUBLIC_API ViewGroup::ChildListForAccessibility {
 private:
     static constexpr int MAX_POOL_SIZE = 32;
     static Pools::SimplePool<ChildListForAccessibility> sPool;;

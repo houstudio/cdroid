@@ -15,9 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/ratingbar.h>
+#include <utils/pluralsmessageformatter.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 namespace cdroid{
@@ -89,7 +92,13 @@ int RatingBar::getNumStars()const{
 }
 
 void RatingBar::setRating(float rating){
-    setProgress(std::round(rating * getProgressPerStar()));
+    // AOSP Math.round(float) saturates at Integer limits; a plain float->int
+    // conversion is UB for huge ratings (CTS testAccessRating feeds FLT_MAX).
+    const float scaled = std::floor(rating * getProgressPerStar() + 0.5f);
+    const int progress = (scaled >= 2147483647.0f) ? 2147483647
+                      : (scaled <= -2147483648.0f) ? (-2147483647 - 1)
+                      : (int) scaled;
+    setProgress(progress);
 }
 
 float RatingBar::getRating()const{
@@ -192,5 +201,15 @@ void RatingBar::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo&
     if (canUserSetProgress()) {
         info.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_SET_PROGRESS);
     }
+
+    // AOSP RatingBar.onInitializeAccessibilityNodeInfoInternal
+    // (RatingBar.java:377-386): the a11y state description is the localized
+    // "{rating} of {max} stars" phrasing via PluralsMessageFormatter.
+    const float scaledMax = getMax() * getStepSize();
+    std::map<std::string,double> params;
+    params["rating"] = getRating();
+    params["max"] = scaledMax;
+    info.setStateDescription(PluralsMessageFormatter::format(
+            getContext()->getResources(), params, internal::R::string::rating_label));
 }
 }

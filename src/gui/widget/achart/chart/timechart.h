@@ -15,30 +15,26 @@
  */
 #ifndef __ACHART_TIME_CHART_H__
 #define __ACHART_TIME_CHART_H__
+#include <core/cdroidefs.h>
 
+#include <memory>
 #include <widget/achart/chart/linechart.h>
 
 namespace cdroid{
+class SimpleDateFormat;
 /**
  * The time chart rendering class.
  */
-class TimeChart :public LineChart {
+class CDROID_PUBLIC_API TimeChart :public LineChart {
 public:
     static constexpr long DAY = 24 * 60 * 60 * 1000;
-    class DateFormat {
-    private:
-        std::string mPattern;
-    public:
-        DateFormat(const std::string& fmt_pattern);
-        std::string format(std::int64_t timestamp_ms) const;
-    };
 private:
     /** The date format pattern to be used in formatting the X axis labels. */
     std::string mDateFormat;
     /** The starting point for labels. */
     mutable double mStartPoint;
 
-    std::string getDateFormat(double start, double end)const;
+    std::unique_ptr<SimpleDateFormat> getDateFormat(double start, double end)const;
 protected:
     void drawXLabels(const std::vector<double>& xLabels,const std::vector<double>& xTextLabelLocations, Canvas& canvas,
                 Paint& paint, int left, int top, int bottom, double xPixelsPerUnit, double minX, double maxX)override;

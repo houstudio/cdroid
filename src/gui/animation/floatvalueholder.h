@@ -1,8 +1,9 @@
 #ifndef __DYNAMIC_ANIMATION_FLOAT_VALUE_HOLDER_H__
 #define __DYNAMIC_ANIMATION_FLOAT_VALUE_HOLDER_H__
+#include <core/cdroidefs.h>
 #include <animation/property.h>
 namespace cdroid{
-class FloatValueHolder {
+class CDROID_PUBLIC_API FloatValueHolder {
 private:
     float mValue;
 public:

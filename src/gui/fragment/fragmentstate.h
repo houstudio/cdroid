@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTSTATE_H__
 #define __FRAGMENTSTATE_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentState — the per-fragment saved state used by
  * saveBackStack/restoreBackStack.
@@ -37,10 +38,30 @@
 #include <core/parcelable.h>
 #include <core/sparsearray.h>
 #include <savedstate/savedstate.h>
+#include <view/abssavedstate.h>
 #include <lifecycle/lifecycle.h>
 namespace cdroid{
 
-struct FragmentState{
+/* SparseArray<Parcelable*> stores raw pointers; a view-state array OWNS its
+ * values (View::onSaveInstanceState news each Parcelable straight into the
+ * container). Deleting the array alone leaks every view's SavedState
+ * (valgrind printerdemo: ProgressBar/Spinner/AbsListView families) — this
+ * is the single owning-delete point for that shape.
+ */
+inline void deleteViewStateArray(SparseArray<Parcelable*>*& arr){
+    if(arr == nullptr) return;
+    for(size_t i = 0; i < arr->size(); i++){
+        /* View::saveHierarchyState stores the static EMPTY_STATE sentinel for
+         * stateless views with ids (AOSP relies on GC) — the sentinel is never
+         * owned; deleting it is an invalid free on a data symbol. */
+        if (arr->valueAt(i) == &AbsSavedState::EMPTY_STATE) continue;
+        delete arr->valueAt(i);
+    }
+    delete arr;
+    arr = nullptr;
+}
+
+struct CDROID_PUBLIC_API FragmentState{
     // --- androidx FragmentState fields (FragmentState.java:29-43), exact port ---
     std::string className;
     std::string who;
@@ -67,7 +88,11 @@ struct FragmentState{
     Bundle* arguments = nullptr;                           // mArguments (owned copy)
 
     FragmentState() = default;
-    ~FragmentState(){ delete viewState; delete savedInstanceState; delete arguments; }
+    ~FragmentState(){
+        deleteViewStateArray(viewState);   // owns the SavedState values (see fragment.h)
+        delete savedInstanceState;
+        delete arguments;
+    }
     FragmentState(const FragmentState&) = delete;
     FragmentState& operator=(const FragmentState&) = delete;
 };
@@ -75,7 +100,7 @@ struct FragmentState{
 // Port of androidx.fragment.app.BackStackRecordState — one saved transaction's ops. CDROID stores
 // the op list directly (no Parcel). Built from a BackStackRecord at save time; used to rebuild a
 // BackStackRecord at restore time (the per-op fragment resolved by mWho against re-created fragments).
-struct BackStackRecordState{
+struct CDROID_PUBLIC_API BackStackRecordState{
     struct OpState{
         int cmd = 0;                                       // FragmentTransaction OP_* code
         std::string fragmentWho;                           // mWho of the op's fragment ("" if none)
@@ -89,7 +114,7 @@ struct BackStackRecordState{
 
 // Port of androidx.fragment.app.BackStackState — a saved back-stack chain: the mWho of every
 // fragment touched + the ordered transactions. Held in FragmentManager.mBackStackStates[name].
-struct BackStackState{
+struct CDROID_PUBLIC_API BackStackState{
     std::vector<std::string> fragmentWhos;
     std::vector<BackStackRecordState> transactions;
 };

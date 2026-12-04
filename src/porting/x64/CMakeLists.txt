@@ -5,13 +5,10 @@ set(X64_SRCS
      ../common/input_linux.cc
      cdplayer.c misc.c
     )
-
-if (ENABLE_DTV)
-    list(APPEND X64_SRCS  ngl_dsc.c ngl_smc.c  ngl_tuner.c ngl_dmx.cc
-          ngl_nvm.c  ngl_pvr.c ngl_snd.c ngl_video.c dmxreader.cc
-          ngl_disp.c ngl_os.c
-    )
-endif()
+# input_linux.cc spawns the evdev reader thread: every tvhal* variant below
+# must link pthread, or the shared object leaks pthread_create/pthread_join
+# to the final executables (link failure on pre-2.34 glibc hosts where
+# pthread is a separate library — Ubuntu 20.04 x64 included).
 
 include(CheckIncludeFile)
 check_include_file(poll.h HAVE_POLL_H)
@@ -62,33 +59,44 @@ find_library(XCB_CURSOR_LIBRARIES
 include_directories(../common ../include ${PIXMAN_INCLUDE_DIRS})
 
 add_library(tvhal-fb SHARED ${X64_SRCS} ../common/graph_fb.c)
-target_link_libraries(tvhal-fb)
+target_link_libraries(tvhal-fb pthread)
 list(APPEND X64PORTS tvhal-fb)
 
 if(OPENGL_FOUND AND X11_FOUND)
     include_directories(${OPENGL_INCLUDE_DIRS})
     add_library(tvhal-xgl SHARED ${X64_SRCS} ../common/graph_xgl.c)
-    target_link_libraries(tvhal-xgl PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${OPENGL_LIBRARIES})
+    target_link_libraries(tvhal-xgl PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${OPENGL_LIBRARIES} pthread)
     list(APPEND X64PORTS tvhal-xgl)
 endif()
 
 if(X11_FOUND)
     include_directories(${X11_INCLUDE_DIR})
+    # XRender for server-side compositing in graph_xlib.c (optional at
+    # runtime: the backend probes the extension and falls back to plain
+    # XPutImage when absent). The check needs X11's include path (Xrender.h
+    # pulls in Xlib.h), hence CMAKE_REQUIRED_INCLUDES.
+    set(CMAKE_REQUIRED_INCLUDES ${X11_INCLUDE_DIR})
+    check_include_file(X11/extensions/Xrender.h HAVE_XRENDER_H)
+    unset(CMAKE_REQUIRED_INCLUDES)
+    if(HAVE_XRENDER_H)
+        add_definitions(-D HAVE_XRENDER_H=1)
+    endif()
+    find_library(XRENDER_LIB Xrender)
     add_library(tvhal-x11 SHARED ${X64_SRCS} ../common/graph_xlib.c)
-    target_link_libraries(tvhal-x11 PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${X11_Xcursor_LIB})
+    target_link_libraries(tvhal-x11 PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${X11_Xcursor_LIB} pthread ${XRENDER_LIB})
     list(APPEND X64PORTS tvhal-x11)
     add_library(tvhal SHARED ${X64_SRCS} ../common/graph_xlib.c)
-    target_link_libraries(tvhal PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${X11_Xcursor_LIB})
+    target_link_libraries(tvhal PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${X11_Xcursor_LIB} pthread ${XRENDER_LIB})
     list(APPEND X64PORTS tvhal)
 endif()
 
 if(XCB_FOUND AND XCB_IMAGE_LIBRARY AND XCB_CURSOR_LIBRARIES)
     include_directories(${XCB_INCLUDE_DIR})
     add_library(tvhal-xcb SHARED ${X64_SRCS} ../common/graph_xcb.c)
-    target_link_libraries(tvhal-xcb ${XCB_LIBRARIES} ${PIXMAN_LIBRARIES} ${XCB_CURSOR_LIBRARIES} ${X11_LIBRARIES})
+    target_link_libraries(tvhal-xcb ${XCB_LIBRARIES} ${PIXMAN_LIBRARIES} ${XCB_CURSOR_LIBRARIES} ${X11_LIBRARIES} pthread)
     if(NOT TARGET tvhal)
        add_library(tvhal SHARED ${X64_SRCS} ../common/graph_xcb.c)
-       target_link_libraries(tvhal PRIVATE ${XCB_LIBRARIES} ${XCB_IMAGE_LIBRARY} ${XCB_CURSOR_LIBRARIES} ${X11_LIBRARIES})
+       target_link_libraries(tvhal PRIVATE ${XCB_LIBRARIES} ${XCB_IMAGE_LIBRARY} ${XCB_CURSOR_LIBRARIES} ${X11_LIBRARIES} pthread)
        list(APPEND X64PORTS tvhal-xcb tvhal)
     endif()
 endif(X11_FOUND)
@@ -96,7 +104,7 @@ endif(X11_FOUND)
 if(DRM_FOUND)
     include_directories(${DRM_INCLUDE_DIRS})
     add_library(tvhal-drm SHARED ${X64_SRCS} ../common/graph_drm.cc)
-    target_link_libraries(tvhal-drm PRIVATE ${DRM_LIBRARIES})
+    target_link_libraries(tvhal-drm PRIVATE ${DRM_LIBRARIES} pthread)
     list(APPEND X64PORTS tvhal-drm)
 endif()
 

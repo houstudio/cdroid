@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from AOSP CTS cts/tests/tests/view/res/layout/view_layout.xml
+     (scroll_view + scroll_view_2 excerpt) for ViewTest gap batch 1:
+     ViewTestGap1.initializeScrollbarsAndFadingEdge. The pair is the CTS
+     oracle for the deprecated-attr split: scroll_view carries only the
+     legacy android:fadingEdge (ignored by View since API-level semantics;
+     the port's View ctor has the same empty case), scroll_view_2 carries
+     android:requiresFadingEdge which is the operative attr. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <View
+        android:id="@+id/vtgap1_scroll_view"
+        android:layout_width="100px"
+        android:layout_height="20px"
+        android:scrollbars="horizontal|vertical"
+        android:fadingEdge="horizontal|vertical"
+        android:fadingEdgeLength="20px"
+        android:scrollbarThumbVertical="@null"
+        android:scrollbarTrackVertical="@null"
+        android:scrollbarThumbHorizontal="@null"
+        android:scrollbarTrackHorizontal="@null"/>
+
+    <View
+        android:id="@+id/vtgap1_scroll_view_2"
+        android:layout_width="100px"
+        android:layout_height="20px"
+        android:scrollbars="horizontal|vertical"
+        android:requiresFadingEdge="horizontal|vertical"
+        android:fadingEdgeLength="20px"
+        android:scrollbarThumbVertical="@null"
+        android:scrollbarTrackVertical="@null"
+        android:scrollbarThumbHorizontal="@null"
+        android:scrollbarTrackHorizontal="@null"/>
+</LinearLayout>

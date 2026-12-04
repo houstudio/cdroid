@@ -63,16 +63,24 @@ FragmentManager::~FragmentManager(){
     // CDROID has no GC: FM owns every Fragment it added (mActive/mAdded/mStateManagers). The
     // BackStackRecords (which may hold Fragment* in op.mFragment for pop) are deleted above, so
     // those pointers are defunct. mStateManagers keys are exactly the not-yet-reclaimed fragments
-    // (added / retained / removed-but-effect-pending); reclaimFragment already erased+freed the
-    // rest, so deleting each key here is sole-owner — no double-free. ~Fragment does NOT delete
+    // (added / retained / removed-but-effect-pending); reclaimFragment erased the rest into the
+    // parked list (freed below), so deleting each key here is sole-owner — no double-free.
+    // ~Fragment does NOT delete
     // mView (reclaimed by the effect-end path / the host window's view-tree teardown). Deleting
     // NavHostFragment runs ~NavHostFragment -> deletes NavController -> ~NavController deletes
     // mGraph, releasing the whole nav chain at exit.
+    mDestroyed = true;   // block re-entrant transaction execution while the
+                         // fragment destructors below run (TimerFragment's
+                         // setAdapter(null) re-enters executePendingTransactions)
     for(auto& kv : mStateManagers){
         delete kv.second;  // FragmentStateManager
         delete kv.first;   // Fragment
     }
     mStateManagers.clear();
+    // Parked (reclaimed) fragments: freed now, so a running app still holding one is safe until
+    // its manager dies, and nothing leaks past the host.
+    for(Fragment* f : mReclaimedFragments) delete f;
+    mReclaimedFragments.clear();
     mAdded.clear();
     mActive.clear();
     // Per-fragment saved state (androidx FragmentStore.mSavedState) — owned by this FM.
@@ -93,8 +101,14 @@ void FragmentManager::attachController(FragmentHostCallback* host, FragmentConta
 // as Fragment.SavedState for later re-application (FragmentStatePagerAdapter et al).
 Fragment::SavedState* FragmentManager::saveFragmentInstanceState(Fragment* fragment){
     if (fragment->mState > Fragment::INITIALIZING) {
-        if (FragmentStateManager* fsm = getOrCreateStateManager(fragment)) {
-            return new Fragment::SavedState(fsm->saveState());
+        // Upstream looks up only and throws on a fragment not currently in this
+        // manager (FragmentManager.java:1466-1474); the port's documented
+        // tolerance (header: "null if not yet added") returns null instead.
+        // Never mint an FSM here — a cross-manager save would park an orphan
+        // in mStateManagers for this manager's lifetime.
+        auto it = mStateManagers.find(fragment);
+        if (it != mStateManagers.end()) {
+            return new Fragment::SavedState(it->second->saveState());
         }
     }
     return nullptr;
@@ -103,6 +117,11 @@ Fragment::SavedState* FragmentManager::saveFragmentInstanceState(Fragment* fragm
 FragmentStateManager* FragmentManager::getOrCreateStateManager(Fragment* f){
     auto it = mStateManagers.find(f);
     if(it != mStateManagers.end()) return it->second;
+    // Re-activation un-parks: a fragment minting a fresh FSM hands its
+    // ownership back to mStateManagers, or ~FM would delete it twice
+    // (map loop + parked loop).
+    mReclaimedFragments.erase(std::remove(mReclaimedFragments.begin(),
+            mReclaimedFragments.end(), f), mReclaimedFragments.end());
     FragmentStateManager* fsm = new FragmentStateManager(this, f);
     fsm->setFragmentManagerState(mCurState);
     mStateManagers[f] = fsm;
@@ -118,9 +137,29 @@ void FragmentManager::dispatchStateChange(int state){
     // right mCurState (which would otherwise add fragments at INITIALIZING).
     mExecutingActions = true;
     mCurState = state;
-    for(Fragment* f : mAdded){
-        if(!f) continue;
-        FragmentStateManager* fsm = getOrCreateStateManager(f);
+    /* androidx FragmentStore.dispatchStateChange drives EVERY active
+     * FragmentStateManager; the port iterated mAdded only, so RETAINED
+     * fragments (an OP_REPLACE-displaced fragment parked at CREATED for
+     * pop-restore) never received the destroy transition — dispatchDestroy's
+     * sweep then refused them (reclaimFragment requires INITIALIZING) and
+     * ~FragmentManager's sole-owner delete skipped performDestroy/
+     * performDetach: no onDestroy, ever (the P12 purge hole; every
+     * "unregister in onDestroy" contract dangles on this path). Driving all
+     * FSMs is safe for normal transitions too: computeExpectedState caps
+     * non-added fragments at CREATED, and the INITIALIZING pass steps every
+     * state down the full ladder.
+     * Snapshot first (dispatchDestroy's idiom): a lifecycle callback that
+     * commitNow()s can insert into mStateManagers mid-drive (execSingleAction
+     * bypasses the mExecutingActions guard) — an FSM created during this
+     * pass simply rides the next dispatch. The mFragmentManager filter keeps
+     * a lazily-created FSM for a FOREIGN manager's fragment (a
+     * saveFragmentInstanceState caller's) from being double-driven. */
+    std::vector<FragmentStateManager*> managers;
+    managers.reserve(mStateManagers.size());
+    for(auto& kv : mStateManagers){
+        if(kv.second && kv.first->mFragmentManager == this) managers.push_back(kv.second);
+    }
+    for(FragmentStateManager* fsm : managers){
         fsm->setFragmentManagerState(state);
         fsm->moveToExpectedState();
     }
@@ -302,7 +341,8 @@ View* FragmentManager::onCreateView(View* parent, const std::string& name, Conte
         fragment->mFromLayout = true;
         fragment->mFragmentId = id != 0 ? id : containerId;
         fragment->mContainerId = containerId;
-        fragment->mTag = tag;
+        if (tag.empty()) { delete fragment->mTag; fragment->mTag = nullptr; }  // lazy slot: empty == null
+        else { if (!fragment->mTag) fragment->mTag = new std::string(); *fragment->mTag = tag; }
         fragment->mInLayout = true;
         fragment->mFragmentManager = this;
         fragment->mHost = mHost;
@@ -383,8 +423,9 @@ void FragmentManager::removeFragment(Fragment* f){
     // AnimationEffect's onAnimationEnd (posted async) calls completeEffect->complete->fsm->
     // moveToExpectedState after this returns — if we deleted the fragment/FSM now that callback
     // would dereference freed memory (observed: getSpecialEffectsController->mContainer dangling).
-    // Real fix needs the reclamation to wait until the SEC op's effects truly end (like the view
-    // reclaim in TransitionEffect/AnimationEffect), or fragment ref-counting — a separate effort.
+    // Reclamation instead: container-ed fragments via the SEC effect-end hook (TransitionEffect /
+    // AnimationEffect end); container-less fragments (DialogFragments, which can never own an SEC
+    // operation) via reclaimContainerlessOrphans() at the end of the exec/pop paths.
 }
 
 // Effect-end-gated reclamation of a hard-removed Fragment instance (CDROID has no GC). Called from
@@ -409,11 +450,28 @@ void FragmentManager::reclaimFragment(Fragment* f){
     delete fsm;  // ~FragmentStateManager is compiler-generated; it does NOT delete mFragment.
     mActive.erase(f->mWho);  // defensive (removeFragment already erased for the hard-remove path)
     mAdded.erase(std::remove(mAdded.begin(), mAdded.end(), f), mAdded.end());
+    // Else the next dispatchCreateOptionsMenu calls onDestroyOptionsMenu on freed memory.
+    mCreatedMenus.erase(std::remove(mCreatedMenus.begin(), mCreatedMenus.end(), f), mCreatedMenus.end());
     // NOTE: deliberately does NOT touch f->mView. ~Fragment doesn't either, and by now mView is
     // already null (stepDown VIEW_CREATED clears it) or reclaimed by the same effect-end path that
     // invoked this hook. Never calls back into the FSM — no busy-loop, no synchronous-completeEffect
     // invariant violation.
-    delete f;
+    // AOSP parity on lifetime: Java's Fragment dies only when unreachable (GC). The port cannot
+    // prove unreachability, so the object is parked here and freed with the manager instead of
+    // deleted eagerly — an app/test reference to a torn-down fragment stays valid (ASan: the
+    // fragment_tests BasicLifecycle body read a reclaimed CountingFragment).
+    mReclaimedFragments.push_back(f);
+    // The park is deliberately BOUNDED: it is a short liveness grace for stragglers, not a
+    // lifetime guarantee. A dialog-heavy app mints one DialogFragment per open/close
+    // (DialogFragments reclaim through reclaimContainerlessOrphans), and an unbounded park shows
+    // up as a slow malloc InUse climb - ~2.6KB per dismissed dialog, preferencedemo +3MB/h under
+    // --auto-test. The oldest parked objects are the least likely to be read by a straggler, so
+    // keep only the most recent few and free the rest.
+    static constexpr size_t kMaxParkedFragments = 16;
+    while (mReclaimedFragments.size() > kMaxParkedFragments) {
+        delete mReclaimedFragments.front();
+        mReclaimedFragments.erase(mReclaimedFragments.begin());
+    }
 }
 
 bool FragmentManager::isFragmentReferencedByBackStack(Fragment* f) const {
@@ -429,6 +487,31 @@ bool FragmentManager::isFragmentReferencedByBackStack(Fragment* f) const {
     // the pointer once they run. Small window, but scanning it keeps the guard sound.
     for(const BackStackRecord* r : mPendingActions) if(recordHolds(r)) return true;
     return false;
+}
+
+// Hard-removed container-less fragments have no reclamation path of their own: removeFragment
+// deliberately defers the delete to the SEC effect-end hook, but getSpecialEffectsController
+// returns null without a container — a DialogFragment added via add(fragment, tag) never gets an
+// operation, so the hook never fires and the fragment (+ its FragmentStateManager) sits in
+// mStateManagers until the dispatchDestroy destroy-sweep. In a long soak that is one leaked
+// fragment per dialog open/close (e.g. every ListPreferenceDialogFragment). The guards together
+// mean "irreversibly removed, nothing can still reach it":
+//   mRemoving     — went through removeFragment (not a fresh pre-add instance, not a detach)
+//   INITIALIZING  — fully stepped down (not a retainFragment instance parked at CREATED)
+//   not in mActive — dropped from the live registry (not merely added-but-lagging the FM state)
+//   no container  — no SEC operation / exit effect can still hold it (the deferred-delete reason)
+//   not back-stack-referenced — no future pop reuses this exact instance
+// reclaimFragment re-checks its own sentinels, so this is idempotent with the destroy-sweep.
+void FragmentManager::reclaimContainerlessOrphans(){
+    std::vector<Fragment*> orphans;
+    for(auto& kv : mStateManagers){
+        Fragment* f = kv.first;
+        if(f->mRemoving && f->mState == Fragment::INITIALIZING && f->mContainer == nullptr
+           && !mActive.count(f->mWho) && !isFragmentReferencedByBackStack(f)){
+            orphans.push_back(f);
+        }
+    }
+    for(Fragment* f : orphans) reclaimFragment(f);
 }
 
 // Retain a fragment removed by a *reversible* (added-to-back-stack) transaction. androidx
@@ -518,7 +601,7 @@ Fragment* FragmentManager::findFragmentById(int id){
 }
 
 Fragment* FragmentManager::findFragmentByTag(const std::string& tag){
-    for(Fragment* f : mAdded){ if(f && f->mTag == tag) return f; }
+    for(Fragment* f : mAdded){ if(f && f->mTag && *f->mTag == tag) return f; }
     return nullptr;
 }
 
@@ -541,8 +624,12 @@ bool FragmentManager::dispatchCreateOptionsMenu(Menu& menu, MenuInflater& inflat
             newMenus.push_back(f);
         }
     }
-    // Notify fragments that contributed last time but no longer do.
-    for(Fragment* f : mCreatedMenus){
+    // Notify fragments that contributed last time but no longer do. Snapshot first:
+    // onDestroyOptionsMenu may invalidateOptionsMenu() re-entrantly (CDROID rebuilds
+    // synchronously), which rebinds mCreatedMenus mid-walk (androidx rebinds the
+    // field; GC keeps the old list alive — lost clone restored here).
+    std::vector<Fragment*> createdMenus = mCreatedMenus;
+    for(Fragment* f : createdMenus){
         bool still = false;
         for(Fragment* n : newMenus){ if(n == f){ still = true; break; } }
         if(!still) f->onDestroyOptionsMenu();
@@ -591,6 +678,11 @@ Fragment* FragmentManager::getPrimaryNavigationFragment() const{
 }
 
 void FragmentManager::setFragmentFactory(FragmentFactory* factory){
+    /* Guarded takeover (the dtor deletes the factory, incl. the
+     * default-constructed one - survey cat-1): free the displaced factory. */
+    if (mFragmentFactory != factory) {
+        delete mFragmentFactory;
+    }
     mFragmentFactory = factory;
 }
 
@@ -604,6 +696,8 @@ FragmentTransaction* FragmentManager::beginTransaction(){
 }
 
 bool FragmentManager::executePendingTransactions(){
+    if (mDestroyed) return false;   // androidx mDestroyed guard: no
+                                    // transaction executes once teardown began
     return execPendingActions(true);
 }
 
@@ -611,11 +705,16 @@ bool FragmentManager::popBackStackImmediate(){
     // Drain pending forward commits first so records added via addToBackStack have landed in
     // mBackStack before we pop the top (androidx popBackStackImmediate: execPendingActions first).
     execPendingActions(false);
+    // androidx mDestroyed guard: a pop driven from inside the destroy sweep
+    // (Fragment teardown callbacks) must not execute ops; gate BEFORE the
+    // pop so the record stays listed for the dtor's cleanup.
+    if (mDestroyed) return false;
     if(mBackStack.empty()) return false;
     BackStackRecord* record = mBackStack.back();
     mBackStack.pop_back();
     record->executePopOps();
     delete record;
+    reclaimContainerlessOrphans(); // a popped ADD removes container-less fragments with no hook
     return true;
 }
 
@@ -638,6 +737,32 @@ bool FragmentManager::popBackStackImmediate(const std::string& name, int flags){
         record->executePopOps();
         delete record;
     }
+    reclaimContainerlessOrphans(); // DialogFragment.dismissInternal pops by tag through here
+    return true;
+}
+
+bool FragmentManager::popBackStackImmediate(int id, int flags){
+    // androidx FragmentManager.popBackStackImmediate(int id, int flags) (FragmentManager.java:769-774)
+    // -> popBackStackState(null, id, flags): scan the stack top-down for the record whose entry id
+    // matches (findBackStackIndex :2701-2709 `id >= 0 && id == bss.mIndex`), then pop it (INCLUSIVE)
+    // or just what sits above it. DialogFragment.dismissInternal pops by id — its record is usually
+    // UNNAMED (addToBackStack(null), the AOSP-DeskClock pattern), which the name overload can never
+    // match. Body mirrors the name overload above 1:1; only the match predicate differs.
+    execPendingActions(false);
+    if(id < 0 || mBackStack.empty()) return false;
+    int index = -1;
+    for(int i = (int)mBackStack.size() - 1; i >= 0; --i){
+        if(mBackStack[i]->getIndex() == id){ index = i; break; }
+    }
+    if(index < 0) return false;  // id not on this FragmentManager's back stack
+    int stop = (flags & POP_BACK_STACK_INCLUSIVE) ? index - 1 : index;
+    while((int)mBackStack.size() > stop + 1){
+        BackStackRecord* record = mBackStack.back();
+        mBackStack.pop_back();
+        record->executePopOps();
+        delete record;
+    }
+    reclaimContainerlessOrphans(); // a popped ADD removes container-less fragments with no hook
     return true;
 }
 
@@ -667,6 +792,9 @@ bool FragmentManager::saveBackStack(const std::string& name){
         record->executePopOps();   // fragments torn down; FSM.saveState (mBeingSaved) → mSavedState
         delete record;
     }
+    // Saved state is captured values (restoreBackStack re-instantiates via the FragmentFactory),
+    // so the old container-less instances can be reclaimed right away.
+    reclaimContainerlessOrphans();
     mBackStackStates[name] = std::move(bs);
     return true;
 }
@@ -692,7 +820,8 @@ bool FragmentManager::restoreBackStack(const std::string& name){
         f->mWho = fs->who;
         f->mFragmentId = fs->fragmentId;
         f->mContainerId = fs->containerId;
-        f->mTag = fs->tag;
+        if (fs->tag.empty()) { delete f->mTag; f->mTag = nullptr; }  // lazy slot: empty == null
+        else { if (!f->mTag) f->mTag = new std::string(); *f->mTag = fs->tag; }
         f->mHidden = fs->hidden;
         f->mMaxState = fs->maxLifecycleState;
         if(FragmentStateManager* fsm = getOrCreateStateManager(f)) fsm->restoreState(*fs); // args + view state
@@ -720,6 +849,14 @@ bool FragmentManager::clearBackStack(const std::string& name){
 // transfers to this FragmentManager.
 void FragmentManager::enqueueAction(BackStackRecord* action, bool /*allowStateLoss*/){
     if(!action) return;
+    // androidx BackStackRecord.commitInternal (BackStackRecord.java:324-330): a back-stacked
+    // record receives its monotonic entry id BEFORE enqueueing, so commit() returns it and a later
+    // popBackStackImmediate(id) resolves to exactly this record. CDROID originally omitted this —
+    // commit() always returned -1 (mBackStackId never >= 0) and unnamed records (addToBackStack
+    // (null), e.g. deskclock's LabelDialogFragment) were unpoppable, vetoing fragment reclamation.
+    if(action->isAddedToBackStack() && action->getIndex() < 0){
+        action->setIndex(allocBackStackIndex());
+    }
     mPendingActions.push_back(action);
     scheduleCommit();
 }
@@ -753,6 +890,7 @@ void FragmentManager::cleanupExec(){
 // mExecutingActions; a while-loop keeps draining records enqueued during execution (commits issued
 // inside lifecycle callbacks), the androidx non-recursive drain.
 bool FragmentManager::execPendingActions(bool allowStateLoss){
+    if (mDestroyed) return false;
     if(mExecutingActions) return false;
     ensureExecReady(allowStateLoss);
     bool didSomething = false;
@@ -769,6 +907,15 @@ bool FragmentManager::execPendingActions(bool allowStateLoss){
 // commitNow path): drain pending first, then run this record's ops + state convergence.
 void FragmentManager::execSingleAction(BackStackRecord* action, bool allowStateLoss){
     if(!action) return;
+    // androidx mDestroyed guard (FragmentManager.java:1952 neighborhood): a
+    // commitNow issued while the manager's destroy sweep already runs must
+    // not execute — execPendingActions' own gate does not stop THIS record.
+    if (mDestroyed) return;
+    // Same id assignment as enqueueAction (androidx commitInternal runs for commitNow too, so
+    // a back-stacked commitNow record is still id-addressable on the stack).
+    if(action->isAddedToBackStack() && action->getIndex() < 0){
+        action->setIndex(allocBackStackIndex());
+    }
     execPendingActions(allowStateLoss);
     mExecutingActions = true;
     mTmpRecords.clear();
@@ -820,7 +967,11 @@ void FragmentManager::executeOpsTogether(std::vector<BackStackRecord*>& records,
             if(op.mFragment) getOrCreateStateManager(op.mFragment)->moveToExpectedState();
         }
     }
-    for(Fragment* f : mAdded){
+    // Snapshot first (dispatchStateChange's idiom): a lifecycle callback that
+    // commitNow()s can push/erase mAdded mid-drive (execSingleAction bypasses the
+    // mExecutingActions guard).
+    std::vector<Fragment*> added = mAdded;
+    for(Fragment* f : added){
         if(!f) continue;
         FragmentStateManager* fsm = getOrCreateStateManager(f);
         fsm->setFragmentManagerState(mCurState);
@@ -832,6 +983,11 @@ void FragmentManager::executeOpsTogether(std::vector<BackStackRecord*>& records,
     for(int i = startIndex; i < endIndex; i++){
         if(!isRecordPop[i] && !records[i]->isAddedToBackStack()) delete records[i];
     }
+    // 4) No-GC orphan sweep: container-less fragments hard-removed by these records have no SEC
+    //    effect-end hook to reclaim them (see reclaimContainerlessOrphans). Must run after step 2
+    //    — the state convergence pass re-registers every op.mFragment, so freeing earlier would
+    //    insert a fresh FSM keyed by a dangling pointer.
+    reclaimContainerlessOrphans();
 }
 
 cdroid::View* FragmentManager::findViewByTransitionName(cdroid::View* root, const std::string& name){

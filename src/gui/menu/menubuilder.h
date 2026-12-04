@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MENU_BUILDER_H__
 #define __MENU_BUILDER_H__
+#include <core/cdroidefs.h>
 #include <menu/menu.h>
 namespace cdroid{
 class Context;
@@ -27,7 +28,7 @@ class MenuPresenter;
 class SubMenuBuilder;
 class ContextMenuInfo;
 
-class MenuBuilder:virtual public Menu {
+class CDROID_PUBLIC_API MenuBuilder:virtual public Menu {
 private:
     static constexpr const char* PRESENTER_KEY = "android:menu:presenters";
     static constexpr const char* ACTION_VIEW_STATES_KEY = "android:menu:actionviewstates";
@@ -124,12 +125,14 @@ private:
     static int findInsertIndex(const std::vector<MenuItemImpl*>& items, int ordering);
     void setHeaderInternal(int titleRes, const std::string& title, int iconRes, Drawable* icon,View* view);
 protected:
-    /** Header title for menu types that have a header (context and submenus) */
-    std::string mHeaderTitle;
+    /** Header title for menu types that have a header (context and submenus).
+     *  AOSP @Nullable: null until set — lazy heap slot freed in ~MenuBuilder;
+     *  empty assignment clears it (empty == null convention). */
+    std::string* mHeaderTitle = nullptr;
     /** Header icon for menu types that have a header and support icons (context) */
-    Drawable* mHeaderIcon;
+    Drawable* mHeaderIcon = nullptr;
     /** Header custom view for menu types that have a header and support custom views (context) */
-    View* mHeaderView;
+    View* mHeaderView = nullptr;
 protected:
     virtual std::string getActionViewStatesKey();
 

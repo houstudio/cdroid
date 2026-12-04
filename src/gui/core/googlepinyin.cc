@@ -69,6 +69,17 @@ void GooglePinyin::closeSearch(){
     im_reset_search(handle);
 }
 
+int GooglePinyin::getKeyboardLayout(int inputType)const{
+    switch(inputType & InputType::TYPE_MASK_CLASS){
+    case InputType::TYPE_CLASS_NUMBER:
+    case InputType::TYPE_CLASS_PHONE:
+    case InputType::TYPE_CLASS_DATETIME:
+        return InputMethod::getKeyboardLayout(inputType);
+    default:
+        return 0;   // the registered ImMethod layout is authoritative
+    }
+}
+
 //predictive input
 int GooglePinyin::getPredicts(const std::string&history,std::vector<std::string>&predicts){
     char16 (*predict_buf)[kMaxPredictSize + 1];

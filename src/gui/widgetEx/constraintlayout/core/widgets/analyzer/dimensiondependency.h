@@ -21,6 +21,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_DIMENSION_DEPENDENCY_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_DIMENSION_DEPENDENCY_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/widgets/analyzer/dependencynode.h>
 
@@ -28,7 +29,7 @@ namespace cdroid {
 
 class WidgetRun;
 
-class DimensionDependency : public DependencyNode {
+class CDROID_PUBLIC_API DimensionDependency : public DependencyNode {
 public:
     int wrapValue = 0;
 

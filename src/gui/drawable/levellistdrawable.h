@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __LEVELLIST_DRAWABLE_H__
 #define __LEVELLIST_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablecontainer.h>
 namespace cdroid{
-class LevelListDrawable:public DrawableContainer{
+class CDROID_PUBLIC_API LevelListDrawable:public DrawableContainer{
 private:
     class LevelListState:public DrawableContainerState{
     public:

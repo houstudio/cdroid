@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __VIEW_DRAG_HELPER_H__
 #define __VIEW_DRAG_HELPER_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/overscroller.h>
 
 namespace cdroid{
 
-class ViewDragHelper{
+class CDROID_PUBLIC_API ViewDragHelper{
 public:
     static constexpr int INVALID_POINTER = -1;
  

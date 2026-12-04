@@ -2,6 +2,7 @@
 #include <widget/plotaxis.h>
 #include <widget/plotobject.h>
 #include <widget/plotview.h>
+using namespace cdroid;
 
 void slotSelectPlot(PlotView*plot,int n);
 int main(int argc,char*srgv[]){

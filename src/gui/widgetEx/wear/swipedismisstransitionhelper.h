@@ -17,11 +17,12 @@
 */
 #ifndef __SWIPE_DISMISS_TRANSITION_HELPER_H__
 #define __SWIPE_DISMISS_TRANSITION_HELPER_H__
+#include <core/cdroidefs.h>
 #include <animation/springanimation.h>
 #include <widgetEx/wear/dismissibleframelayout.h>
 
 namespace cdroid{
-class SwipeDismissTransitionHelper {
+class CDROID_PUBLIC_API SwipeDismissTransitionHelper {
 public:
     static constexpr float SCRIM_BACKGROUND_MAX = 0.5f;
 private:

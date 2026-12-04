@@ -4,7 +4,6 @@
 #ifndef __REMUSIC_MUSICFRAGMENT_H__
 #define __REMUSIC_MUSICFRAGMENT_H__
 
-#include <cdroid.h>
 #include <fragment/fragment.h>
 
 #include "musicinfo.h"

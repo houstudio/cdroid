@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_CATEGORY_H__
 #define __CDROID_PREFERENCE_CATEGORY_H__
+#include <core/cdroidefs.h>
 
 #include <preference/preferencegroup.h>
 
@@ -27,7 +28,7 @@ namespace cdroid {
  * group similar Preferences. A PreferenceCategory displays a category title
  * and visually separates groups of Preferences.
  */
-class PreferenceCategory : public PreferenceGroup {
+class CDROID_PUBLIC_API PreferenceCategory : public PreferenceGroup {
 public:
     PreferenceCategory(Context& context);
     PreferenceCategory(Context& context, const AttributeSet& attrs);

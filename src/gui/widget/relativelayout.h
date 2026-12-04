@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __RELATIVE_LAYOUT_H__
 #define __RELATIVE_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <list>
 #include <set>
 namespace cdroid{
 
-class RelativeLayout:public ViewGroup{
+class CDROID_PUBLIC_API RelativeLayout:public ViewGroup{
 public:
     static constexpr int LTRUE = -1;
     static constexpr int LEFT_OF                  = 0;
@@ -153,6 +154,7 @@ public:
     RelativeLayout(Context*ctx);   // AOSP RelativeLayout(Context)
     RelativeLayout(Context* context,const AttributeSet* attrs);
     RelativeLayout(Context* context,const AttributeSet* attrs,int defStyleAttr);
+    RelativeLayout(Context* context,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~RelativeLayout()override;
     bool shouldDelayChildPressedState()override;
     void setIgnoreGravity(int viewId);

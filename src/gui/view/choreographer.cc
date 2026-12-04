@@ -16,8 +16,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <view/choreographer.h>
-#include <systemclock.h>
-#include <cdlog.h>
+#include <animation/animationutils.h>
+#include <core/systemclock.h>
+#include <porting/cdlog.h>
 
 namespace cdroid{
 #define FRAME_CALLBACK_TOKEN 1
@@ -30,6 +31,7 @@ Choreographer::Choreographer(){
     mFrameScheduled  = false;
     mCallbacksRunning= false;
     mLastFrameTimeNanos = 0;
+    mFrameSequence = 0;
     mFrameIntervalNanos = static_cast<nsecs_t>(1E9/getRefreshRate());
     mCallbackPool = nullptr;
     for(int i = 0;i <= CALLBACK_LAST;i++){
@@ -132,6 +134,7 @@ Choreographer::CallbackRecord* Choreographer::obtainCallbackLocked(int64_t dueTi
 
 void Choreographer::recycleCallbackLocked(CallbackRecord* callback) {
     callback->action= nullptr;
+    callback->frameCallback = nullptr;   // release the capture (pool hygiene)
     callback->token = nullptr;
     callback->next  = mCallbackPool;
     mCallbackPool   = callback;
@@ -220,7 +223,26 @@ bool Choreographer::onFrameMessage(Message& msg){
 
 void Choreographer::doFrame(nsecs_t frameTimeNanos,int frame){
     mFrameScheduled = false;
+    /* Frame-production counter. SurfaceFlinger's RK_FPS debug counter counts
+     * compositions (one per vsync there); CDROID has no vsync, so the doFrame
+     * IS the composition-opportunity quantum — GraphDevice's FPS banner
+     * samples this sequence (see trackFPS). Relaxed: cross-thread reads only
+     * under COMPOSE_ASYNC=1, no ordering dependency. */
+    mFrameSequence.fetch_add(1, std::memory_order_relaxed);
     mLastFrameTimeNanos = frameTimeNanos;
+    // AOSP Choreographer.java:934-949 (35) / :1097-1112 (36): the callback
+    // phases run under the locked animation clock pinned to this frame's
+    // time, finally-unlocked (the RAII guard stands in for `finally`).
+    // AOSP passes the FrameTimeline's expectedPresentationTimeNanos as the
+    // second arg; CDROID has no FrameTimeline yet, so the one-arg lock is
+    // the faithful shape (b/307888459 overload).
+    // Nesting: like AOSP (not reference counted), an unlock frees the clock
+    // for the whole thread — doFrame must not re-enter synchronously; frames
+    // are handler-scheduled (onFrameMessage), so it does not.
+    AnimationUtils::lockAnimationClock(frameTimeNanos / SystemClock::NANOS_PER_MS);
+    struct ClockUnlockGuard {
+        ~ClockUnlockGuard() { AnimationUtils::unlockAnimationClock(); }
+    } clockUnlockGuard;
     //LOGV("mLastFrameTimeNanos=%lld",mLastFrameTimeNanos);
     doCallbacks(Choreographer::CALLBACK_INPUT, frameTimeNanos);
 
@@ -230,7 +252,7 @@ void Choreographer::doFrame(nsecs_t frameTimeNanos,int frame){
     //mFrameInfo.markPerformTraversalsStart();
     doCallbacks(Choreographer::CALLBACK_TRAVERSAL, frameTimeNanos);
 
-    doCallbacks(Choreographer::CALLBACK_COMMIT, frameTimeNanos);    
+    doCallbacks(Choreographer::CALLBACK_COMMIT, frameTimeNanos);
 }
 
 void Choreographer::doCallbacks(int callbackType, long frameTimeNanos){
@@ -376,7 +398,15 @@ void Choreographer::CallbackQueue::addCallbackLocked(int64_t dueTime,void* actio
 int Choreographer::CallbackQueue::removeCallbacksLocked(void* action, void* token) {
     CallbackRecord* predecessor = nullptr;
     int count = 0;
-    for (CallbackRecord* callback = mHead; callback != nullptr ; callback = callback->next) {
+    /* AOSP Choreographer.removeCallbacksLocked saves `next` into a local
+     * BEFORE recycling: recycleCallbackLocked overwrites callback->next with
+     * the pool freelist, so advancing via callback->next afterwards jumps the
+     * traversal INTO the pool chain — with >=2 matching records everything
+     * past the first match was never walked (silent under-removal; every
+     * token-based purge, Window::finishClose's traversal one included,
+     * under-removed). */
+    for (CallbackRecord* callback = mHead; callback != nullptr ; ) {
+        CallbackRecord* const next = callback->next;
 #if 0
         if ( ((((long)token) == FRAME_CALLBACK_TOKEN) && (callback->frameCallback==*(FrameCallback*)action) )
              ||( ((long)token!=FRAME_CALLBACK_TOKEN) && (action == nullptr || callback->action == *(Runnable*)action)
@@ -385,15 +415,16 @@ int Choreographer::CallbackQueue::removeCallbacksLocked(void* action, void* toke
         if(callback->compare(action,token)){
 #endif
             if (predecessor != nullptr) {
-                predecessor->next = callback->next;
+                predecessor->next = next;
             } else {
-                mHead = callback->next;
+                mHead = next;
             }
             count++;
             mChoreographer->recycleCallbackLocked(callback);
         } else {
             predecessor = callback;
         }
+        callback = next;
     }
     LOGV_IF(count,"removed %d Actions",count);
     return count;

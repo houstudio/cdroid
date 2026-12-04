@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <pthread.h>
 #include <cdgraph.h>
 #include <cdlog.h>
 #include <fcntl.h>
@@ -35,8 +36,14 @@ GLuint primarySurfaceTexture;
 static FBDEVICE devs[2]= {0};
 static GFXRect screenMargin= {0};
 
-static void InjectABS(unsigned long etime, int type, int axis, int value);
-static void DrawScene(int width, int height);
+/* Composition buffer is written by the CDROID thread (GFXBlit memcpy) and
+ * uploaded by the host's vsync thread (GFXPresent) — the ONLY thread with a
+ * current EGL context. One bounding dirty rect per frame guards the handoff;
+ * the GL texture itself is created lazily on the vsync thread for the same
+ * reason (GFXCreateSurface runs with no context). */
+static pthread_mutex_t presentLock = PTHREAD_MUTEX_INITIALIZER;
+static GFXRect dirtyRect = {0,0,0,0};
+static FBSURFACE* hwSurface = NULL;
 
 int32_t GFXInit() {
     if(devs[0].display)return E_OK;
@@ -110,11 +117,11 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
     return 0;
 }
 
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
-}
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    /* No blending fill here; also note this backend presents only
+     * GFXBlit-tracked dirty rects, so an OVER path would need dirty-marking. */
+    if (op == GOP_SRC_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};
@@ -146,24 +153,41 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
     FBSURFACE*surf = (FBSURFACE*)malloc(sizeof(FBSURFACE));
     FBDEVICE*dev= &devs[dispid];
     surf->dispid= dispid;
-    surf->width = hwsurface ? dev->width:width;
-    surf->height= hwsurface ? dev->height:height;
+    surf->width = width;
+    surf->height= height;
+    if(hwsurface) {/* remember the screen size; hwSurface feeds GFXPresent */
+        dev->width = width;
+        dev->height= height;
+        hwSurface = surf;
+    }
     surf->format= format;
     surf->ishw  = hwsurface;
     surf->pitch = width*4;
-    glGenTextures(1,&surf->texture);
-    if(hwsurface) {
-        primarySurfaceTexture =surf->texture;
-    }
-    surf->buffer = malloc(surf->pitch*surf->height);
-    surf->ishw = hwsurface;
+    surf->texture = 0; /* created lazily on the vsync thread (GL lives there) */
+    surf->buffer = calloc(1,surf->pitch*surf->height);
     LOGI("surface=%x buf=%p size=%dx%dx%d hw=%d",surf,surf->buffer,width,height,surf->pitch,hwsurface);
     *surface = surf;
     return E_OK;
 }
 
 
-int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect*srcrect) {
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+    if (dstrect != NULL) {
+        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
+        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
+        if (dstrect->w != sw || dstrect->h != sh)
+            return E_ERROR;   /* scaling needs a scaler - not on this backend */
+    }
+
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
+           ))
+        return E_ERROR;   /* no scaler on this backend */
+    (void)opt;
     unsigned int x,y,sw,sh;
     FBSURFACE*ndst = (FBSURFACE*)dstsurface;
     FBSURFACE*nsrc = (FBSURFACE*)srcsurface;
@@ -205,24 +229,76 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
         pbs += nsrc->pitch;
         pbd += ndst->pitch;
     }
-    if(ndst->ishw){//GL_UNPACK_ROW_LENGTH is defined in GLES3/gl3.h but not defined in GLES2/gl2.h
-        glBindTexture(GL_TEXTURE_2D, ndst->texture);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH,ndst->pitch);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, rs.x, rs.y, rs.w, rs.h, GL_RGB, GL_UNSIGNED_BYTE, ndst->buffer);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        glBindTexture(GL_TEXTURE_2D, 0);
+    if(ndst->ishw) {
+        /* CDROID thread: widen the dirty rect only; the vsync thread uploads */
+        pthread_mutex_lock(&presentLock);
+        if((dirtyRect.w==0)||(dirtyRect.h==0)) {
+            dirtyRect.x=dx; dirtyRect.y=dy; dirtyRect.w=rs.w; dirtyRect.h=rs.h;
+        } else {
+            const int x1 = dirtyRect.x < dx ? dirtyRect.x : dx;
+            const int y1 = dirtyRect.y < dy ? dirtyRect.y : dy;
+            const int x2 = (int)dirtyRect.x+(int)dirtyRect.w > dx+(int)rs.w ? (int)dirtyRect.x+(int)dirtyRect.w : dx+(int)rs.w;
+            const int y2 = (int)dirtyRect.y+(int)dirtyRect.h > dy+(int)rs.h ? (int)dirtyRect.y+(int)dirtyRect.h : dy+(int)rs.h;
+            dirtyRect.x=x1; dirtyRect.y=y1; dirtyRect.w=x2-x1; dirtyRect.h=y2-y1;
+        }
+        pthread_mutex_unlock(&presentLock);
     }
     return 0;
 }
 
 int32_t GFXDestroySurface(GFXHANDLE surface) {
     FBSURFACE* surf = (FBSURFACE*)surface;
-    FBDEVICE* dev = devs + surf->dispid;
-    glBindTexture(GL_TEXTURE_2D, surf->texture);
+    pthread_mutex_lock(&presentLock);
+    if(hwSurface==surf) hwSurface = NULL;
+    pthread_mutex_unlock(&presentLock);
+    /* the GL texture outlives the surface (no context on this thread); the
+       process tears the whole EGL state down anyway */
     free(surf->buffer);
     surf->buffer = NULL;
     free(surf);
     return 0;
+}
+
+
+/* Vsync-thread entry: upload the dirty region of the composition buffer to
+ * the GL texture (creating it on first use — the only thread with a current
+ * EGL context) and report whether a new frame went up. Caller draws + swaps
+ * on 1 and skips the frame on 0. */
+int32_t GFXPresent() {
+    FBSURFACE*surf;
+    int posted = 0;
+    if(hwSurface==NULL)return 0;
+    pthread_mutex_lock(&presentLock);
+    surf = hwSurface;
+    if(surf&&(dirtyRect.w>0)&&(dirtyRect.h>0)) {
+        if(surf->texture==0) {
+            glGenTextures(1,&surf->texture);
+            glBindTexture(GL_TEXTURE_2D,surf->texture);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+            primarySurfaceTexture = surf->texture;
+            /* full-size storage from the composition buffer; cairo ARGB32 on
+               little-endian is B,G,R,A bytes — uploaded verbatim as RGBA and
+               swizzled (.bgra) in the host shader */
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,surf->width,surf->height,0,
+                         GL_RGBA,GL_UNSIGNED_BYTE,surf->buffer);
+        } else {
+            glBindTexture(GL_TEXTURE_2D,surf->texture);
+            /* GL_UNPACK_ROW_LENGTH counts pixels, not bytes (pitch is bytes) */
+            glPixelStorei(GL_UNPACK_ROW_LENGTH,surf->pitch/4);
+            glTexSubImage2D(GL_TEXTURE_2D,0,dirtyRect.x,dirtyRect.y,dirtyRect.w,dirtyRect.h,
+                            GL_RGBA,GL_UNSIGNED_BYTE,
+                            surf->buffer+(size_t)dirtyRect.y*surf->pitch+(size_t)dirtyRect.x*4);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
+        }
+        glBindTexture(GL_TEXTURE_2D,0);
+        dirtyRect.x=dirtyRect.y=dirtyRect.w=dirtyRect.h=0;
+        posted = 1;
+    }
+    pthread_mutex_unlock(&presentLock);
+    return posted;
 }
 
 

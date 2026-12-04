@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __INDIAN_CALENDAR_H__
 #define __INDIAN_CALENDAR_H__
+#include <core/cdroidefs.h>
 
 #include <core/gregoriancalendar.h>
 
 namespace cdroid {
 
-class IndianCalendar : public GregorianCalendar {
+class CDROID_PUBLIC_API IndianCalendar : public GregorianCalendar {
 public:
     IndianCalendar();
     IndianCalendar(int year, int month, int date);

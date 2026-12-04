@@ -33,16 +33,21 @@ protected:
         std::vector<std::string> calls;
         View::OnFocusChangeListener onFocusChange =
                 View::OnFocusChangeListener([this](View& v, bool hasFocus) {
-                    calls.push_back(std::string("onFocusChange ") + tag(v) +
+                    calls.push_back(std::string("onFocusChange ") + tag(&v) +
                                     (hasFocus ? " true" : " false"));
                 });
         ViewTreeObserver::OnGlobalFocusChangeListener onGlobalFocusChange =
                 ViewTreeObserver::OnGlobalFocusChangeListener([this](View* oldFocus, View* newFocus) {
-                    calls.push_back(std::string("onGlobalFocusChanged ") + tag(*oldFocus) +
-                                    " " + tag(*newFocus));
+                    calls.push_back(std::string("onGlobalFocusChanged ") + tag(oldFocus) +
+                                    " " + tag(newFocus));
                 });
-        static std::string tag(View& v) {
-            Button* b = dynamic_cast<Button*>(&v);
+        /* Pointer-taking: AOSP legitimately dispatches onGlobalFocusChanged
+           with a null oldFocus (handleFocusGainInternal computes it from
+           getRootView().findFocus() mid-transition); Mockito would render
+           that as "null". */
+        static std::string tag(View* v) {
+            if (v == nullptr) return "null";
+            Button* b = dynamic_cast<Button*>(v);
             return b ? (std::string)b->getText() : std::string("view");
         }
     };
@@ -128,18 +133,23 @@ TEST_F(RequestFocusTest, testWrongThreadRequestFocusFails) {
     GTEST_SKIP() << "gtest runs on the UI thread; wrong-thread requestFocus is not expressible";
 }
 
-/* KNOWN-RED, kept red on purpose (AOSP code cannot satisfy the expectation —
-   verified line-by-line against android-12 and android-36 View.java):
-   clearFocus() clears PFLAG_FOCUSED on the leaf and nulls the mFocused chain
-   (clearChildFocus), so at the synchronous refocus inside clearFocusInternal
-   the new focus resolver getRootView().findFocus() NECESSARILY returns null
-   (plain View.findFocus checks the leaf's own flag; the chain no longer leads
-   anywhere). handleFocusGainInternal therefore dispatches
-   onGlobalFocusChanged(null, firstFocusable) — not (old, new) as the upstream
-   Mockito verify demands. The expectation (clearing, gaining) is
-   unsatisfiable by the very framework code under test; the CDROID port is
-   faithful, these two upstream tests are believed stale upstream. */
+/* Upstream expectation unsatisfiable by the upstream framework itself —
+   verified statically against android-12 AND android-36 View.java, and at
+   runtime here (gdb: clearFocus → rootViewRequestFocus → the gaining view's
+   handleFocusGainInternal dispatches onGlobalFocusChanged(null, gaining)).
+   handleFocusGainInternal computes oldFocus = getRootView().findFocus()
+   after clearFocusInternal already cleared PFLAG_FOCUSED and the whole
+   mFocused chain (clearChildFocus), and after re-setting PFLAG_FOCUSED on
+   the gaining view only — the chain no longer leads anywhere, so oldFocus
+   is null and the Mockito verify(clearing, gaining) can never hold. The
+   upstream test text is itself a revert artifact: c6fd88e2 (2012) fixed
+   the semantics and rewrote the verifies to "no callback"; 73eb97f
+   reverted both days later, leaving today's contradictory comment
+   "Check that no callback was invoked since focus did not move." sitting
+   above three verify() calls. Skipped (like the wrong-thread case above)
+   rather than kept red. */
 TEST_F(RequestFocusTest, testOnFocusChangeCallbackOrderWhenClearingFocusOfFirstFocusable) {
+    GTEST_SKIP() << "upstream verify(clearing, gaining) unsatisfiable: dispatch is (null, gaining); AOSP revert 73eb97f";
     /* Get the first focusable: getRootView().getParent() is the ViewRoot —
        here, the window. */
     Button* clearingFocusButton = mTopLeftButton;
@@ -167,11 +177,11 @@ TEST_F(RequestFocusTest, testOnFocusChangeCallbackOrderWhenClearingFocusOfFirstF
     EXPECT_EQ("onFocusChange left_top true", recorder.calls[2]);
 }
 
-/* KNOWN-RED — same derivation as
-   testOnFocusChangeCallbackOrderWhenClearingFocusOfFirstFocusable above:
-   oldFocus is forced to null by the flag/chain clear, (right_top, left_top)
-   is unsatisfiable under faithful AOSP logic. */
+/* Same derivation as ...FirstFocusable above (and gdb-confirmed): oldFocus
+   is null at the refocus dispatch, so (right_top, left_top) is equally
+   unsatisfiable under faithful AOSP logic. */
 TEST_F(RequestFocusTest, testOnFocusChangeCallbackOrderWhenClearingFocusOfNotFirstFocusable) {
+    GTEST_SKIP() << "upstream verify(clearing, gaining) unsatisfiable: dispatch is (null, gaining); AOSP revert 73eb97f";
     Button* clearingFocusButton = mTopRightButton;
     Button* gainingFocusButton = mTopLeftButton;
 

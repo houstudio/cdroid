@@ -186,4 +186,9 @@ void TransitionDrawable::draw(Canvas&canvas){
     if (!done) invalidateSelf();
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(TransitionDrawable, "transition")
+
 }
+

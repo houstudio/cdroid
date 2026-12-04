@@ -15,17 +15,18 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/rippledrawable.h>
 #include <drawable/colorstatelist.h>
 #include <stdexcept>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 namespace cdroid{
 using namespace cdroid::internal;
 
 RippleDrawable::RippleState::RippleState(LayerState* orig, RippleDrawable* owner, Resources* res)
     :LayerDrawable::LayerState(orig,owner,res){
-    //mTouchThemeAttrs = orig->mTouchThemeAttrs;
     mColor = nullptr;
     mEffectColor = ColorStateList::valueOf(RippleDrawable::DEFAULT_EFFECT_COLOR);
     mMaxRadius = RADIUS_AUTO;
@@ -101,12 +102,26 @@ RippleDrawable::RippleDrawable(const RefPtr<ColorStateList>& color,Drawable* con
 }
 
 RippleDrawable::~RippleDrawable(){
+    /* The patterned background animator (a fresh ValueAnimator per
+     * enter/exit show — android-35 :870-884 news one every time and lets GC
+     * collect; the field is never nulled there) is owned here: freed at the
+     * arm sites when replaced, and whatever instance is parked on the field
+     * at death (naturally ended, awaiting its replacement) dies with the
+     * drawable. */
+    freeBackgroundAnimation();
     // mRipple (the active, not-yet-exited ripple) is not in mExitingRipples — free it.
     delete mRipple;
     mRipple = nullptr;
     // Free every exiting ripple; pruneRipples() would skip unfinished ones and leak.
     for (auto r : mExitingRipples) delete r;
     mExitingRipples.clear();
+    // mBackground: news once (setBackgroundActive's hover/focus entry) and
+    // was never freed - one RippleBackground + its animation/paint subtree
+    // (~1008B/18 blocks) leaked per ripple-bearing drawable at death (AOSP
+    // GC; review d5 W5-1, the pressed/focused hot path - every Button/
+    // CheckBox state change rides it).
+    delete mBackground;
+    mBackground = nullptr;
 }
 
 std::shared_ptr<LayerDrawable::LayerState> RippleDrawable::createConstantState(
@@ -142,9 +157,17 @@ void RippleDrawable::jumpToCurrentState(){
 }
 
 void RippleDrawable::cancelExitingRipples(){
-    for (auto ripple:mExitingRipples) {
-        ripple->end();
-        delete ripple;
+    // AOSP ends EVERY exiting ripple first, then clears — the ripples stay
+    // alive (GC) and IN the list while any end() re-enters getDirtyBounds,
+    // which walks mExitingRipples. Deleting inside the loop dangled the
+    // earlier entries for the later end() calls to read (vg f300 stack:
+    // getBounds on a freed RippleForeground mid-loop).
+    const size_t count = mExitingRipples.size();
+    for (size_t i = 0; i < count; i++) {
+        mExitingRipples[i]->end();
+    }
+    for (size_t i = 0; i < count; i++) {
+        delete mExitingRipples[i];   // no GC here: reap only after all end()s returned
     }
     mExitingRipples.clear();
     // Always draw an additional "clean" frame after canceling animations.
@@ -352,7 +375,11 @@ void RippleDrawable::applyTheme(const Resources::Theme& t) {
 
     if (!state->mTouchThemeAttrs.empty()) {
         auto a = t.resolveAttributes(state->mTouchThemeAttrs, R::styleable::RippleDrawable);
-        if (a) updateStateFromTypedArray(*a);
+        if (a) {
+            updateStateFromTypedArray(*a);
+            // android-35 :641-646: update then verify the required color.
+            verifyRequiredAttributes(*a);
+        }
         state->mTouchThemeAttrs.clear();
     }
 
@@ -367,8 +394,8 @@ void RippleDrawable::tryRippleEnter(){
     }
 
     if (mRipple == nullptr) {
-        const float x = mHasPending ? mPendingX:mHotspotBounds.centerX();
-        const float y = mHasPending ? mPendingY:mHotspotBounds.centerY();
+        const float x = mHasPending ? mPendingX : mHotspotBounds.left + mHotspotBounds.width / 2.f;
+        const float y = mHasPending ? mPendingY : mHotspotBounds.top + mHotspotBounds.height / 2.f;
         mHasPending = false;
         mRipple = new RippleForeground(this, mHotspotBounds, x, y, mForceSoftware);
     }
@@ -504,36 +531,139 @@ void RippleDrawable::drawContent(Canvas& canvas) {
     }
 }
 
+void RippleDrawable::updateMaskShaderIfNeeded() {
+    /*AOSP RippleDrawable.updateMaskShaderIfNeeded (android-11 solid-path
+      lineage; android-36 keeps the method feeding the patterned shader):
+      lazily rasterize the mask — or the non-opaque content — into an
+      ALPHA_8 buffer anchored at the bounds origin, rebuilt whenever
+      invalidateSelf(true) cleared mHasValidMask. The cairo stand-in for
+      the BitmapShader is this A8 ImageSurface applied as a group mask at
+      composite time (drawBackgroundAndRipples).*/
+    if (mHasValidMask) {
+        return;
+    }
+
+    const int maskType = getMaskType();
+    if (maskType == MASK_UNKNOWN) {
+        return;
+    }
+
+    mHasValidMask = true;
+
+    const Rect bounds = getBounds();
+    if (maskType == MASK_NONE || bounds.empty()) {
+        mMaskBuffer.reset();
+        return;
+    }
+
+    // Ensure we have a correctly-sized buffer. A fresh A8 surface starts
+    // zeroed (transparent), like Bitmap.createBitmap(ALPHA_8); a reused
+    // one is erased to transparent below.
+    if (!mMaskBuffer || mMaskBuffer->get_width() != bounds.width
+            || mMaskBuffer->get_height() != bounds.height) {
+        mMaskBuffer = Cairo::ImageSurface::create(Cairo::Surface::Format::A8,
+                bounds.width, bounds.height);
+    } else {
+        Cairo::RefPtr<Cairo::Context> erase = Cairo::Context::create(mMaskBuffer);
+        erase->set_operator(Cairo::Context::Operator::CLEAR);
+        erase->paint();
+    }
+
+    // Draw the appropriate mask anchored to (0,0). Drawing colored
+    // drawables onto A8 accumulates their alpha coverage — the exact
+    // ALPHA_8 semantics AOSP relies on.
+    Canvas maskCanvas(mMaskBuffer);
+    maskCanvas.translate(-bounds.left, -bounds.top);
+    if (maskType == MASK_EXPLICIT) {
+        drawMask(maskCanvas);
+    } else if (maskType == MASK_CONTENT) {
+        drawContent(maskCanvas);
+    }
+}
+
 void RippleDrawable::drawBackgroundAndRipples(Canvas& canvas) {
+    // android-35 RippleDrawable.java:956-958 (drawPatternedBackground head):
+    // the enter/exit paths only ARM mRunBackgroundAnimation; the draw pass
+    // consumes it here and starts the opacity animator. BEFORE the
+    // nothing-to-draw early return below — armed-by-focus with no active
+    // ripple must still consume the flag (and run the animator), or it stays
+    // armed forever.
+    if (mRunBackgroundAnimation) {
+        startBackgroundAnimation();
+    }
+
     RippleForeground* active = mRipple;
     if ((active == nullptr) && mExitingRipples.empty() && (mBackground == nullptr || !mBackground->isVisible())) {
         // Move along, nothing to draw here.
         return;
     }
 
-    const float x = (float)mHotspotBounds.centerX();
-    const float y = (float)mHotspotBounds.centerY();
+    // AOSP runs updateRipplePaint() (which calls this) before every draw;
+    // a mask present means the circles below only show through its shape.
+    updateMaskShaderIfNeeded();
+    const bool masked = (mMaskBuffer != nullptr);
+
+    /*AOSP uses exactCenterX/Y (left + width/2f) — integer centerX can sit
+      half a pixel off the visual center on odd-sized bounds.*/
+    const float x = mHotspotBounds.left + mHotspotBounds.width / 2.f;
+    const float y = mHotspotBounds.top + mHotspotBounds.height / 2.f;
     canvas.translate(x, y);
-    int color = Color::MAGENTA;
+    /* AOSP android-36 RippleDrawable.java:996: the fallback color is
+     * Color.BLACK (MAGENTA is the EFFECT color's own fallback, :998) —
+     * this default is only visible when mColor is null, which inflate's
+     * verifyRequiredAttributes already rejects. */
+    int color = Color::BLACK;
     if(mState->mColor)
-        color = mState->mColor->getColorForState(getState(),0xFF000000);// AOSP falls back to Color.BLACK
+        color = mState->mColor->getColorForState(getState(), Color::BLACK);
     canvas.set_color(color);
 
+    /*AOSP's paint alpha = colorAlpha * opacity, set inside each component's
+      draw. The canvas is the paint here, so pre-bake the product into the
+      color before each draw — background and the ACTIVE ripple too (both
+      used to paint at full color alpha, so the enter fade and the
+      focus/hover halo never showed).*/
+    const int origAlpha = (color >> 24) & 0xFF;
+    const auto modulate = [&](float opacity) {
+        const int alpha = int(origAlpha * opacity + 0.5f);
+        canvas.set_color((color & 0x00FFFFFF) | (alpha << 24));
+    };
+
+    /*android-36 RippleDrawable.java:1166-1197: EVERY component takes the
+     * ONE masked paint (shader=A8 mask + SRC_IN full-alpha color,
+     * updateRipplePaint :1238-1250) through its own draw — the mask
+     * multiplies each circle's alpha BEFORE its own SRC_OVER. The old
+     * port pushed a group, composited all circles, and masked once: in
+     * partial mask coverage (every content AA pixel under MASK_CONTENT,
+     * rounded MASK_EXPLICIT fringes) that drops the under-circle's
+     * am*(1-am) contribution — the pressed halo+ripple overlap rendered
+     * darker than AOSP (pinned by RippleMaskSemantics.* tests). The
+     * per-draw clip+mask form below is AOSP verbatim AND drops the
+     * per-frame bounds-sized offscreen group from the animation hot path.
+     * The mask anchor in this translated (hotspot-center) user space is
+     * (bounds.left - x, bounds.top - y) — updateRipplePaint's
+     * mMaskMatrix.setTranslate(bounds.left - x, bounds.top - y) exactly
+     * (the port's former group composite anchored (left, top) in the
+     * un-translated space; same device point).*/
+    const Rect b = getBounds();
+    const double mx = masked ? (double)b.left - x : 0.0;
+    const double my = masked ? (double)b.top - y : 0.0;
+
     if (mBackground  && mBackground->isVisible()) {
-        mBackground->draw(canvas, 1.f);
+        modulate(mBackground->getOpacity());
+        if (masked) mBackground->drawMasked(canvas, mMaskBuffer, mx, my);
+        else mBackground->draw(canvas, 1.f);
     }
     for (auto ripple:mExitingRipples) {
-        // AOSP RippleForeground.drawSoftware: alpha = original paint alpha
-        // (the ripple color's own alpha) * ripple opacity. The old code
-        // stripped the color's alpha and scaled by 0x80, so fading-out
-        // ripples never exceeded ~50% opacity.
-        const int origAlpha = (color >> 24) & 0xFF;
-        const int alpha = int(origAlpha * ripple->getOpacity() + 0.5f);
-        canvas.set_color((color & 0x00FFFFFF) | (alpha << 24));
-        ripple->draw(canvas,1.f);
+        modulate(ripple->getOpacity());
+        if (masked) ripple->drawMasked(canvas, mMaskBuffer, mx, my);
+        else ripple->draw(canvas,1.f);
     }
 
-    if (active) active->draw(canvas,1.f);
+    if (active) {
+        modulate(active->getOpacity());
+        if (masked) active->drawMasked(canvas, mMaskBuffer, mx, my);
+        else active->draw(canvas,1.f);
+    }
 
     canvas.translate(-x, -y);
 }
@@ -560,9 +690,23 @@ void RippleDrawable::drawSolid(Canvas& canvas){
     canvas.restore();
 }
 
+/* android-35 (RippleDrawable.java:832-838 / :856-868) cancels the old
+ * background animator and lets GC reclaim it; the port must free it
+ * explicitly. Safe at every site: the animator carries only an update
+ * listener (no end listener of its own) and cancel() synchronously
+ * unregisters it from the AnimationHandler, so nothing references it once
+ * cancel() returns. */
+void RippleDrawable::freeBackgroundAnimation() {
+    if (mBackgroundAnimation) {
+        mBackgroundAnimation->cancel();   // no-op when already ended
+        delete mBackgroundAnimation;
+        mBackgroundAnimation = nullptr;
+    }
+}
+
 void RippleDrawable::exitPatternedBackgroundAnimation() {
     mTargetBackgroundOpacity = 0;
-    if (mBackgroundAnimation) mBackgroundAnimation->cancel();
+    freeBackgroundAnimation();
     // after cancel
     mRunBackgroundAnimation = true;
     invalidateSelf(false);
@@ -581,7 +725,9 @@ void RippleDrawable::exitPatternedAnimation() {
 void RippleDrawable::enterPatternedBackgroundAnimation(bool focused, bool hovered) {
     mBackgroundOpacity = 0;
     mTargetBackgroundOpacity = focused ? .6f : hovered ? .2f : 0.f;
-    if (mBackgroundAnimation) mBackgroundAnimation->cancel();
+    /* Same as exitPatternedBackgroundAnimation: android-35 :856-868 cancels
+     * and leans on GC; free the predecessor here. */
+    freeBackgroundAnimation();
     // after cancel
     mRunBackgroundAnimation = true;
     invalidateSelf(false);
@@ -644,9 +790,31 @@ void RippleDrawable::inflate(Resources&r,XmlPullParser&parser,const AttributeSet
 
     LayerDrawable::inflate(r,parser,atts, theme);
 
-    if (ta) updateStateFromTypedArray(*ta);
+    if (ta) {
+        updateStateFromTypedArray(*ta);
+        // android-35 :553: updateStateFromTypedArray(a); verifyRequiredAttributes(a)
+        verifyRequiredAttributes(*ta);
+    }
 
     updateLocalState();
+}
+
+// android-35 RippleDrawable.verifyRequiredAttributes (:619-626): <ripple>
+// requires a color — either resolved now or pending in the theme attrs.
+// AOSP throws XmlPullParserException; the port's drawable convention (see
+// InsetDrawable::verifyRequiredAttributes) logs instead, keeping a bad
+// resource from taking the process down at inflate time.
+void RippleDrawable::verifyRequiredAttributes(const TypedArray& a) {
+    /*AOSP throws XmlPullParserException here — aborting the inflate of a
+      <ripple> with no color; CDROID's sanctioned channel is the same
+      throw (DrawableInflater catches, frees the half-inflated drawable,
+      rethrows — see drawableinflater.cc). The old LOGE-and-continue left
+      a colorless ripple quietly falling back to MAGENTA at draw time.*/
+    if (mState->mColor == nullptr
+            && (mState->mTouchThemeAttrs.empty()
+                || !a.hasValue(R::styleable::RippleDrawable_color))) {
+        throw std::logic_error("<ripple> tag requires a valid color attribute");
+    }
 }
 
 void RippleDrawable::updateStateFromTypedArray(const TypedArray& a) {
@@ -666,4 +834,9 @@ void RippleDrawable::updateLocalState() {
     // Initialize from constant state.
     mMask = findDrawableByLayerId(R::id::mask);
 }
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(RippleDrawable, "ripple")
+
 }
+

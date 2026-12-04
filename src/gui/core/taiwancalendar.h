@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __TAIWAN_CALENDAR_H__
 #define __TAIWAN_CALENDAR_H__
+#include <core/cdroidefs.h>
 
 #include <core/gregoriancalendar.h>
 
 namespace cdroid {
 
-class TaiwanCalendar : public GregorianCalendar {
+class CDROID_PUBLIC_API TaiwanCalendar : public GregorianCalendar {
 public:
     TaiwanCalendar();
     TaiwanCalendar(int year, int month, int date);

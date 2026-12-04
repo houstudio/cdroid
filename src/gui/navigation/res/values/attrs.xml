@@ -34,6 +34,8 @@
 <declare-styleable name="NavDeepLinkDeclare">
     <attr name="android:autoVerify" />
     <attr name="uri" format="string" />
+    <attr name="action" />
+    <attr name="mimeType" format="string" />
 </declare-styleable>
 <declare-styleable name="ActivityNavigator">
     <attr name="targetPackage" format="string" />
@@ -70,4 +72,5 @@
     <attr name="action" format="string" />
     <attr name="data" format="string" />
     <attr name="dataPattern" format="string" />
+    <attr name="mimeType" format="string" />
 </resources>

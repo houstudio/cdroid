@@ -255,13 +255,9 @@ void Surface::write_to_png(const std::string& filename)
 
 void Surface::write_to_png_stream(const SlotWriteFunc& write_func)
 {
-  auto old_slot = get_slot(cobj());
-  if (old_slot)
-    delete old_slot;
-  auto slot_copy = new SlotWriteFunc(write_func);
-  set_write_slot(cobj(), slot_copy);
-  auto status = cairo_surface_write_to_png_stream(
-    cobj(), &c_write_func_wrapper, slot_copy /*closure*/);
+  // Synchronous call: the caller's slot outlives every callback.
+  const auto status = cairo_surface_write_to_png_stream(
+    cobj(), &c_write_func_wrapper, const_cast<SlotWriteFunc*>(&write_func));
   check_status_and_throw_exception(status);
 }
 #endif

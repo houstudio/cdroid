@@ -31,6 +31,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_VIEW_TRANSITION_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_VIEW_TRANSITION_H
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <memory>
@@ -54,7 +55,7 @@ class Easing;
 class MotionEvent;
 class ConstraintSet;
 
-class ViewTransition {
+class CDROID_PUBLIC_API ViewTransition {
   public:
     // What triggers the ViewTransition (onStateTransition attr).
     static constexpr int ONSTATE_ACTION_DOWN        = 1;

@@ -12,13 +12,14 @@
  */
 #ifndef CDROID_DIALERKEYLISTENER_H
 #define CDROID_DIALERKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/numberkeylistener.h>
 #include <string>
 
 namespace cdroid {
 
-class DialerKeyListener : public NumberKeyListener {
+class CDROID_PUBLIC_API DialerKeyListener : public NumberKeyListener {
 public:
     // The characters accepted by a dialer field (Android: CHARACTERS).
     static const std::u16string CHARACTERS;

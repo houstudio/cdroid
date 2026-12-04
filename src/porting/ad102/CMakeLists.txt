@@ -46,8 +46,10 @@ set(AD102_LIBS
     hardware2 2d)
 add_library(tvhal SHARED ${AD102_SRCS} ../common/graph_fb.c)
 add_library(tvhal-g2d SHARED ${AD102_SRCS} ./graph_g2d.c)
-target_link_libraries(tvhal ${AD102_LIBS} )
-target_link_libraries(tvhal-g2d ${AD102_LIBS})
+# input_linux.cc (in AD102_SRCS) needs pthread: without it the shared
+# object leaks pthread_create/pthread_join to the final executables.
+target_link_libraries(tvhal ${AD102_LIBS} pthread)
+target_link_libraries(tvhal-g2d ${AD102_LIBS} pthread)
 
 set_target_properties(tvhal tvhal-g2d PROPERTIES LINK_INTERFACE_MULTIPLICITY 3)
 

@@ -16,13 +16,14 @@
  */
 #ifndef __SCATTER_CHART_H__
 #define __SCATTER_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <widget/achart/chart/xychart.h>
 namespace cdroid{
 /**
  * The scatter chart rendering class.
  */
-class ScatterChart :public XYChart {
+class CDROID_PUBLIC_API ScatterChart :public XYChart {
 private:
     /** The default point shape size. */
     static constexpr float SIZE = 5;

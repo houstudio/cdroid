@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/togglebutton.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <cdlog.h>
 
@@ -33,14 +35,18 @@ ToggleButton::ToggleButton(Context*ctx)
 ToggleButton::ToggleButton(Context*ctx,const AttributeSet* attrs):ToggleButton(ctx,attrs,cdroid::internal::R::attr::buttonStyleToggle){}
 
 ToggleButton::ToggleButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
-  :CompoundButton(ctx,pAttrs, defStyleAttr){
+  :ToggleButton(ctx,pAttrs,defStyleAttr,0){
+}
+
+ToggleButton::ToggleButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+  :CompoundButton(ctx,pAttrs, defStyleAttr, defStyleRes){
     mIndicatorDrawable=nullptr;
     // Phase 2: TypedArray (binary AXML typed resolution). ta=null → text XML fallback.
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::ToggleButton, defStyleAttr);
     
 
-    setTextOn(ta->getString(R::styleable::ToggleButton_textOn));
-    setTextOff(ta->getString(R::styleable::ToggleButton_textOff));
+    setTextOn(ta->getText(R::styleable::ToggleButton_textOn));
+    setTextOff(ta->getText(R::styleable::ToggleButton_textOff));
     mDisabledAlpha= ta->getFloat(R::styleable::ToggleButton_disabledAlpha,0.5f);
 
 }
@@ -50,21 +56,39 @@ void ToggleButton::setChecked(bool checked){
     syncTextState();
 }
 
-const std::string ToggleButton::getTextOn()const{
+const std::u16string& ToggleButton::getTextOnU16()const{
     return mTextOn;
 }
 
-void ToggleButton::setTextOn(const std::string& textOn){
+const std::string ToggleButton::getTextOn()const{
+    return TextUtils::utf16_utf8(mTextOn);   // boundary conversion
+}
+
+void ToggleButton::setTextOn(const std::u16string& textOn){
     mTextOn = textOn;
     syncTextState();
 }
 
-const std::string ToggleButton::getTextOff()const{
+void ToggleButton::setTextOn(const std::string& textOn){
+    mTextOn = TextUtils::utf8_utf16(textOn);   // boundary conversion
+    syncTextState();
+}
+
+const std::u16string& ToggleButton::getTextOffU16()const{
     return mTextOff;
 }
 
+const std::string ToggleButton::getTextOff()const{
+    return TextUtils::utf16_utf8(mTextOff);   // boundary conversion
+}
+
+void ToggleButton::setTextOff(const std::u16string& textOff){
+    mTextOff = textOff;
+    syncTextState();
+}
+
 void ToggleButton::setTextOff(const std::string& textOff){
-    mTextOff=textOff;
+    mTextOff = TextUtils::utf8_utf16(textOff);   // boundary conversion
     syncTextState();
 }
 
@@ -108,9 +132,11 @@ std::string ToggleButton::getAccessibilityClassName()const{
 
 std::string ToggleButton::getButtonStateDescription() {
     if (isChecked()) {
-        return mTextOn.empty() ? mContext->getString(R::string::capital_on) : mTextOn;
+        return mTextOn.empty() ? mContext->getString(R::string::capital_on)
+                : TextUtils::utf16_utf8(mTextOn);   // a11y utf8 face
     } else {
-        return mTextOff.empty() ? mContext->getString(R::string::capital_off) : mTextOff;
+        return mTextOff.empty() ? mContext->getString(R::string::capital_off)
+                : TextUtils::utf16_utf8(mTextOff);   // a11y utf8 face
     }
 }
 }

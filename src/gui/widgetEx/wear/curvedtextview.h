@@ -17,11 +17,13 @@
 */
 #ifndef __WEAR_CURVEDTEXTVIEW_H__
 #define __WEAR_CURVEDTEXTVIEW_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <core/canvas.h>
 #include <core/path.h>
 #include <core/rect.h>
 #include <core/typeface.h>
+#include <utils/StrongPointer.h>   // sp<Typeface> mTypeface
 #include <text/textpaint.h>
 #include <text/textutils.h>
 #include <view/view.h>
@@ -38,7 +40,7 @@ class TypedArray;
 // write curved text following the curvature of the largest circle that can be
 // inscribed in the view. ArcLayout could be used to concatenate multiple
 // curved texts, also layout together with other widgets such as icons.
-class CurvedTextView:public View,public ArcLayout::Widget{
+class CDROID_PUBLIC_API CurvedTextView:public View,public ArcLayout::Widget{
 private:
     static constexpr float UNSET_ANCHOR_DEGREE = -1.f;
     static constexpr int UNSET_ANCHOR_TYPE = -1;
@@ -73,7 +75,11 @@ private:
     Rect mBounds;
     Rect mBgBounds;
     bool mDirty = true;
-    std::string mTextToDraw;
+    /* Upstream keeps both as Java String (UTF-16); the u16 storage makes
+     * measure/ellipsize/draw read the text directly instead of re-encoding
+     * per pass. The utf8 twin is a lazy getText() view (public API returns
+     * const std::string&), materialized on first read after each setText. */
+    std::u16string mTextToDraw;
     float mPathRadius = 0.f;
     float mTextSweepDegrees = 0.f;
     float mBackgroundSweepDegrees = MAX_SWEEP_DEGREE;
@@ -84,9 +90,11 @@ private:
     float mAnchorAngleDegrees;
     float mMinSweepDegrees;
     float mMaxSweepDegrees;
-    std::string mText;
+    std::u16string mText;   // upstream: String mText (UTF-16 storage)
+    mutable std::string mTextUtf8;        // lazy getText() view
+    mutable bool mTextUtf8Valid = false;
     float mTextSize = DEFAULT_TEXT_SIZE;
-    Typeface* mTypeface = nullptr;
+    sp<Typeface> mTypeface;   // AOSP strong ref: setTypeface(f) keeps the face alive (Paint.h:76 seam note)
     Typeface* mOriginalTypeface = nullptr;
     int mTextStyle = DEFAULT_TEXT_STYLE;
     int mFontWeight = -1;
@@ -102,7 +110,7 @@ private:
     bool mHandlingTouch = false;
 
     float getWidthSelf();
-    std::string ellipsize(int ellipsizedWidth);
+    std::u16string ellipsize(int ellipsizedWidth);
     void updatePathsIfNeeded(bool withBackground);
     void setTypefaceFromAttrs(const std::string& familyName, int typefaceIndex, int style, int weight);
     void resolveStyleAndSetTypeface(Typeface* tf, int style, int weight);
@@ -158,7 +166,7 @@ public:
     /** Sets the text size for rendering the text */
     void setTextSize(float value);
     /** Gets the current Typeface that is used to style the text. */
-    Typeface* getTypeface() const;
+    sp<Typeface> getTypeface() const;
     /** Sets the typeface and style in which the text should be displayed. */
     void setTypeface(Typeface* value);
     /** Sets the typeface and style in which the text should be displayed. Note

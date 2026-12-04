@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/layout/analogclock_layout.xml (AnalogClockTest activity).
+     The plain clock and the attribute-carrying clock_with_attrs entry, with
+     the AOSP @color/@drawable references inlined or mirrored:
+       - dial/hand drawables = the mirrored *_fill shape drawables (assets/
+         drawable/{blue,green,magenta,yellow}_fill.xml);
+       - tint colors inlined as literals (the CTS testcolor1..3 selectors do
+         not ship in the android-16 Cts tree; dialTint's #FF000000 is
+         testcolorstatelist1's single default). The port ctor does not read
+         the tint attrs yet (see analogclock_cts_tests.cc ledger), so the
+         values only matter once that gap is fixed;
+       - tintMode enums are the AOSP ones (src_in/src_over/screen/add);
+       - 60dp sizes inlined as 60px (nothing asserts the clocks' geometry).
+     android:timeZone IS read by the port ctor and pins the clock. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+    <AnalogClock
+        android:id="@+id/clock"
+        android:layout_width="60px"
+        android:layout_height="60px"/>
+    <AnalogClock
+        android:id="@+id/clock_with_attrs"
+        android:layout_width="60px"
+        android:layout_height="60px"
+        android:dial="@drawable/blue_fill"
+        android:dialTint="#FF000000"
+        android:dialTintMode="src_in"
+        android:hand_hour="@drawable/green_fill"
+        android:hand_hourTint="#FFFF0000"
+        android:hand_hourTintMode="src_over"
+        android:hand_minute="@drawable/magenta_fill"
+        android:hand_minuteTint="#FF00FF00"
+        android:hand_minuteTintMode="screen"
+        android:hand_second="@drawable/yellow_fill"
+        android:hand_secondTint="#FF0000FF"
+        android:hand_secondTintMode="add"
+        android:timeZone="America/New_York"/>
+</LinearLayout>

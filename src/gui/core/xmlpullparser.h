@@ -17,7 +17,10 @@
  *********************************************************************************/
 #ifndef __XML_PULLPARSER_H__
 #define __XML_PULLPARSER_H__
+#include <core/cdroidefs.h>
 #include <string>
+#include <vector>
+#include <cstdint>
 #include <queue>
 #include <memory>
 #include <unordered_map>
@@ -26,7 +29,7 @@ namespace cdroid{
 // The expat-backed TEXT-XML pull parser (the org.kxml2.KXmlParser role).
 // Binary AXML lives in XmlBlock::Parser; XmlPullParser::detectAndCreate is the
 // one place that sniffs which to hand out.
-class XmlPullParser:public AttributeSet{
+class CDROID_PUBLIC_API XmlPullParser:public AttributeSet{
 public:
     enum EventType {
         BAD_DOCUMENT,
@@ -62,6 +65,12 @@ public:
     // parser otherwise. A failed stream still yields a usable parser primed
     // at END_DOCUMENT — never returns nullptr.
     static std::unique_ptr<XmlPullParser> detectAndCreate(Context*ctx,std::unique_ptr<std::istream>strm,
+            const std::string&resourceId = std::string());
+    // Byte-buffer door: callers already holding raw asset bytes skip the
+    // istream round-trip (the stream path materialized the buffer four times
+    // per inflate: file buf + istringstream copy + detect read-back + the
+    // XmlBlock vector). Binary AXML goes to XmlBlock with ONE allocation.
+    static std::unique_ptr<XmlPullParser> detectAndCreate(Context*ctx,std::vector<uint8_t>&&data,
             const std::string&resourceId = std::string());
     virtual int getDepth()const;
     virtual std::string getName()const;

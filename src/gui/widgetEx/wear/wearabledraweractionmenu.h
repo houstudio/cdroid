@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_DRAWER_ACTION_MENU_H__
 #define __WEARABLE_DRAWER_ACTION_MENU_H__
+#include <core/cdroidefs.h>
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <functional>
@@ -36,7 +37,7 @@ class View;
  *  upstream: for Menu, add/clear/removeItem/findItem/size/getItem carry behavior and the rest
  *  throw or are inert. androidx.wear.widget.drawer.WearableActionDrawerMenu.java (lines 38-475;
  *  package-private upstream, consumed by WearableActionDrawerView). */
-class WearableActionDrawerMenu: public Menu{
+class CDROID_PUBLIC_API WearableActionDrawerMenu: public Menu{
 public:
     /** Package-private upstream (lines 217-226). WearableActionDrawerView is the only
         implementor and installs itself at construction time; the struct-of-callbacks shape

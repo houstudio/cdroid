@@ -1099,6 +1099,31 @@ LocaleList Configuration::getLocales() const {
  *
  * @param locales The locale list. If null, an empty LocaleList will be assigned.
  */
+int Configuration::nativeConfigToJavaConfig(int nativeConfig) {
+    // AOSP ActivityInfo.activityInfoConfigNativeToJava: the arsc typeSpec
+    // flags carry the ACONFIGURATION (native) bits; Java consumers compare
+    // against the CONFIG_* bits, so every set bit translates one-by-one.
+    int javaConfig = 0;
+    if (nativeConfig & NATIVE_CONFIG_MCC)                 javaConfig |= CONFIG_MCC;
+    if (nativeConfig & NATIVE_CONFIG_MNC)                 javaConfig |= CONFIG_MNC;
+    if (nativeConfig & NATIVE_CONFIG_LOCALE)              javaConfig |= CONFIG_LOCALE;
+    if (nativeConfig & NATIVE_CONFIG_TOUCHSCREEN)         javaConfig |= CONFIG_TOUCHSCREEN;
+    if (nativeConfig & NATIVE_CONFIG_KEYBOARD)            javaConfig |= CONFIG_KEYBOARD;
+    if (nativeConfig & NATIVE_CONFIG_KEYBOARD_HIDDEN)     javaConfig |= CONFIG_KEYBOARD_HIDDEN;
+    if (nativeConfig & NATIVE_CONFIG_NAVIGATION)          javaConfig |= CONFIG_NAVIGATION;
+    if (nativeConfig & NATIVE_CONFIG_ORIENTATION)         javaConfig |= CONFIG_ORIENTATION;
+    if (nativeConfig & NATIVE_CONFIG_DENSITY)             javaConfig |= CONFIG_DENSITY;
+    if (nativeConfig & NATIVE_CONFIG_SCREEN_SIZE)         javaConfig |= CONFIG_SCREEN_SIZE;
+    // NATIVE_CONFIG_VERSION (0x400) has no Java-side counterpart.
+    if (nativeConfig & NATIVE_CONFIG_SCREEN_LAYOUT)       javaConfig |= CONFIG_SCREEN_LAYOUT;
+    if (nativeConfig & NATIVE_CONFIG_UI_MODE)             javaConfig |= CONFIG_UI_MODE;
+    if (nativeConfig & NATIVE_CONFIG_SMALLEST_SCREEN_SIZE) javaConfig |= CONFIG_SMALLEST_SCREEN_SIZE;
+    if (nativeConfig & NATIVE_CONFIG_LAYOUTDIR)           javaConfig |= CONFIG_LAYOUT_DIRECTION;
+    if (nativeConfig & NATIVE_CONFIG_COLOR_MODE)          javaConfig |= CONFIG_COLOR_MODE;
+    if (nativeConfig & NATIVE_CONFIG_FONT_SCALE)          javaConfig |= CONFIG_FONT_SCALE;
+    return javaConfig;
+}
+
 void Configuration::setLocales(const LocaleList& locales) {
 	mLocaleList = locales;
 	const Locale primary = mLocaleList.get(0);

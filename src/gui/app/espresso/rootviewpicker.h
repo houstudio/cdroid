@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ROOTVIEWPICKER_H
 #define CDROID_ESPRESSO_ROOTVIEWPICKER_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.base.RootViewPicker — provides the root view
@@ -24,7 +25,7 @@ namespace espresso {
 
 class UiController;
 
-class RootViewPicker {
+class CDROID_PUBLIC_API RootViewPicker {
 public:
     /** AOSP injects an AtomicReference<Matcher<Root>> — the supplier reads it. */
     using RootMatcherSupplier = std::function<RootMatcherPtr()>;

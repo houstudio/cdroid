@@ -15,6 +15,7 @@
  */
 #ifndef __DRAG_CONTROL_CHART_H__
 #define __DRAG_CONTROL_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <widget/achart/chart/xychart.h>
 
@@ -22,7 +23,7 @@ namespace cdroid{
 /**
  * The drag control chart rendering class.
  */
-class DragControlChart :public XYChart {
+class CDROID_PUBLIC_API DragControlChart :public XYChart {
 
 private:
     Context* mContext;

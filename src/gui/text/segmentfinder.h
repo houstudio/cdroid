@@ -13,11 +13,12 @@
  *********************************************************************************/
 #ifndef __SEGMENT_FINDER_H__
 #define __SEGMENT_FINDER_H__
+#include <core/cdroidefs.h>
 #include <vector>
 
 namespace cdroid {
 
-class SegmentFinder {
+class CDROID_PUBLIC_API SegmentFinder {
 public:
     /** No boundary of the requested type in the requested direction. */
     static constexpr int DONE = -1;
@@ -41,7 +42,7 @@ public:
  * SegmentFinder based on given segment ranges. Segments[i*2] is the i-th segment's start,
  * segments[i*2+1] its end. Segments must not overlap and must be sorted by start.
  */
-class SegmentFinder::PrescribedSegmentFinder : public SegmentFinder {
+class CDROID_PUBLIC_API SegmentFinder::PrescribedSegmentFinder : public SegmentFinder {
 public:
     explicit PrescribedSegmentFinder(const std::vector<int>& segments);
     int previousStartBoundary(int offset) override;

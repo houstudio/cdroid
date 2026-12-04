@@ -15,10 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 #include <core/xmlpullparser.h>
 #include <navigation/navaction.h>
+#include <navigation/navdeeplink.h>
 #include <navigation/navgraph.h>
 #include <navigation/navinflater.h>
 #include <widgetEx/widgetex_styleable.h>
@@ -59,9 +61,25 @@ NavGraph* NavInflater::inflate(int graphResId) {
     }
 
     std::string rootElement = parser->getName();
-    NavDestination* destination = inflate(*parser, attrs);
+    NavDestination* destination = nullptr;
+    // androidx NavInflater.android.kt:71-75: any parse failure is rethrown as a RuntimeException
+    // naming the resource and the XML line. The old code also threw a bare std::string (not a
+    // std::exception), which catch(std::exception&) could not intercept.
+    try{
+        destination = inflate(*parser, attrs);
+    }catch(std::exception& e){
+        std::string resName;
+        mContext->getResources().getResourceName(graphResId, &resName);
+        if(resName.empty()){
+            char buf[32];
+            snprintf(buf, sizeof(buf), "0x%x", graphResId);
+            resName = buf;
+        }
+        throw std::runtime_error("Exception inflating " + resName
+                + " line " + std::to_string(parser->getLineNumber()) + ": " + e.what());
+    }
     if (dynamic_cast<NavGraph*>(destination)==nullptr) {
-        throw ("Root element <" + rootElement + ">" + " did not inflate into a NavGraph");
+        throw std::runtime_error("Root element <" + rootElement + ">" + " did not inflate into a NavGraph");
     }
     return (NavGraph*) destination;
 }
@@ -94,8 +112,15 @@ NavDestination* NavInflater::inflate(XmlPullParser&parser,const AttributeSet& at
         } else if (name.compare("action")==0) {
             inflateAction(*dest, attrs);
         } else if ((name.compare("include")==0) && dynamic_cast<NavGraph*>(dest)) {
+            // androidx (NavInflater.android.kt:112-115): the graph attribute must resolve — an
+            // <include> without it inflates id 0 and fails loudly; silently skipping dropped
+            // the whole included graph with no diagnostic.
             const int id = attrs.getAttributeResourceValue(std::string(), "graph", 0);
-            if (id != 0) ((NavGraph*) dest)->addDestination(inflate(id));
+            if (id == 0) {
+                throw std::runtime_error("<include> in graph '" + dest->getRoute()
+                        + "' has no resolvable graph attribute");
+            }
+            ((NavGraph*) dest)->addDestination(inflate(id));
         } else if (dynamic_cast<NavGraph*>(dest)) {
             ((NavGraph*)dest)->addDestination(inflate(parser, attrs));
         }
@@ -110,14 +135,33 @@ void NavInflater::inflateArgument(NavDestination& dest,const AttributeSet& attrs
     namespace ns = internal::R::styleable;
     auto ta = mContext->obtainStyledAttributes(attrs, ns::NavArgument);
     const std::string name    = ta->getString(ns::NavArgument_name);
+    // androidx (NavInflater.android.kt:131-133): an <argument> without android:name is an
+    // XmlPullParserException, not a silently unusable entry.
+    if(name.empty()){
+        throw std::runtime_error("Arguments must have a name");
+    }
     const std::string argType = ta->getString(ns::NavArgument_argType);
     const std::string defValue= ta->getString(ns::NavArgument_defaultValue);
     const bool nullable = ta->getBoolean(ns::NavArgument_nullable, false);
-    NavTypeKind kind = argType.empty() ? NavTypeKind::STRING : navTypeKindFromName(argType);
+    // androidx: an absent argType is inferred from the defaultValue's type at build(); a
+    // PRESENT but unrecognized argType fails the inflate (ClassNotFoundException →
+    // RuntimeException) — the old code silently coerced unknown names.
+    NavTypeKind kind = NavTypeKind::UNKNOWN;
+    if(!argType.empty()){
+        kind = navTypeKindFromName(argType);
+        if(kind == NavTypeKind::UNKNOWN){
+            throw std::runtime_error("Unrecognized argType '" + argType + "' for argument '"
+                    + name + "' (androidx resolves only canonical NavType names)");
+        }
+    }
     NavArgument::Builder builder;
     builder.setType(kind);
     builder.setIsNullable(nullable);
-    if(!defValue.empty()){
+    // androidx (NavInflater.android.kt:172): default handling is PRESENCE-based (hasValue) —
+    // an explicit android:defaultValue="" installs an empty-string default for string args
+    // instead of making the argument required.
+    const bool hasDefValue = ta->hasValue(ns::NavArgument_defaultValue);
+    if(hasDefValue && !defValue.empty()){
         try{
             switch(kind){
                 case NavTypeKind::INT:    builder.setDefaultValue(IntType().parseValue(defValue)); break;
@@ -134,6 +178,8 @@ void NavInflater::inflateArgument(NavDestination& dest,const AttributeSet& attrs
         }catch(...){
             builder.setDefaultValue(defValue);
         }
+    }else if(hasDefValue && kind == NavTypeKind::STRING){
+        builder.setDefaultValue(std::string()); // present-but-empty default (androidx hasValue)
     }
     dest.addArgument(name, builder.build());
 }
@@ -143,11 +189,13 @@ void NavInflater::inflateDeepLink(NavDestination& dest, const AttributeSet& attr
     namespace nsd = internal::R::styleable;
     auto ta = mContext->obtainStyledAttributes(&attrs, nsd::NavDeepLinkDeclare);
     std::string uri = ta->getString(nsd::NavDeepLinkDeclare_uri);
-    if (uri.empty()){//
-        throw std::runtime_error("Every <deepLink> must include an app:uri");
+    std::string action = ta->getString(nsd::NavDeepLinkDeclare_action);
+    std::string mimeType = ta->getString(nsd::NavDeepLinkDeclare_mimeType);
+    if (uri.empty() && action.empty() && mimeType.empty()){
+        throw std::runtime_error("Every <deepLink> must include an app:uri, app:action, or app:mimeType");
     }
     //uri = uri.replace(APPLICATION_ID_PLACEHOLDER, mContext.getPackageName());
-    dest.addDeepLink(uri);
+    dest.addDeepLink(new NavDeepLink(uri, action, mimeType));
 }
 
 void NavInflater::inflateAction(NavDestination& dest,const AttributeSet& attrs) {
@@ -167,10 +215,12 @@ void NavInflater::inflateAction(NavDestination& dest,const AttributeSet& attrs) 
     builder.setPopUpTo(ta->getResourceId(ns::NavAction_popUpTo, -1),
             ta->getBoolean(ns::NavAction_popUpToInclusive, false),
             ta->getBoolean(ns::NavAction_popUpToSaveState, false));
-    builder.setEnterAnim(ta->getResourceId(ns::NavAction_enterAnim, 0));
-    builder.setExitAnim(ta->getResourceId(ns::NavAction_exitAnim, 0));
-    builder.setPopEnterAnim(ta->getResourceId(ns::NavAction_popEnterAnim, 0));
-    builder.setPopExitAnim(ta->getResourceId(ns::NavAction_popExitAnim, 0));
+    // androidx NavInflater reads the anim attrs with the -1 "none" default (NavOptions anims
+    // are -1-sentinel, not 0).
+    builder.setEnterAnim(ta->getResourceId(ns::NavAction_enterAnim, -1));
+    builder.setExitAnim(ta->getResourceId(ns::NavAction_exitAnim, -1));
+    builder.setPopEnterAnim(ta->getResourceId(ns::NavAction_popEnterAnim, -1));
+    builder.setPopExitAnim(ta->getResourceId(ns::NavAction_popExitAnim, -1));
     action->setNavOptions(builder.build());
     // TODO: nested <argument> children should populate action defaultArguments (needs SavedState
     // merge); not required for popUpTo/singleTop, deferred.

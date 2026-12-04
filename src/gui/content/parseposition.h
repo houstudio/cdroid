@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PARSEPOSITION_H__
 #define __CDROID_PARSEPOSITION_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 
@@ -24,7 +25,7 @@ namespace cdroid{
 
 /* java.text.ParsePosition: tracks the current position during parsing.
    errorIndex stays -1 until an error is reported. */
-class ParsePosition{
+class CDROID_PUBLIC_API ParsePosition{
 private:
     int index = 0;
     int errorIndex = -1;

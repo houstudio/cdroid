@@ -1,5 +1,5 @@
 {
-  "am":   [
+  "am": [
     "እሑድ",
     "ሰኞ",
     "ማክሰኞ",
@@ -8,7 +8,7 @@
     "ዓርብ",
     "ቅዳሜ"
   ],
-  "ar":   [
+  "ar": [
     "الأحد",
     "الاثنين",
     "الثلاثاء",
@@ -17,7 +17,7 @@
     "الجمعة",
     "السبت"
   ],
-  "as":   [
+  "as": [
     "দেওবাৰ",
     "সোমবাৰ",
     "মঙ্গলবাৰ",
@@ -26,7 +26,7 @@
     "শুক্ৰবাৰ",
     "শনিবাৰ"
   ],
-  "as-Latn":   [
+  "as-Latn": [
     "দেওবাৰ",
     "সোমবাৰ",
     "মঙ্গলবাৰ",
@@ -35,7 +35,7 @@
     "শুক্ৰবাৰ",
     "শনিবাৰ"
   ],
-  "az":   [
+  "az": [
     "bazar",
     "bazar ertəsi",
     "çərşənbə axşamı",
@@ -44,7 +44,7 @@
     "cümə",
     "şənbə"
   ],
-  "az-Cyrl":   [
+  "az-Cyrl": [
     "базар",
     "базар ертәси",
     "чәршәнбә ахшамы",
@@ -53,7 +53,7 @@
     "ҹүмә",
     "шәнбә"
   ],
-  "az-Latn":   [
+  "az-Latn": [
     "bazar",
     "bazar ertəsi",
     "çərşənbə axşamı",
@@ -62,7 +62,7 @@
     "cümə",
     "şənbə"
   ],
-  "be":   [
+  "be": [
     "нядзеля",
     "панядзелак",
     "аўторак",
@@ -71,7 +71,7 @@
     "пятніца",
     "субота"
   ],
-  "bg":   [
+  "bg": [
     "неделя",
     "понеделник",
     "вторник",
@@ -80,7 +80,7 @@
     "петък",
     "събота"
   ],
-  "bn":   [
+  "bn": [
     "রবিবার",
     "সোমবার",
     "মঙ্গলবার",
@@ -89,7 +89,7 @@
     "শুক্রবার",
     "শনিবার"
   ],
-  "bn-Latn":   [
+  "bn-Latn": [
     "রবিবার",
     "সোমবার",
     "মঙ্গলবার",
@@ -98,7 +98,7 @@
     "শুক্রবার",
     "শনিবার"
   ],
-  "bo":   [
+  "bo": [
     "གཟའ་ཉི་མ་",
     "གཟའ་ཟླ་བ་",
     "གཟའ་མིག་དམར་",
@@ -107,7 +107,7 @@
     "གཟའ་པ་སངས་",
     "གཟའ་སྤེན་པ་"
   ],
-  "bs":   [
+  "bs": [
     "nedjelja",
     "ponedjeljak",
     "utorak",
@@ -116,7 +116,7 @@
     "petak",
     "subota"
   ],
-  "bs-Cyrl":   [
+  "bs-Cyrl": [
     "недјеља",
     "понедјељак",
     "уторак",
@@ -125,7 +125,7 @@
     "петак",
     "субота"
   ],
-  "bs-Latn":   [
+  "bs-Latn": [
     "nedjelja",
     "ponedjeljak",
     "utorak",
@@ -134,7 +134,7 @@
     "petak",
     "subota"
   ],
-  "ca":   [
+  "ca": [
     "diumenge",
     "dilluns",
     "dimarts",
@@ -143,7 +143,7 @@
     "divendres",
     "dissabte"
   ],
-  "cs":   [
+  "cs": [
     "neděle",
     "pondělí",
     "úterý",
@@ -152,7 +152,7 @@
     "pátek",
     "sobota"
   ],
-  "da":   [
+  "da": [
     "søndag",
     "mandag",
     "tirsdag",
@@ -161,7 +161,7 @@
     "fredag",
     "lørdag"
   ],
-  "de":   [
+  "de": [
     "Sonntag",
     "Montag",
     "Dienstag",
@@ -170,7 +170,7 @@
     "Freitag",
     "Samstag"
   ],
-  "el":   [
+  "el": [
     "Κυριακή",
     "Δευτέρα",
     "Τρίτη",
@@ -179,7 +179,7 @@
     "Παρασκευή",
     "Σάββατο"
   ],
-  "en-US":   [
+  "en-US": [
     "Sunday",
     "Monday",
     "Tuesday",
@@ -188,7 +188,7 @@
     "Friday",
     "Saturday"
   ],
-  "es":   [
+  "es": [
     "domingo",
     "lunes",
     "martes",
@@ -197,7 +197,7 @@
     "viernes",
     "sábado"
   ],
-  "et":   [
+  "et": [
     "pühapäev",
     "esmaspäev",
     "teisipäev",
@@ -206,7 +206,7 @@
     "reede",
     "laupäev"
   ],
-  "eu":   [
+  "eu": [
     "igandea",
     "astelehena",
     "asteartea",
@@ -215,7 +215,7 @@
     "ostirala",
     "larunbata"
   ],
-  "fa":   [
+  "fa": [
     "یکشنبه",
     "دوشنبه",
     "سه‌شنبه",
@@ -224,7 +224,7 @@
     "جمعه",
     "شنبه"
   ],
-  "fa-Latn":   [
+  "fa-Latn": [
     "یکشنبه",
     "دوشنبه",
     "سه‌شنبه",
@@ -233,7 +233,7 @@
     "جمعه",
     "شنبه"
   ],
-  "fi":   [
+  "fi": [
     "sunnuntai",
     "maanantai",
     "tiistai",
@@ -242,7 +242,7 @@
     "perjantai",
     "lauantai"
   ],
-  "fr":   [
+  "fr": [
     "dimanche",
     "lundi",
     "mardi",
@@ -251,7 +251,7 @@
     "vendredi",
     "samedi"
   ],
-  "gl":   [
+  "gl": [
     "Domingo",
     "Luns",
     "Martes",
@@ -260,7 +260,7 @@
     "Venres",
     "Sábado"
   ],
-  "gu":   [
+  "gu": [
     "રવિવાર",
     "સોમવાર",
     "મંગળવાર",
@@ -269,7 +269,7 @@
     "શુક્રવાર",
     "શનિવાર"
   ],
-  "hi":   [
+  "hi": [
     "रविवार",
     "सोमवार",
     "मंगलवार",
@@ -278,7 +278,7 @@
     "शुक्रवार",
     "शनिवार"
   ],
-  "hr":   [
+  "hr": [
     "nedjelja",
     "ponedjeljak",
     "utorak",
@@ -287,7 +287,7 @@
     "petak",
     "subota"
   ],
-  "hu":   [
+  "hu": [
     "vasárnap",
     "hétfő",
     "kedd",
@@ -296,7 +296,7 @@
     "péntek",
     "szombat"
   ],
-  "in":   [
+  "in": [
     "Minggu",
     "Senin",
     "Selasa",
@@ -305,7 +305,7 @@
     "Jumat",
     "Sabtu"
   ],
-  "it":   [
+  "it": [
     "domenica",
     "lunedì",
     "martedì",
@@ -314,7 +314,7 @@
     "venerdì",
     "sabato"
   ],
-  "iw":   [
+  "iw": [
     "יום ראשון",
     "יום שני",
     "יום שלישי",
@@ -323,7 +323,7 @@
     "יום שישי",
     "יום שבת"
   ],
-  "ja":   [
+  "ja": [
     "日曜日",
     "月曜日",
     "火曜日",
@@ -332,7 +332,7 @@
     "金曜日",
     "土曜日"
   ],
-  "jv":   [
+  "jv": [
     "Ahad",
     "Senin",
     "Selasa",
@@ -341,7 +341,7 @@
     "Jumat",
     "Sabtu"
   ],
-  "jv-Latn":   [
+  "jv-Latn": [
     "Ahad",
     "Senin",
     "Selasa",
@@ -350,7 +350,7 @@
     "Jumat",
     "Sabtu"
   ],
-  "ka":   [
+  "ka": [
     "კვირა",
     "ორშაბათი",
     "სამშაბათი",
@@ -359,7 +359,7 @@
     "პარასკევი",
     "შაბათი"
   ],
-  "kk":   [
+  "kk": [
     "жексенбі",
     "дүйсенбі",
     "сейсенбі",
@@ -368,7 +368,7 @@
     "жұма",
     "сенбі"
   ],
-  "km":   [
+  "km": [
     "ថ្ងៃអាទិត្យ",
     "ថ្ងៃច័ន្ទ",
     "ថ្ងៃអង្គារ",
@@ -377,7 +377,7 @@
     "ថ្ងៃសុក្រ",
     "ថ្ងៃសៅរ៍"
   ],
-  "kn":   [
+  "kn": [
     "ಭಾನುವಾರ",
     "ಸೋಮವಾರ",
     "ಮಂಗಳವಾರ",
@@ -386,7 +386,7 @@
     "ಶುಕ್ರವಾರ",
     "ಶನಿವಾರ"
   ],
-  "ko":   [
+  "ko": [
     "일요일",
     "월요일",
     "화요일",
@@ -395,7 +395,7 @@
     "금요일",
     "토요일"
   ],
-  "lo":   [
+  "lo": [
     "ວັນອາທິດ",
     "ວັນຈັນ",
     "ວັນອັງຄານ",
@@ -404,7 +404,7 @@
     "ວັນສຸກ",
     "ວັນເສົາ"
   ],
-  "lt":   [
+  "lt": [
     "sekmadienis",
     "pirmadienis",
     "antradienis",
@@ -413,7 +413,7 @@
     "penktadienis",
     "šeštadienis"
   ],
-  "lv":   [
+  "lv": [
     "Svētdiena",
     "Pirmdiena",
     "Otrdiena",
@@ -422,7 +422,7 @@
     "Piektdiena",
     "Sestdiena"
   ],
-  "mai":   [
+  "mai": [
     "रविवार",
     "सोमवार",
     "मंगलवार",
@@ -431,7 +431,7 @@
     "शुक्रवार",
     "शनिवार"
   ],
-  "mai-Deva":   [
+  "mai-Deva": [
     "रविवार",
     "सोमवार",
     "मंगलवार",
@@ -440,7 +440,7 @@
     "शुक्रवार",
     "शनिवार"
   ],
-  "mi":   [
+  "mi": [
     "Rātapu",
     "Mane",
     "Tūrei",
@@ -449,7 +449,7 @@
     "Paraire",
     "Rāhoroi"
   ],
-  "mk":   [
+  "mk": [
     "недела",
     "понеделник",
     "вторник",
@@ -458,7 +458,7 @@
     "петок",
     "сабота"
   ],
-  "ml":   [
+  "ml": [
     "ഞായറാഴ്‌ച",
     "തിങ്കളാഴ്‌ച",
     "ചൊവ്വാഴ്‌ച",
@@ -467,7 +467,7 @@
     "വെള്ളിയാഴ്‌ച",
     "ശനിയാഴ്‌ച"
   ],
-  "mn":   [
+  "mn": [
     "Ням",
     "Даваа",
     "Мягмар",
@@ -476,7 +476,7 @@
     "Баасан",
     "Бямба"
   ],
-  "mr":   [
+  "mr": [
     "रविवार",
     "सोमवार",
     "मंगळवार",
@@ -485,7 +485,7 @@
     "शुक्रवार",
     "शनिवार"
   ],
-  "ms":   [
+  "ms": [
     "Ahad",
     "Isnin",
     "Selasa",
@@ -494,7 +494,7 @@
     "Jumaat",
     "Sabtu"
   ],
-  "my":   [
+  "my": [
     "တနင်္ဂနွေ",
     "တနင်္လာ",
     "အင်္ဂါ",
@@ -503,7 +503,7 @@
     "သောကြာ",
     "စနေ"
   ],
-  "my-Qaag":   [
+  "my-Qaag": [
     "တနဂၤေႏြ",
     "တနလၤာ",
     "အဂၤါ",
@@ -512,7 +512,7 @@
     "ေသာၾကာ",
     "စေန"
   ],
-  "nb":   [
+  "nb": [
     "søndag",
     "mandag",
     "tirsdag",
@@ -521,7 +521,7 @@
     "fredag",
     "lørdag"
   ],
-  "ne":   [
+  "ne": [
     "आइतबार",
     "सोमबार",
     "मङ्गलबार",
@@ -530,7 +530,7 @@
     "शुक्रबार",
     "शनिबार"
   ],
-  "nl":   [
+  "nl": [
     "zondag",
     "maandag",
     "dinsdag",
@@ -539,7 +539,7 @@
     "vrijdag",
     "zaterdag"
   ],
-  "or":   [
+  "or": [
     "ରବିବାର",
     "ସୋମବାର",
     "ମଙ୍ଗଳବାର",
@@ -548,7 +548,7 @@
     "ଶୁକ୍ରବାର",
     "ଶନିବାର"
   ],
-  "pa":   [
+  "pa": [
     "ਐਤਵਾਰ",
     "ਸੋਮਵਾਰ",
     "ਮੰਗਲਵਾਰ",
@@ -557,7 +557,7 @@
     "ਸ਼ੁੱਕਰਵਾਰ",
     "ਸ਼ਨਿੱਚਰਵਾਰ"
   ],
-  "pa-Guru":   [
+  "pa-Guru": [
     "ਐਤਵਾਰ",
     "ਸੋਮਵਾਰ",
     "ਮੰਗਲਵਾਰ",
@@ -566,7 +566,7 @@
     "ਸ਼ੁੱਕਰਵਾਰ",
     "ਸ਼ਨਿੱਚਰਵਾਰ"
   ],
-  "pa-PK":   [
+  "pa-PK": [
     "اتوار",
     "پیر",
     "منگل",
@@ -575,7 +575,7 @@
     "جمعہ",
     "ہفتہ"
   ],
-  "pl":   [
+  "pl": [
     "niedziela",
     "poniedziałek",
     "wtorek",
@@ -584,7 +584,7 @@
     "piątek",
     "sobota"
   ],
-  "pt":   [
+  "pt": [
     "domingo",
     "segunda-feira",
     "terça-feira",
@@ -593,7 +593,7 @@
     "sexta-feira",
     "sábado"
   ],
-  "ro":   [
+  "ro": [
     "duminică",
     "luni",
     "marți",
@@ -602,7 +602,7 @@
     "vineri",
     "sâmbătă"
   ],
-  "ru":   [
+  "ru": [
     "воскресенье",
     "понедельник",
     "вторник",
@@ -611,7 +611,7 @@
     "пятница",
     "суббота"
   ],
-  "si":   [
+  "si": [
     "ඉරිදා",
     "සඳුදා",
     "අඟහරුවාදා",
@@ -620,7 +620,7 @@
     "සිකුරාදා",
     "සෙනසුරාදා"
   ],
-  "sk":   [
+  "sk": [
     "nedeľa",
     "pondelok",
     "utorok",
@@ -629,7 +629,7 @@
     "piatok",
     "sobota"
   ],
-  "sl":   [
+  "sl": [
     "nedelja",
     "ponedeljek",
     "torek",
@@ -638,7 +638,7 @@
     "petek",
     "sobota"
   ],
-  "sr":   [
+  "sr": [
     "недеља",
     "понедељак",
     "уторак",
@@ -647,7 +647,7 @@
     "петак",
     "субота"
   ],
-  "sr-Cyrl":   [
+  "sr-Cyrl": [
     "недеља",
     "понедељак",
     "уторак",
@@ -656,7 +656,7 @@
     "петак",
     "субота"
   ],
-  "sr-Cyrl-BA":   [
+  "sr-Cyrl-BA": [
     "недјеља",
     "понедељак",
     "уторак",
@@ -665,7 +665,7 @@
     "петак",
     "субота"
   ],
-  "sr-Cyrl-ME":   [
+  "sr-Cyrl-ME": [
     "недјеља",
     "понедељак",
     "уторак",
@@ -674,7 +674,7 @@
     "петак",
     "субота"
   ],
-  "sr-Latn":   [
+  "sr-Latn": [
     "nedelja",
     "ponedeljak",
     "utorak",
@@ -683,7 +683,7 @@
     "petak",
     "subota"
   ],
-  "sr-Latn-BA":   [
+  "sr-Latn-BA": [
     "nedjelja",
     "ponedeljak",
     "utorak",
@@ -692,7 +692,7 @@
     "petak",
     "subota"
   ],
-  "sr-Latn-ME":   [
+  "sr-Latn-ME": [
     "nedjelja",
     "ponedeljak",
     "utorak",
@@ -701,7 +701,7 @@
     "petak",
     "subota"
   ],
-  "sv":   [
+  "sv": [
     "söndag",
     "måndag",
     "tisdag",
@@ -710,7 +710,7 @@
     "fredag",
     "lördag"
   ],
-  "sw":   [
+  "sw": [
     "Jumapili",
     "Jumatatu",
     "Jumanne",
@@ -719,7 +719,7 @@
     "Ijumaa",
     "Jumamosi"
   ],
-  "ta":   [
+  "ta": [
     "ஞாயிறு",
     "திங்கள்",
     "செவ்வாய்",
@@ -728,7 +728,7 @@
     "வெள்ளி",
     "சனி"
   ],
-  "te":   [
+  "te": [
     "ఆదివారం",
     "సోమవారం",
     "మంగళవారం",
@@ -737,7 +737,7 @@
     "శుక్రవారం",
     "శనివారం"
   ],
-  "th":   [
+  "th": [
     "วันอาทิตย์",
     "วันจันทร์",
     "วันอังคาร",
@@ -746,7 +746,7 @@
     "วันศุกร์",
     "วันเสาร์"
   ],
-  "tl":   [
+  "tl": [
     "Linggo",
     "Lunes",
     "Martes",
@@ -755,7 +755,7 @@
     "Biyernes",
     "Sabado"
   ],
-  "tr":   [
+  "tr": [
     "Pazar",
     "Pazartesi",
     "Salı",
@@ -764,7 +764,7 @@
     "Cuma",
     "Cumartesi"
   ],
-  "ug":   [
+  "ug": [
     "يەكشەنبە",
     "دۈشەنبە",
     "سەيشەنبە",
@@ -773,7 +773,7 @@
     "جۈمە",
     "شەنبە"
   ],
-  "uk":   [
+  "uk": [
     "неділя",
     "понеділок",
     "вівторок",
@@ -782,7 +782,7 @@
     "пʼятниця",
     "субота"
   ],
-  "ur":   [
+  "ur": [
     "اتوار",
     "پیر",
     "منگل",
@@ -791,7 +791,7 @@
     "جمعہ",
     "ہفتہ"
   ],
-  "ur-Latn":   [
+  "ur-Latn": [
     "اتوار",
     "پیر",
     "منگل",
@@ -800,7 +800,7 @@
     "جمعہ",
     "ہفتہ"
   ],
-  "uz":   [
+  "uz": [
     "yakshanba",
     "dushanba",
     "seshanba",
@@ -809,7 +809,7 @@
     "juma",
     "shanba"
   ],
-  "uz-AF":   [
+  "uz-AF": [
     "یکشنبه",
     "دوشنبه",
     "سه‌شنبه",
@@ -818,7 +818,7 @@
     "جمعه",
     "شنبه"
   ],
-  "uz-Cyrl":   [
+  "uz-Cyrl": [
     "якшанба",
     "душанба",
     "сешанба",
@@ -827,7 +827,7 @@
     "жума",
     "шанба"
   ],
-  "uz-Latn":   [
+  "uz-Latn": [
     "yakshanba",
     "dushanba",
     "seshanba",
@@ -836,7 +836,7 @@
     "juma",
     "shanba"
   ],
-  "vi":   [
+  "vi": [
     "Chủ Nhật",
     "Thứ Hai",
     "Thứ Ba",
@@ -845,7 +845,7 @@
     "Thứ Sáu",
     "Thứ Bảy"
   ],
-  "zh":   [
+  "zh": [
     "星期日",
     "星期一",
     "星期二",
@@ -854,7 +854,7 @@
     "星期五",
     "星期六"
   ],
-  "zh-Hans":   [
+  "zh-Hans": [
     "星期日",
     "星期一",
     "星期二",
@@ -863,7 +863,709 @@
     "星期五",
     "星期六"
   ],
-  "zh-Hant":   [
+  "zh-Hant": [
+    "星期日",
+    "星期一",
+    "星期二",
+    "星期三",
+    "星期四",
+    "星期五",
+    "星期六"
+  ],
+  "ar-BH": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-DJ": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-ER": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-KW": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-QA": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-SO": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-SS": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-TD": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-XB": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "ar-YE": [
+    "الأحد",
+    "الاثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت"
+  ],
+  "bn-IN": [
+    "রবিবার",
+    "সোমবার",
+    "মঙ্গলবার",
+    "বুধবার",
+    "বৃহস্পতিবার",
+    "শুক্রবার",
+    "শনিবার"
+  ],
+  "bn-Latn-IN": [
+    "রবিবার",
+    "সোমবার",
+    "মঙ্গলবার",
+    "বুধবার",
+    "বৃহস্পতিবার",
+    "শুক্রবার",
+    "শনিবার"
+  ],
+  "da-GL": [
+    "søndag",
+    "mandag",
+    "tirsdag",
+    "onsdag",
+    "torsdag",
+    "fredag",
+    "lørdag"
+  ],
+  "el-CY": [
+    "Κυριακή",
+    "Δευτέρα",
+    "Τρίτη",
+    "Τετάρτη",
+    "Πέμπτη",
+    "Παρασκευή",
+    "Σάββατο"
+  ],
+  "en": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-AF": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-AL": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-AM": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-AS": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-GU": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-IR": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-IS": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-MH": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-MP": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-MV": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-PH": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-PR": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-TJ": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-TM": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-UM": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-VI": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "en-Qaag": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "es-EA": [
+    "domingo",
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado"
+  ],
+  "es-GQ": [
+    "domingo",
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado"
+  ],
+  "es-IC": [
+    "domingo",
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado"
+  ],
+  "fa-Latn-AF": [
+    "یکشنبه",
+    "دوشنبه",
+    "سه‌شنبه",
+    "چهارشنبه",
+    "پنجشنبه",
+    "جمعه",
+    "شنبه"
+  ],
+  "fr-BF": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-BI": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-BJ": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-BL": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-CF": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-CG": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-CI": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-GA": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-GN": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-GQ": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-KM": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-LU": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-MF": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-MG": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-MU": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-NC": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-NE": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-PF": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-PM": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-RW": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-SC": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-TG": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-WF": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "fr-YT": [
+    "dimanche",
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi"
+  ],
+  "ms-SG": [
+    "Ahad",
+    "Isnin",
+    "Selasa",
+    "Rabu",
+    "Khamis",
+    "Jumaat",
+    "Sabtu"
+  ],
+  "nl-AW": [
+    "zondag",
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag",
+    "zaterdag"
+  ],
+  "nl-BQ": [
+    "zondag",
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag",
+    "zaterdag"
+  ],
+  "nl-CW": [
+    "zondag",
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag",
+    "zaterdag"
+  ],
+  "nl-SR": [
+    "zondag",
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag",
+    "zaterdag"
+  ],
+  "nl-SX": [
+    "zondag",
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag",
+    "zaterdag"
+  ],
+  "ru-BY": [
+    "воскресенье",
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота"
+  ],
+  "ru-KG": [
+    "воскресенье",
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота"
+  ],
+  "ru-KZ": [
+    "воскресенье",
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота"
+  ],
+  "ru-MD": [
+    "воскресенье",
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота"
+  ],
+  "sw-CD": [
+    "Jumapili",
+    "Jumatatu",
+    "Jumanne",
+    "Jumatano",
+    "Alhamisi",
+    "Ijumaa",
+    "Jumamosi"
+  ],
+  "sw-KE": [
+    "Jumapili",
+    "Jumatatu",
+    "Jumanne",
+    "Jumatano",
+    "Alhamisi",
+    "Ijumaa",
+    "Jumamosi"
+  ],
+  "sw-UG": [
+    "Jumapili",
+    "Jumatatu",
+    "Jumanne",
+    "Jumatano",
+    "Alhamisi",
+    "Ijumaa",
+    "Jumamosi"
+  ],
+  "ta-MY": [
+    "ஞாயிறு",
+    "திங்கள்",
+    "செவ்வாய்",
+    "புதன்",
+    "வியாழன்",
+    "வெள்ளி",
+    "சனி"
+  ],
+  "ta-SG": [
+    "ஞாயிறு",
+    "திங்கள்",
+    "செவ்வாய்",
+    "புதன்",
+    "வியாழன்",
+    "வெள்ளி",
+    "சனி"
+  ],
+  "ur-IN": [
+    "اتوار",
+    "پیر",
+    "منگل",
+    "بدھ",
+    "جمعرات",
+    "جمعہ",
+    "ہفتہ"
+  ],
+  "ur-Latn-IN": [
+    "اتوار",
+    "پیر",
+    "منگل",
+    "بدھ",
+    "جمعرات",
+    "جمعہ",
+    "ہفتہ"
+  ],
+  "zh-Hans-CN": [
     "星期日",
     "星期一",
     "星期二",

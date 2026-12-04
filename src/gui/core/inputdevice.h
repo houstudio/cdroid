@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __INPUT_DEVICE_H__
 #define __INPUT_DEVICE_H__
+#include <core/cdroidefs.h>
 #include <view/keyevent.h>
 #include <view/motionevent.h>
 #include <core/bitset.h>
@@ -29,7 +30,7 @@
 #include <core/sparsearray.h>
 //#include <utils/flags.h>
 namespace cdroid{
-struct InputDeviceIdentifier {
+struct CDROID_PUBLIC_API InputDeviceIdentifier {
     InputDeviceIdentifier() :
         bus(0), vendor(0), product(0), version(0), nonce(0){
     }
@@ -116,7 +117,7 @@ enum class InputDeviceLightCapability : uint32_t {
     RGB = 0x00000002,
 };
 
-struct InputDeviceSensorInfo {
+struct CDROID_PUBLIC_API InputDeviceSensorInfo {
     explicit InputDeviceSensorInfo(const std::string& name,const std::string& vendor, int32_t version,
         InputDeviceSensorType type, InputDeviceSensorAccuracy accuracy, float maxRange, float resolution,
         float power, int32_t minDelay, int32_t fifoReservedEventCount, int32_t fifoMaxEventCount,
@@ -155,7 +156,7 @@ struct InputDeviceSensorInfo {
     int32_t id;
 };
 
-struct InputDeviceLightInfo {
+struct CDROID_PUBLIC_API InputDeviceLightInfo {
     explicit InputDeviceLightInfo(const std::string& name, int32_t id, InputDeviceLightType type,
                                   /*ftl::Flags<InputDeviceLightCapability>*/uint32_t capabilityFlags,
                                   int32_t ordinal)
@@ -172,7 +173,7 @@ struct InputDeviceLightInfo {
     int32_t ordinal;
 };
 
-struct InputDeviceBatteryInfo {
+struct CDROID_PUBLIC_API InputDeviceBatteryInfo {
     explicit InputDeviceBatteryInfo(const std::string& name, int32_t id) : name(name), id(id) {}
     // Name string of the battery.
     std::string name;
@@ -180,7 +181,7 @@ struct InputDeviceBatteryInfo {
     int32_t id;
 };
 
-struct KeyboardLayoutInfo {
+struct CDROID_PUBLIC_API KeyboardLayoutInfo {
     explicit KeyboardLayoutInfo(const std::string& languageTag,const std::string& layoutType)
           : languageTag(languageTag), layoutType(layoutType) {}
 
@@ -195,7 +196,7 @@ struct KeyboardLayoutInfo {
     inline bool operator!=(const KeyboardLayoutInfo& other) const { return !(*this == other); }
 };
 
-class InputDeviceInfo {
+class CDROID_PUBLIC_API InputDeviceInfo {
 public:
     InputDeviceInfo();
     InputDeviceInfo(const InputDeviceInfo& other);
@@ -323,7 +324,7 @@ enum InputDeviceClass{
 };
 extern uint32_t getAbsAxisUsage(int32_t axis, uint32_t deviceClasses);
 
-class InputDevice{
+class CDROID_PUBLIC_API InputDevice{
 public:
     static constexpr int SOURCE_CLASS_MASK     = 0x000000ff;
     static constexpr int SOURCE_CLASS_NONE     = 0x00000000;
@@ -400,7 +401,7 @@ public:
     void bindDisplay(int32_t);
 };
 
-class KeyDevice:public InputDevice{
+class CDROID_PUBLIC_API KeyDevice:public InputDevice{
 private:
     int32_t mLastDownKey;
     int32_t mRepeatCount;
@@ -421,7 +422,7 @@ public:
 static constexpr int MAX_POINTERS=16;
 static constexpr int MAX_POINTER_ID=31;
 static constexpr int ACTIVE_POINTER_ID=-1;
-class TouchDevice:public InputDevice{
+class CDROID_PUBLIC_API TouchDevice:public InputDevice{
 protected:
     MotionEvent* mEvent;
     nsecs_t mDownTime;
@@ -435,6 +436,7 @@ protected:
     int32_t mMinY,mMaxY;
     int32_t mPressureMin;
     int32_t mPressureMax;
+    int32_t mPthresMin;      // pthres release threshold (tslib semantics), device pressure units
     int32_t mActionButton;
     int32_t mButtonState;
     int32_t mVirtualScanCode;
@@ -465,7 +467,7 @@ public:
     int32_t checkPointEdges(Point&pt)const;
 };
 
-class MouseDevice:public InputDevice{
+class CDROID_PUBLIC_API MouseDevice:public InputDevice{
 protected:
     MotionEvent* mEvent;
     nsecs_t mDownTime;

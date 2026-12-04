@@ -17,20 +17,24 @@
  *********************************************************************************/
 #ifndef __RADIOGROUP_H__
 #define __RADIOGROUP_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 #include <widget/radiobutton.h>
 namespace cdroid{
 
 
-class RadioGroup: public LinearLayout{
+class CDROID_PUBLIC_API RadioGroup: public LinearLayout{
 public:
     class LayoutParams;
+    // android-36 RadioGroup.OnCheckedChangeListener — (group, checkedId);
+    // fires for clearCheck() too (checkedId == NO_ID).
+    DECLARE_UIEVENT(void,OnCheckedChangeListener,RadioGroup&,int/*checkedId*/);
 private:
     int mCheckedId;
     bool mInitialCheckedId;
     bool mProtectFromCheckedChange = false;
     CompoundButton::OnCheckedChangeListener mChildOnCheckedChangeListener;
-    CompoundButton::OnCheckedChangeListener mOnCheckedChangeListener;
+    OnCheckedChangeListener mOnCheckedChangeListener;
     ViewGroup::OnHierarchyChangeListener mOnHierarchyChangeListener;
 private:
     void init();
@@ -54,13 +58,13 @@ public:
     int getCheckedRadioButtonId()const;
     std::string getAccessibilityClassName()const override;
     void setOnHierarchyChangeListener(const ViewGroup::OnHierarchyChangeListener& listener)override;
-    void setOnCheckedChangeListener(const CompoundButton::OnCheckedChangeListener& listener);
+    void setOnCheckedChangeListener(const OnCheckedChangeListener& listener);
     void check(int id);
     void clearCheck();
     void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo& info)override;
     int getIndexWithinVisibleButtons(View* child)const;
 };
-class RadioGroup::LayoutParams:public LinearLayout::LayoutParams{
+class CDROID_PUBLIC_API RadioGroup::LayoutParams:public LinearLayout::LayoutParams{
 public:
     LayoutParams(Context*c,const AttributeSet&);
     LayoutParams(int w,int h);

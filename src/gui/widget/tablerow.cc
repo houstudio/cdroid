@@ -1,8 +1,11 @@
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/tablerow.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <cdlog.h>
+#include <stdexcept>
 namespace cdroid{
 using namespace cdroid::internal;
 
@@ -66,15 +69,18 @@ TableRow::TableRow(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
 }
 
 void TableRow::initTableRow() {
-    OnHierarchyChangeListener oldListener = mOnHierarchyChangeListener;
     mChildrenTracker.onChildViewAdded  = [this](View& parent, View* child){
         onChildViewAdded(parent,child);
     };
     mChildrenTracker.onChildViewRemoved= [this](View& parent, View* child){
         onChildViewRemoved(parent,child);
     };
-    if (oldListener.onChildViewAdded||oldListener.onChildViewRemoved) {
-        mExtHCL = oldListener;
+    // Chain any listener set before construction (the member is now a lazily
+    // allocated pointer — AOSP's null-until-set field).
+    if (mOnHierarchyChangeListener
+            && (mOnHierarchyChangeListener->onChildViewAdded
+                || mOnHierarchyChangeListener->onChildViewRemoved)) {
+        mExtHCL = *mOnHierarchyChangeListener;
     }
     ViewGroup::setOnHierarchyChangeListener(mChildrenTracker);
 }
@@ -295,6 +301,14 @@ bool TableRow::checkLayoutParams(const ViewGroup::LayoutParams* p)const {
 }
 
 TableRow::LayoutParams*TableRow::generateLayoutParams(const ViewGroup::LayoutParams* p)const {
+    /* AOSP: a null p NPEs inside new LayoutParams(p) when the super chain
+     * reads source.width (ViewGroup.java:5296-5299 addViewInner ->
+     * generateLayoutParams(params); TableRow.java:380-383) - translated
+     * to an explicit throw instead of dereferencing null. */
+    if (p == nullptr) {
+        throw std::invalid_argument(
+                "TableRow::generateLayoutParams: params is null (AOSP NullPointerException)");
+    }
     return new LayoutParams(*p);
 }
 

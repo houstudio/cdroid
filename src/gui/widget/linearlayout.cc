@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/linearlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <cdlog.h>
  
@@ -48,6 +50,14 @@ LinearLayout::LayoutParams::LayoutParams(int width, int height, float weight)
     :ViewGroup::MarginLayoutParams(width,height){
     this->weight = weight;
     gravity = -1;
+}
+
+// AOSP LayoutParams(int width, int height, int gravity): the int flavor
+// selects by gravity. Call sites meaning WEIGHT with an int literal must
+// write the explicit float (1.0f) — Java resolves the same way.
+LinearLayout::LayoutParams::LayoutParams(int width, int height, int gravity)
+        : LinearLayout::LayoutParams(width, height) {
+    this->gravity = gravity;
 }
 
 LinearLayout::LayoutParams::LayoutParams(const ViewGroup::LayoutParams& p)
@@ -95,10 +105,16 @@ LinearLayout::LinearLayout(Context* context,const AttributeSet* attrs)
 }
 
 LinearLayout::LinearLayout(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
-  :ViewGroup(context,pAttrs, defStyleAttr){
+    :LinearLayout(context,pAttrs,defStyleAttr,0){
+}
+
+/* AOSP LinearLayout(Context, AttributeSet, int, int): the defStyleRes arm
+ * (SearchView's super call lands here — 36 SearchView.java:282). */
+LinearLayout::LinearLayout(Context* context,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+  :ViewGroup(context,pAttrs, defStyleAttr, defStyleRes){
     initView();
 
-    auto ta = context->obtainStyledAttributes(pAttrs, R::styleable::LinearLayout, defStyleAttr);
+    auto ta = context->obtainStyledAttributes(pAttrs, R::styleable::LinearLayout, defStyleAttr, defStyleRes);
 
     // Defaults
     setBaselineAligned(true);
@@ -159,7 +175,8 @@ int LinearLayout::getBaseline(){
         }
         // the user picked an index that points to something that doesn't
         // know how to calculate its baseline.
-        LOGD("mBaselineAlignedChildIndex of LinearLayout points to a View that doesn't know how to get its baseline.");
+        throw std::runtime_error("mBaselineAlignedChildIndex of LinearLayout"
+                " points to a View that doesn't know how to get its baseline.");
     }
 
     // TODO: This should try to take into account the virtual offsets
@@ -199,6 +216,14 @@ bool LinearLayout::isBaselineAligned()const {
 
 void LinearLayout::setBaselineAligned(bool baselineAligned) {
     mBaselineAligned = baselineAligned;
+}
+
+void LinearLayout::setBaselineAlignedChildIndex(int i) {
+    if ((i < 0) || (i >= getChildCount())) {
+        throw std::invalid_argument("base aligned child index out of range (0, "
+                + std::to_string(getChildCount()) + ")");
+    }
+    mBaselineAlignedChildIndex = i;
 }
 
 bool LinearLayout::isMeasureWithLargestChildEnabled()const{

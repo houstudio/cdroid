@@ -1,5 +1,6 @@
 #ifndef __CDROID_TEXT_LINE__
 #define __CDROID_TEXT_LINE__
+#include <core/cdroidefs.h>
 #include <text/textpaint.h>
 #include <core/canvas.h>
 #include <core/rect.h>
@@ -10,7 +11,7 @@ class Directions;
 class TabStops;
 class PrecomputedText;
 class SpanSet;   // members below use it pointer-only (text/spanset.h)
-class TextLine {
+class CDROID_PUBLIC_API TextLine {
 private:
     class DecorationInfo {
     public:
@@ -69,6 +70,12 @@ private:
 
     DecorationInfo mDecorationInfo;
     std::vector<DecorationInfo> mDecorations ;
+
+    // Measurement scratch, grow-only (cleared-not-freed on recycle, the mChars precedent).
+    std::vector<float> mScratchAdvances;      // mLen: measureAllBounds fallback + countClusters
+    std::vector<float> mScratchBounds;        // 2*mLen: countClusters bounds
+    std::vector<char16_t> mScratchExtracted;  // mLen: non-mCharsValid extraction
+    std::vector<int> mScratchTargets;         // mLen+1: measureAllOffsets cursor aims
 
     static TextLine* sCached[3];
 private:

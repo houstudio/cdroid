@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DAY_PICKER_VIEW_H__
 #define __DAY_PICKER_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/imagebutton.h>
 #include <widget/adapter.h>
@@ -28,7 +29,7 @@
 
 namespace cdroid{
 
-class DayPickerView:public ViewGroup{
+class CDROID_PUBLIC_API DayPickerView:public ViewGroup{
 public:
     DECLARE_UIEVENT(void,OnDaySelectedListener,DayPickerView&,Calendar&);
 private:

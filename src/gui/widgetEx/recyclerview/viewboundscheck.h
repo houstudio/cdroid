@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __VIEW_BOUNDS_CHECK_H__
 #define __VIEW_BOUNDS_CHECK_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace cdroid{
 
-class ViewBoundsCheck {
+class CDROID_PUBLIC_API ViewBoundsCheck {
 public:
     static constexpr int GT = 1 << 0;
     static constexpr int EQ = 1 << 1;

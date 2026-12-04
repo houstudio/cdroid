@@ -18,6 +18,7 @@
 #include <core/porterduff.h>
 #include <drawable/colorfilters.h>
 #include <functional>
+using namespace cdroid;
 
 struct Mode{ const char* name; int mode; };
 

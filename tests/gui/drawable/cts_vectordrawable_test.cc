@@ -31,8 +31,13 @@ int hostDensityDpi() {
     return App::getInstance().getDisplayMetrics().densityDpi;
 }
 
-// Casts the cached, resource-loaded drawable to a VectorDrawable. getDrawable() returns a
-// borrowed (cached) instance — do not delete.
+// Loads the resource as a VectorDrawable. getDrawable() returns a FRESH
+// instance every call (the drawable cache stores the ConstantState and the
+// hit path runs cs->newDrawable, ResourcesImpl.java:787 / drawable cache
+// resourcesimpl.cc — same contract as AOSP, where GC reclaims each returned
+// drawable): the caller OWNS the result and must delete it. The old
+// "borrowed, do not delete" comment was wrong and stranded every loaded
+// drawable (the ~50KB vg definite family the AVD-wave vg leg flagged).
 VectorDrawable* loadVectorDrawable(int resId) {
     Drawable* d = App::getInstance().getDrawable(resId);
     return dynamic_cast<VectorDrawable*>(d);
@@ -100,6 +105,9 @@ TEST_F(CtsVectorDrawableTest, testMutate) {
     EXPECT_EQ(0x40, d1->getAlpha());
     EXPECT_EQ(0x20, d2->getAlpha());
     EXPECT_EQ(initialAlpha, d3->getAlpha());
+    delete d1;   // each loadVectorDrawable result is caller-owned (see the
+    delete d2;   // helper note) — the shared ConstantState lives in the
+    delete d3;   // drawable cache and survives each instance delete.
 }
 
 TEST_F(CtsVectorDrawableTest, testMutatePreservesState) {
@@ -113,6 +121,7 @@ TEST_F(CtsVectorDrawableTest, testMutatePreservesState) {
     d->setAlpha(0x00);
     d->mutate();
     EXPECT_EQ(0x00, d->getAlpha());
+    delete d;
 }
 
 TEST_F(CtsVectorDrawableTest, testColorFilter) {
@@ -140,6 +149,7 @@ TEST_F(CtsVectorDrawableTest, testOpticalInsets) {
     VectorDrawable* d = loadVectorDrawable(gui_test::R::drawable::cts_vector_icon);
     ASSERT_NE(nullptr, d);
     EXPECT_EQ(Insets::of(1, 2, 3, 4), d->getOpticalInsets());
+    delete d;
 }
 
 TEST_F(CtsVectorDrawableTest, testIntrinsicSizeFromResource) {
@@ -150,6 +160,7 @@ TEST_F(CtsVectorDrawableTest, testIntrinsicSizeFromResource) {
     const int expected = (int)std::lround(24.0f * hostDensityDpi() / 160.0f);
     EXPECT_EQ(expected, d->getIntrinsicWidth());
     EXPECT_EQ(expected, d->getIntrinsicHeight());
+    delete d;
 }
 
 // --- VectorDrawableSizeTest (parameterized in CTS) merged as plain TEST_F cases ---
@@ -162,6 +173,7 @@ TEST_F(CtsVectorDrawableTest, testVectorDrawableSize_size_1) {
     const int expected = (int)std::lround(7 * hostDensityDpi() / 160.0f);
     EXPECT_EQ(expected, d->getIntrinsicWidth());
     EXPECT_EQ(expected, d->getIntrinsicHeight());
+    delete d;
 }
 
 // CTS vector_icon_size_2: width=9dp.
@@ -171,6 +183,7 @@ TEST_F(CtsVectorDrawableTest, testVectorDrawableSize_size_2) {
     const int expected = (int)std::lround(9 * hostDensityDpi() / 160.0f);
     EXPECT_EQ(expected, d->getIntrinsicWidth());
     EXPECT_EQ(expected, d->getIntrinsicHeight());
+    delete d;
 }
 
 // Skipped (pixel/density/Theme-dependent, see header):

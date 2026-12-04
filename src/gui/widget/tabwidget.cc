@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/tabwidget.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <cdlog.h>
 
@@ -32,9 +34,14 @@ TabWidget::TabWidget(Context*ctx)
 TabWidget::TabWidget(Context*ctx,const AttributeSet* atts):TabWidget(ctx,atts,R::attr::tabWidgetStyle){}
 
 TabWidget::TabWidget(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
-  :LinearLayout(ctx,pAttrs, defStyleAttr){
+  :TabWidget(ctx,pAttrs,defStyleAttr,0){}
+
+TabWidget::TabWidget(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+  :LinearLayout(ctx,pAttrs,defStyleAttr,defStyleRes){
     initTab();
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::TabWidget, defStyleAttr);
+    if (ta) setStripEnabled(ta->getBoolean(R::styleable::TabWidget_tabStripEnabled, true));
+
     const bool hasExplicitLeft = ta && ta->hasValue(R::styleable::TabWidget_tabStripLeft);
     if(hasExplicitLeft)
         mLeftStrip = ta->getDrawable(R::styleable::TabWidget_tabStripLeft);
@@ -158,6 +165,11 @@ void TabWidget::setDividerDrawable(int resId) {
     setDividerDrawable(mContext->getDrawable(resId));
 }
 void TabWidget::setLeftStripDrawable(Drawable* drawable) {
+    /* Guarded takeover (the dtor deletes the strips - survey cat-1): free the
+     * replaced strip, identity-guarded like ProgressBar's drawable setters. */
+    if (mLeftStrip != drawable) {
+        delete mLeftStrip;
+    }
     mLeftStrip = drawable;
     requestLayout();
     invalidate();
@@ -171,6 +183,10 @@ Drawable* TabWidget::getLeftStripDrawable() {
 }
 
 void TabWidget::setRightStripDrawable(Drawable* drawable) {
+    /* Guarded takeover - same shape as setLeftStripDrawable. */
+    if (mRightStrip != drawable) {
+        delete mRightStrip;
+    }
     mRightStrip = drawable;
     requestLayout();
     invalidate();
@@ -261,6 +277,10 @@ void TabWidget::setCurrentTab(int index) {
     mStripMoved = true;
 }
 void TabWidget::focusCurrentTab(int index) {
+    if (index < 0 || index >= getTabCount()) {
+        throw std::out_of_range("TabWidget::focusCurrentTab: index out of range");
+    }
+
     const int oldTab = mSelectedTab;
 
     // set the tab
@@ -288,6 +308,9 @@ void TabWidget::onClickChild(View&v,int idx){
 }
 
 void TabWidget::addView(View* child) {
+    if (child == nullptr) {
+        throw std::invalid_argument("TabWidget::addView: child == nullptr");
+    }
     if (child->getLayoutParams() == nullptr) {
         LinearLayout::LayoutParams* lp = new LayoutParams(0, LayoutParams::MATCH_PARENT, 1.0f);
         lp->setMargins(0, 0, 0, 0);
@@ -298,7 +321,9 @@ void TabWidget::addView(View* child) {
     child->setFocusable(true);
     child->setClickable(true);
 
-    if (child->getPointerIcon() == nullptr) {
+    // android-36 TabWidget.java:543-548 — by default the pointer icon is an
+    // arrow (null at view level); only the flag-off flavor installs the hand.
+    if (!View::sEnableArrowIconOnHoverWhenClickable && child->getPointerIcon() == nullptr) {
         child->setPointerIcon(PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_HAND));
     }
 
@@ -331,6 +356,7 @@ void TabWidget::onFocusChange(View* v, bool hasFocus) {
 
 }
 
+namespace cdroid {
 std::string TabWidget::getAccessibilityClassName()const{  // AOSP TabWidget:475
     return "TabWidget";
 }
@@ -340,3 +366,4 @@ void TabWidget::onInitializeAccessibilityEventInternal(AccessibilityEvent& event
     event.setItemCount(getTabCount());
     event.setCurrentItemIndex(mSelectedTab);
 }
+}/*endof namespace*/

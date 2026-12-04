@@ -6,12 +6,13 @@
  */
 #ifndef CDROID_SINGLELINE_TRANSFORMATION_METHOD_H
 #define CDROID_SINGLELINE_TRANSFORMATION_METHOD_H
+#include <core/cdroidefs.h>
 
 #include <text/method/replacementtransformationmethod.h>
 
 namespace cdroid {
 
-class SingleLineTransformationMethod : public ReplacementTransformationMethod {
+class CDROID_PUBLIC_API SingleLineTransformationMethod : public ReplacementTransformationMethod {
 public:
     // \n -> ' ', \r -> ﻿.
     std::u16string getOriginal() const override { return u"\n\r"; }

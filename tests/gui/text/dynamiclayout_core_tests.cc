@@ -9,6 +9,7 @@
 //  - DynamicLayout.Builder::build returns DynamicLayout*; the builder is
 //    pool-recycled by build() (do not delete).
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <text/dynamiclayout.h>
 #include <text/staticlayout.h>
 #include <text/spannablestringbuilder.h>
@@ -61,18 +62,18 @@ TEST(CoreDynamicLayoutTest, testGetBlocksAlwaysNeedToBeRedrawn_replacementSpan) 
 
     builder.setSpan(new MockReplacementSpan, 0, 4, Spannable::SPAN_EXCLUSIVE_EXCLUSIVE);
     EXPECT_FALSE(layout.getBlocksAlwaysNeedToBeRedrawn().empty());
-    EXPECT_NE(0u, layout.getBlocksAlwaysNeedToBeRedrawn().count(0));
+    {const std::vector<int> blocks = layout.getBlocksAlwaysNeedToBeRedrawn(); EXPECT_NE(0u, (unsigned)std::count(blocks.begin(), blocks.end(), 0));; }
 
     builder.setSpan(new MockReplacementSpan, 9, 13, Spannable::SPAN_EXCLUSIVE_EXCLUSIVE);
-    EXPECT_NE(0u, layout.getBlocksAlwaysNeedToBeRedrawn().count(0));
-    EXPECT_NE(0u, layout.getBlocksAlwaysNeedToBeRedrawn().count(1));
+    {const std::vector<int> blocks = layout.getBlocksAlwaysNeedToBeRedrawn(); EXPECT_NE(0u, (unsigned)std::count(blocks.begin(), blocks.end(), 0));; }
+    {const std::vector<int> blocks = layout.getBlocksAlwaysNeedToBeRedrawn(); EXPECT_NE(0u, (unsigned)std::count(blocks.begin(), blocks.end(), 1));; }
 
     builder.deleteText(9, 13);
-    EXPECT_NE(0u, layout.getBlocksAlwaysNeedToBeRedrawn().count(0));
-    EXPECT_EQ(0u, layout.getBlocksAlwaysNeedToBeRedrawn().count(1));
+    {const std::vector<int> blocks = layout.getBlocksAlwaysNeedToBeRedrawn(); EXPECT_NE(0u, (unsigned)std::count(blocks.begin(), blocks.end(), 0));; }
+    {const std::vector<int> blocks = layout.getBlocksAlwaysNeedToBeRedrawn(); EXPECT_EQ(0u, (unsigned)std::count(blocks.begin(), blocks.end(), 1));; }
 
     builder.deleteText(0, 4);
-    EXPECT_EQ(0u, layout.getBlocksAlwaysNeedToBeRedrawn().count(0));
+    {const std::vector<int> blocks = layout.getBlocksAlwaysNeedToBeRedrawn(); EXPECT_EQ(0u, (unsigned)std::count(blocks.begin(), blocks.end(), 0));; }
     EXPECT_TRUE(layout.getBlocksAlwaysNeedToBeRedrawn().empty());
 }
 
@@ -89,10 +90,10 @@ TEST(CoreDynamicLayoutTest, testGetBlocksAlwaysNeedToBeRedrawn_thai) {
 
     builder.append(String(u"่่่่่"));
     EXPECT_FALSE(layout.getBlocksAlwaysNeedToBeRedrawn().empty());
-    EXPECT_NE(0u, layout.getBlocksAlwaysNeedToBeRedrawn().count(0));
+    {const std::vector<int> blocks = layout.getBlocksAlwaysNeedToBeRedrawn(); EXPECT_NE(0u, (unsigned)std::count(blocks.begin(), blocks.end(), 0));; }
 
     builder.deleteText((int)builder.length() - 5, (int)builder.length());
-    EXPECT_EQ(0u, layout.getBlocksAlwaysNeedToBeRedrawn().count(0));
+    {const std::vector<int> blocks = layout.getBlocksAlwaysNeedToBeRedrawn(); EXPECT_EQ(0u, (unsigned)std::count(blocks.begin(), blocks.end(), 0));; }
     EXPECT_TRUE(layout.getBlocksAlwaysNeedToBeRedrawn().empty());
 }
 

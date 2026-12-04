@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __DAYPICKER_VIEWPAGER_H__
 #define __DAYPICKER_VIEWPAGER_H__
+#include <core/cdroidefs.h>
 #include <widget/viewpager.h>
 namespace cdroid{
 
-class DayPickerViewPager:public ViewPager{
+class CDROID_PUBLIC_API DayPickerViewPager:public ViewPager{
 private:
     std::vector<View*>mMatchParentChildren;
 protected:

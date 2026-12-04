@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __CDROID_APP_BUTTONBARLAYOUT_H__
 #define __CDROID_APP_BUTTONBARLAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 
 namespace cdroid{
 /** An extension of LinearLayout that automatically switches to vertical
  *  orientation when it can't fit its child views horizontally. */
-class ButtonBarLayout:public LinearLayout{
+class CDROID_PUBLIC_API ButtonBarLayout:public LinearLayout{
 private:
     /** Amount of the second button to "peek" above the fold when stacked. */
     static constexpr int PEEK_BUTTON_DP = 16;

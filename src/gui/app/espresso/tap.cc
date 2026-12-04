@@ -22,6 +22,7 @@ Tapper::Status sendSingleTap(UiController& uiController, const FloatCoord& coord
         if (!MotionEvents::sendUp(uiController, *res.down)) {
             LOGD("Injection of up event as part of the click failed. Send cancel event.");
             MotionEvents::sendCancel(uiController, *res.down);
+            res.down->recycle();  // AOSP's finally: the FAILURE return recycles too
             return Tapper::Status::FAILURE;
         }
     } catch (...) {
@@ -65,6 +66,7 @@ public:
 
             if (!MotionEvents::sendUp(uiController, *res.down)) {
                 MotionEvents::sendCancel(uiController, *res.down);
+                res.down->recycle();  // AOSP's finally: the FAILURE return recycles too
                 return Tapper::Status::FAILURE;
             }
         } catch (...) {

@@ -18,7 +18,14 @@ constexpr int PHONE_NUMBER_MINIMUM_DIGITS = 5;
 // either a scheme-prefixed URL or a bare "host.tld[/path]" domain.
 const std::regex& webUrlRe() {
     static const std::regex re(
-        R"((?:https?|ftp)://[^\s/$.?#].[^\s]*)"
+        /* AOSP Patterns.WEB_URL_WITH_PROTOCOL tail (:438 = PATH_AND_QUERY,
+         * :369-371): anything after the host must START with '/' or '?' -
+         * a bare trailing '.' after the TLD is NOT part of the URL (the
+         * old '[^\s]*' tail swallowed it; CTS AccessAutoLinkMask). */
+        /* host = dot-separated labels (RELAXED_DOMAIN_NAME approximation,
+         * dots INSIDE the host, none trailing); tail must open with / or ?
+         * (AOSP PATH_AND_QUERY :369) - a bare trailing '.' stays out. */
+        R"((?:https?|ftp)://(?:[^\s/$.?#]+\.)+[^\s/$.?#]+(?:[/\?][^\s]*)?)"
         R"(|)"
         R"([a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}(?:/[^\s]*)?)",
         std::regex::icase);
@@ -49,6 +56,36 @@ bool sPhoneNumberMatchFilter(const std::string& s, int start, int end) {
     for (int i = start; i < end; ++i)
         if (std::isdigit((unsigned char)s[i])) ++digits;
     return digits >= PHONE_NUMBER_MINIMUM_DIGITS;
+}
+
+// AOSP String.toLowerCase(Locale.ROOT) for the scheme entries (URL schemes are
+// ASCII; std::locale facet dance would buy nothing here).
+std::string asciiLower(const std::string& s) {
+    std::string out = s;
+    for (char& c : out) c = (char)std::tolower((unsigned char)c);
+    return out;
+}
+
+// Map UTF-8 byte offsets to UTF-16 code-unit offsets. std::regex only runs on
+// the byte domain, but span offsets are UTF-16 code-unit indices (Spanned
+// contract): every match boundary must be lifted before it reaches applyLink,// or a 3-byte-per-char CJK prefix shifts each link by twice its code-unit
+// distance (links landed on the wrong characters for any non-ASCII prefix).
+// map[b] = number of UTF-16 code units in utf8[0, b); size = byteLen + 1.
+// Assign AT byte boundaries (map[i] = units after consuming the codepoint
+// ending at byte i) — a push_back loop would index by codepoint ordinal,
+// which only coincides with byte offsets for pure-ASCII text.
+static std::vector<int> byteToU16Offsets(const std::string& utf8) {
+    std::vector<int> map(utf8.size() + 1, 0);   // map[0] = 0
+    int units = 0;
+    size_t i = 0;
+    while (i < utf8.size()) {
+        const unsigned char c = (unsigned char)utf8[i];
+        const size_t len = (c < 0x80) ? 1 : (c < 0xE0) ? 2 : (c < 0xF0) ? 3 : 4;
+        units += (len >= 4) ? 2 : 1;   // astral plane = surrogate pair = 2 code units
+        i += len;
+        map[i] = units;                // codepoint boundary at byte i
+    }
+    return map;
 }
 } // namespace
 
@@ -104,6 +141,7 @@ void Linkify::gatherLinks(std::vector<LinkSpec>& links, Spannable* s,
         const std::regex& pattern, const std::vector<std::string>& schemes,
         MatchFilter matchFilter, TransformFilter transformFilter) {
     const std::string text = s->toUTF8();
+    const std::vector<int> byteMap = byteToU16Offsets(text);
     auto begin = std::sregex_iterator(text.begin(), text.end(), pattern);
     const auto end = std::sregex_iterator();
     for (auto it = begin; it != end; ++it) {
@@ -112,8 +150,8 @@ void Linkify::gatherLinks(std::vector<LinkSpec>& links, Spannable* s,
         if (!matchFilter || matchFilter(text, start, eend)) {
             LinkSpec spec;
             spec.url = makeUrl(it->str(), schemes, *it, transformFilter);
-            spec.start = start;
-            spec.end = eend;
+            spec.start = byteMap[start];   // byte -> UTF-16 code-unit domain
+            spec.end = byteMap[eend];
             links.push_back(spec);
         }
     }
@@ -125,6 +163,7 @@ void Linkify::gatherTelLinks(std::vector<LinkSpec>& links, Spannable* s) {
     // back to the pre-libphonenumber behaviour: Patterns.PHONE + the
     // digit-count match filter + digitsAndPlusOnly transform. Region-agnostic.
     const std::string text = s->toUTF8();
+    const std::vector<int> byteMap = byteToU16Offsets(text);
     auto begin = std::sregex_iterator(text.begin(), text.end(), phoneRe());
     const auto end = std::sregex_iterator();
     for (auto it = begin; it != end; ++it) {
@@ -133,8 +172,8 @@ void Linkify::gatherTelLinks(std::vector<LinkSpec>& links, Spannable* s) {
         if (!sPhoneNumberMatchFilter(text, start, eend)) continue;
         LinkSpec spec;
         spec.url = std::string("tel:") + digitsAndPlusOnly(*it);
-        spec.start = start;
-        spec.end = eend;
+        spec.start = byteMap[start];   // byte -> UTF-16 code-unit domain
+        spec.end = byteMap[eend];
         links.push_back(spec);
     }
 }
@@ -211,6 +250,85 @@ bool Linkify::addLinks(TextView* text, int mask) {
         return true;
     }
     return false;
+}
+
+bool Linkify::addLinks(Spannable* text, const std::regex& pattern, const std::string& scheme) {
+    // android-36 Linkify.java:496: delegate to the full form with no schemes.
+    return addLinks(text, pattern, scheme, std::vector<std::string>(), nullptr, nullptr);
+}
+
+bool Linkify::addLinks(Spannable* text, const std::regex& pattern, const std::string& scheme,
+        MatchFilter matchFilter, TransformFilter transformFilter) {
+    // android-36 Linkify.java:517.
+    return addLinks(text, pattern, scheme, std::vector<std::string>(), matchFilter,
+            transformFilter);
+}
+
+bool Linkify::addLinks(Spannable* spannable, const std::regex& pattern,
+        const std::string& defaultScheme, const std::vector<std::string>& schemes,
+        MatchFilter matchFilter, TransformFilter transformFilter) {
+    // android-36 Linkify.java:567 (minus the urlSpanFactory param — no C++
+    // consumer yet). schemesCopy[0] is the default scheme; every entry is
+    // lowercased (Locale.ROOT). The regex pass runs on the UTF-8 byte domain
+    // and each match boundary is lifted to UTF-16 code units through
+    // byteMap before applyLink — same contract as the mask forms.
+    if (spannable == nullptr) return false;
+    const std::string s = spannable->toUTF8();
+    if (containsUnsupportedCharacters(s)) return false;
+
+    std::vector<std::string> schemesCopy;
+    schemesCopy.reserve(schemes.size() + 1);
+    schemesCopy.push_back(asciiLower(defaultScheme)); // AOSP: null scheme -> ""
+    for (const std::string& scheme : schemes)
+        schemesCopy.push_back(asciiLower(scheme));    // AOSP: null entry -> ""
+
+    const std::vector<int> byteMap = byteToU16Offsets(s);
+    bool hasMatches = false;
+    for (auto it = std::sregex_iterator(s.begin(), s.end(), pattern),
+              end = std::sregex_iterator(); it != end; ++it) {
+        const int start = (int)it->position();
+        const int eend = start + (int)it->length();
+        if (matchFilter && !matchFilter(s, start, eend)) continue;
+        const std::string url = makeUrl(it->str(), schemesCopy, *it, transformFilter);
+        applyLink(url, byteMap[start], byteMap[eend], spannable);
+        hasMatches = true;
+    }
+    return hasMatches;
+}
+
+void Linkify::addLinks(TextView* text, const std::regex& pattern, const std::string& scheme) {
+    // android-36 Linkify.java:431.
+    addLinks(text, pattern, scheme, std::vector<std::string>(), nullptr, nullptr);
+}
+
+void Linkify::addLinks(TextView* text, const std::regex& pattern, const std::string& scheme,
+        MatchFilter matchFilter, TransformFilter transformFilter) {
+    // android-36 Linkify.java:450.
+    addLinks(text, pattern, scheme, std::vector<std::string>(), matchFilter, transformFilter);
+}
+
+void Linkify::addLinks(TextView* text, const std::regex& pattern, const std::string& defaultScheme,
+        const std::vector<std::string>& schemes, MatchFilter matchFilter,
+        TransformFilter transformFilter) {
+    // android-36 Linkify.java:473-492: SpannableString.valueOf(mText), linkify
+    // it, setText back when links were added. Ownership: a non-spanned buffer
+    // is valueOf-wrapped into a fresh SpannableString handed to setText
+    // (transfer); an already-Spannable buffer is linkified in place — AOSP
+    // setText(same reference) is harmless, but the C++ transfer-ownership
+    // setText would self-delete.
+    if (text == nullptr) return;
+    if (Spannable* s = dynamic_cast<Spannable*>(&text->getText())) {
+        if (addLinks(s, pattern, defaultScheme, schemes, matchFilter, transformFilter))
+            addLinkMovementMethod(text);
+        return;
+    }
+    SpannableString* spannable = new SpannableString(&text->getText(), false);
+    if (addLinks(spannable, pattern, defaultScheme, schemes, matchFilter, transformFilter)) {
+        text->setText(spannable);   // ownership transfer
+        addLinkMovementMethod(text);
+    } else {
+        delete spannable;
+    }
 }
 
 void Linkify::addLinkMovementMethod(TextView* t) {

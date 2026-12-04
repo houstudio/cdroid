@@ -15,12 +15,16 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>  // cdroid::internal::R (framework res ids)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
+#include <widgetEx/widgetex_styleable.h>  // R::string::nav_app_bar_* (0x02 shared-lib res)
 #include <navigation/navigationui.h>
 #include <navigation/appbarconfiguration.h>
 #include <navigation/navdestination.h>
 #include <navigation/navgraph.h>
 #include <navigation/navoptions.h>
+#include <transition/transitionmanager.h>
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <widget/openable.h>
@@ -66,14 +70,23 @@ bool NavigationUI::navigateUp(NavController* navController, AppBarConfiguration*
 // (the drawer toggle is the app chrome's job) — same net behavior as before.
 AbstractAppBarOnDestinationChangedListener::AbstractAppBarOnDestinationChangedListener(
         Context* context, AppBarConfiguration* configuration)
-    : mContext(context), mConfiguration(configuration ? *configuration : AppBarConfiguration()),
-          mDestinationChangedListener([this](NavController& controller,
-              NavDestination& destination, Bundle* arguments) {
-          onDestinationChanged(controller, destination, arguments);
-      }){}
+    : mContext(context), mConfiguration(configuration ? *configuration : AppBarConfiguration()){}
 
 void AbstractAppBarOnDestinationChangedListener::attach(NavController* controller){
     if (controller != nullptr) {
+        // androidx: navController.addOnDestinationChangedListener(listener) — the controller's
+        // CopyOnWriteArrayList owns the listener, which holds its view in a WeakReference. No GC
+        // here, so the pins are mirrored: this functor keeps only a weak_ptr to the object (its
+        // owner — for NavigationUI's setups, the view's attach-state listener — decides how long
+        // it dispatches), and the view-side pointer clearing stands in for the reference
+        // clearing. Requires *this to already live in a shared_ptr (enable_shared_from_this).
+        std::weak_ptr<AbstractAppBarOnDestinationChangedListener> self = shared_from_this();
+        mDestinationChangedListener = [self](NavController& controller,
+            NavDestination& destination, Bundle* arguments) {
+            if (auto locked = self.lock()) {
+                locked->onDestinationChanged(controller, destination, arguments);
+            }
+        };
         controller->addOnDestinationChangedListener(mDestinationChangedListener);
     }
 }
@@ -87,11 +100,19 @@ void AbstractAppBarOnDestinationChangedListener::onDestinationChanged(
         setTitle(label);
     }
     const bool isTopLevel = mConfiguration.isTopLevelDestination(destination.getRoute());
+    // androidx (AbstractAppBarOnDestinationChangedListener.kt:82-87): the description follows
+    // the destination — "open drawer" on a top-level destination with an openable layout
+    // configured, "navigate up" everywhere else (also installed with a null icon so the drawer
+    // toggle chrome reads the right label).
+    const int contentDescription = isTopLevel && mConfiguration.getOpenableLayout() != nullptr
+            ? (int)cdroid::internal::R::string::nav_app_bar_open_drawer_description
+            : (int)cdroid::internal::R::string::nav_app_bar_navigate_up_description;
     if (isTopLevel) {
         // top-level: no Up icon (with an openable, the drawer toggle owns it)
-        setNavigationIcon(nullptr);
+        setNavigationIcon(nullptr, contentDescription);
     } else {
-        setNavigationIcon(mContext->getDrawable(cdroid::internal::R::drawable::ic_ab_back_holo_dark));
+        setNavigationIcon(mContext->getDrawable(cdroid::internal::R::drawable::ic_ab_back_holo_dark),
+                          contentDescription);
     }
 }
 
@@ -108,18 +129,41 @@ ToolbarOnDestinationChangedListener::ToolbarOnDestinationChangedListener(
 
 void ToolbarOnDestinationChangedListener::onDestinationChanged(
     NavController& controller, NavDestination& destination, Bundle* arguments){
-    if (mToolbar == nullptr) {  // androidx: WeakReference gone -> stop
+    if (mToolbar == nullptr) {
+        // androidx ToolbarOnDestinationChangedListener: the WeakReference is cleared — the
+        // toolbar is gone — remove ourselves and stop. clearToolbar() (the view's detach
+        // signal) plays the role of the reference clearing; the controller argument plays
+        // removeOnDestinationChangedListener(this).
+        controller.removeOnDestinationChangedListener(mDestinationChangedListener);
+        mDestinationChangedListener = NavController::OnDestinationChangedListener();
         return;
     }
     AbstractAppBarOnDestinationChangedListener::onDestinationChanged(controller, destination, arguments);
+}
+
+void ToolbarOnDestinationChangedListener::clearToolbar(){
+    mToolbar = nullptr;
 }
 
 void ToolbarOnDestinationChangedListener::setTitle(const std::string& title){
     if (mToolbar) mToolbar->setTitle(title);
 }
 
-void ToolbarOnDestinationChangedListener::setNavigationIcon(Drawable* icon){
-    if (mToolbar) mToolbar->setNavigationIcon(icon);
+void ToolbarOnDestinationChangedListener::setNavigationIcon(Drawable* icon, int contentDescriptionRes){
+    // androidx ToolbarOnDestinationChangedListener (:56-63): going from an Up arrow back to the
+    // top-level state (icon == null while one is showing) crossfades via a delayed transition
+    // instead of snapping; other icon changes apply immediately. The content description rides
+    // along (setNavigationContentDescription).
+    if (mToolbar) {
+        const bool useTransition = icon == nullptr && mToolbar->getNavigationIcon() != nullptr;
+        mToolbar->setNavigationIcon(icon);
+        if (contentDescriptionRes != 0 && mContext) {
+            mToolbar->setNavigationContentDescription(mContext->getString(contentDescriptionRes));
+        }
+        if (useTransition) {
+            TransitionManager::beginDelayedTransition(mToolbar);
+        }
+    }
 }
 
 ActionBarOnDestinationChangedListener::ActionBarOnDestinationChangedListener(
@@ -136,22 +180,37 @@ void ActionBarOnDestinationChangedListener::setTitle(const std::string& title){
     if (mActionBar) mActionBar->setTitle(title);
 }
 
-void ActionBarOnDestinationChangedListener::setNavigationIcon(Drawable* icon){
-    // androidx: setDisplayHomeAsUpEnabled(icon != null) + drawer-toggle delegate.
-    if (mActionBar) mActionBar->setDisplayHomeAsUpEnabled(icon != nullptr);
+void ActionBarOnDestinationChangedListener::setNavigationIcon(Drawable* icon, int contentDescriptionRes){
+    // androidx: setDisplayHomeAsUpEnabled(icon != null) + drawer-toggle delegate; the home
+    // description follows the contentDescriptionRes (ActionBar.setHomeActionContentDescription).
+    if (mActionBar) {
+        mActionBar->setDisplayHomeAsUpEnabled(icon != nullptr);
+        if (contentDescriptionRes != 0 && mContext) {
+            mActionBar->setHomeActionContentDescription(mContext->getString(contentDescriptionRes));
+        }
+    }
 }
 
 void NavigationUI::setupActionBarWithNavController(ActionBar* actionBar,
                                                    NavController* navController,
                                                    AppBarConfiguration* configuration){
     if(!actionBar || !navController) return;
-    // The listener functor (value-owned by the controller) captures `this`, so
-    // the listener object must outlive it — kept in an app-lifetime arena, the
-    // same ownership model as the previous raw-pointer lambda captures.
-    static std::vector<std::unique_ptr<ActionBarOnDestinationChangedListener>> sListeners;
-    sListeners.push_back(std::make_unique<ActionBarOnDestinationChangedListener>(
-            nullptr, actionBar, configuration));
-    sListeners.back()->attach(navController);
+    // androidx NavigationUI.kt:296-300: register the listener and do NO dedicated cleanup — the
+    // activity-scoped controller dies with the activity and takes its listener list along. The
+    // functor below owns the object the same way the CopyOnWriteArrayList does. No view hook
+    // exists for an ActionBar, so unlike the Toolbar variant there is no deterministic
+    // clearing: an ActionBar dying before its controller keeps the exposure the null guards
+    // already model (androidx holds the activity strongly; a raw pointer cannot).
+    // androidx ActionBarOnDestinationChangedListener(activity, configuration) — the base
+    // class resolves the Up icon through the context, so a null context crashes on the first
+    // non-top-level dispatch. The ActionBar's themed context is the CDROID face of the
+    // activity context here.
+    auto listener = std::make_shared<ActionBarOnDestinationChangedListener>(
+            actionBar->getThemedContext(), actionBar, configuration);
+    navController->addOnDestinationChangedListener(
+            [listener](NavController& controller, NavDestination& destination, Bundle* arguments){
+                listener->onDestinationChanged(controller, destination, arguments);
+            });
 }
 
 void NavigationUI::setupWithNavController(Toolbar* toolbar, NavController* navController,
@@ -179,15 +238,35 @@ void NavigationUI::setupWithNavController(Toolbar* toolbar, NavController* navCo
             configuration = defaultConfig.get();
         }
     }
-    static std::vector<std::unique_ptr<ToolbarOnDestinationChangedListener>> sListeners;
-    auto listener = std::make_unique<ToolbarOnDestinationChangedListener>(toolbar, configuration);
-    ToolbarOnDestinationChangedListener* listenerPtr = listener.get();
+    // androidx NavigationUI.kt:361-364, translated for a no-GC world:
+    //   navController.addOnDestinationChangedListener(ToolbarOnDestinationChangedListener(...))
+    //   toolbar.setNavigationOnClickListener { navigateUp(navController, configuration) }
+    // androidx relies on GC for both pins: the controller owns the listener, and the listener
+    // holds the toolbar in a WeakReference, removing itself on the first dispatch after the
+    // toolbar is gone. The pins are mirrored here: the listener object is owned by the
+    // attach-state listener registered on the toolbar below (it dies with the view's
+    // ListenerInfo), and the controller-side functor holds only a weak_ptr to it.
+    // clearToolbar() at the view's detach is the deterministic "reference cleared"; the
+    // self-removal lives in ToolbarOnDestinationChangedListener::onDestinationChanged, exactly
+    // where androidx put it. (The previous implementation parked listeners in app-lifetime
+    // static arenas and captured a raw listener pointer in the click lambda: one leaked
+    // listener per setup — per theme recreate — with no bound.)
+    auto listener = std::make_shared<ToolbarOnDestinationChangedListener>(toolbar, configuration);
     listener->attach(navController);
-    sListeners.push_back(std::move(listener));
+    // androidx captures (navController, configuration) strongly in the view-owned click lambda;
+    // it never captures the listener. Mirror that so the closure never dangles into the listener.
+    auto clickConfig = std::make_shared<AppBarConfiguration>(
+            configuration ? *configuration : AppBarConfiguration());
     // Wired once, unconditionally — navigateUp itself decides drawer-vs-pop from the configuration.
-    toolbar->setNavigationOnClickListener([navController, listenerPtr](View&){
-        navigateUp(navController, listenerPtr->getConfiguration());
+    toolbar->setNavigationOnClickListener([navController, clickConfig](View&){
+        navigateUp(navController, clickConfig.get());
     });
+    // The deterministic WeakReference: null the listener's toolbar when the view detaches
+    // (window teardown dispatches this synchronously while the whole tree is still alive).
+    View::OnAttachStateChangeListener hook;
+    hook.onViewAttachedToWindow = [](View&){};
+    hook.onViewDetachedFromWindow = [listener](View&){ listener->clearToolbar(); };
+    toolbar->addOnAttachStateChangeListener(hook);
 }
 
 // androidx NavigationUI.matchDestination (internal): the destination's id or
@@ -241,12 +320,18 @@ bool NavigationUI::onNavDestinationSelected(MenuItem* item, NavController* navCo
 void NavigationUI::setupWithNavController(NavigationView* navigationView, NavController* navController){
     if (navigationView == nullptr || navController == nullptr) return;
 
-    class ItemListener : public NavigationView::OnNavigationItemSelectedListener {
+    // androidx NavigationUI.kt:469-505: the view owns the item-selected lambda; the controller
+    // holds an anonymous destination-changed listener carrying a WeakReference(view) that
+    // removes itself on the first dispatch after the view is gone. CDROID's item-listener face
+    // is a borrowed raw pointer (not a value lambda), so both roles share one session object
+    // whose only strong owner is the attach-state listener below — it dispatches exactly as
+    // long as the view exists, and the controller-side functor holds a weak_ptr to it.
+    class NavSession : public NavigationView::OnNavigationItemSelectedListener {
     public:
-        NavController* mController;
         NavigationView* mView;
-        explicit ItemListener(NavController* c, NavigationView* v)
-            : mController(c), mView(v) {}
+        NavController* mController;
+        NavController::OnDestinationChangedListener mRegistered;
+        explicit NavSession(NavigationView* v, NavController* c) : mView(v), mController(c) {}
         bool onNavigationItemSelected(MenuItem* item) override {
             const bool handled = NavigationUI::onNavDestinationSelected(item, mController);
             if (handled) {
@@ -259,53 +344,93 @@ void NavigationUI::setupWithNavController(NavigationView* navigationView, NavCon
             }
             return handled;
         }
-    };
-    // The listener must outlive the view's clicks; app-lifetime arena like the
-    // app-bar listeners above.
-    static std::vector<std::unique_ptr<ItemListener>> sItemListeners;
-    sItemListeners.push_back(std::make_unique<ItemListener>(navController, navigationView));
-    navigationView->setNavigationItemSelectedListener(sItemListeners.back().get());
-
-    navController->addOnDestinationChangedListener(
-        [navigationView](NavController&, NavDestination& destination, Bundle*){
-            // androidx skips FloatingWindow destinations (not ported).
-            Menu* menu = navigationView->getMenu();
+        void onDestinationChanged(NavController& controller, NavDestination& destination){
+            if (mView == nullptr) {
+                // androidx: the WeakReference is cleared — remove ourselves and stop.
+                controller.removeOnDestinationChangedListener(mRegistered);
+                mRegistered = NavController::OnDestinationChangedListener();
+                return;
+            }
+            Menu* menu = mView->getMenu();
             for (int i = 0; i < menu->size(); i++) {
                 MenuItem* item = menu->getItem(i);
                 item->setChecked(matchDestination(&destination, item->getItemId()));
             }
-        });
+        }
+    };
+    auto session = std::make_shared<NavSession>(navigationView, navController);
+    navigationView->setNavigationItemSelectedListener(session.get());
+    std::weak_ptr<NavSession> weakSession = session;
+    session->mRegistered = [weakSession](NavController& controller, NavDestination& destination, Bundle*){
+        if (auto locked = weakSession.lock()) {
+            locked->onDestinationChanged(controller, destination);
+        }
+    };
+    navController->addOnDestinationChangedListener(session->mRegistered);
+    View::OnAttachStateChangeListener hook;
+    hook.onViewAttachedToWindow = [](View&){};
+    hook.onViewDetachedFromWindow = [navigationView, session](View&){
+        // Release the view's borrowed interface pointer first, then clear the session's
+        // view pointer — the deterministic WeakReference clearing.
+        navigationView->setNavigationItemSelectedListener(nullptr);
+        session->mView = nullptr;
+    };
+    navigationView->addOnAttachStateChangeListener(hook);
 }
 
 
 // androidx NavigationUI.setupWithNavController(NavigationBarView, NavController)
 // — the BottomNavigationView family: item clicks navigate, destination changes
-// CHECK matching items (no uncheck pass, unlike the NavigationView variant).
+// CHECK matching items only (androidx NavigationUI.kt:639-643 writes no uncheck
+// pass — the full isChecked assignment is the NavigationView variant's loop above).
 void NavigationUI::setupWithNavController(NavigationBarView* navigationBarView, NavController* navController){
     if (navigationBarView == nullptr || navController == nullptr) return;
 
-    class BarItemSelectedListener : public NavigationBarView::OnItemSelectedListener {
+    class BarSession : public NavigationBarView::OnItemSelectedListener {
     public:
+        NavigationBarView* mView;
         NavController* mController;
-        explicit BarItemSelectedListener(NavController* c) : mController(c) {}
+        NavController::OnDestinationChangedListener mRegistered;
+        explicit BarSession(NavigationBarView* v, NavController* c) : mView(v), mController(c) {}
         bool onNavigationItemSelected(MenuItem* item) override {
             return NavigationUI::onNavDestinationSelected(item, mController);
         }
-    };
-    static std::vector<std::unique_ptr<BarItemSelectedListener>> sBarListeners;
-    sBarListeners.push_back(std::make_unique<BarItemSelectedListener>(navController));
-    navigationBarView->setOnItemSelectedListener(sBarListeners.back().get());
-
-    navController->addOnDestinationChangedListener(
-        [navigationBarView](NavController&, NavDestination& destination, Bundle*){
-            // androidx skips FloatingWindow destinations (not ported).
-            Menu* menu = navigationBarView->getMenu();
+        void onDestinationChanged(NavController& controller, NavDestination& destination){
+            if (mView == nullptr) {
+                // androidx: the WeakReference is cleared — remove ourselves and stop.
+                controller.removeOnDestinationChangedListener(mRegistered);
+                mRegistered = NavController::OnDestinationChangedListener();
+                return;
+            }
+            Menu* menu = mView->getMenu();
             for (int i = 0; i < menu->size(); i++) {
                 MenuItem* item = menu->getItem(i);
-                item->setChecked(matchDestination(&destination, item->getItemId()));
+                // androidx checks matching items only — no uncheck pass here.
+                if (matchDestination(&destination, item->getItemId())) {
+                    item->setChecked(true);
+                }
             }
-            navigationBarView->refreshMenuView();
-        });
+            // Not in androidx: CDROID's BottomNavigationView needs the explicit
+            // repaint after setChecked.
+            mView->refreshMenuView();
+        }
+    };
+    auto session = std::make_shared<BarSession>(navigationBarView, navController);
+    navigationBarView->setOnItemSelectedListener(session.get());
+    std::weak_ptr<BarSession> weakSession = session;
+    session->mRegistered = [weakSession](NavController& controller, NavDestination& destination, Bundle*){
+        if (auto locked = weakSession.lock()) {
+            locked->onDestinationChanged(controller, destination);
+        }
+    };
+    navController->addOnDestinationChangedListener(session->mRegistered);
+    View::OnAttachStateChangeListener hook;
+    hook.onViewAttachedToWindow = [](View&){};
+    hook.onViewDetachedFromWindow = [navigationBarView, session](View&){
+        navigationBarView->setOnItemSelectedListener(nullptr);
+        session->mView = nullptr;
+    };
+    navigationBarView->addOnAttachStateChangeListener(hook);
 }
 
 }//namespace cdroid

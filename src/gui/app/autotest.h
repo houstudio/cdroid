@@ -1,5 +1,6 @@
 #ifndef __CDROID_AUTOTEST_H__
 #define __CDROID_AUTOTEST_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <map>
@@ -27,7 +28,7 @@ class Window;
  * walk (com.android.commands.monkey -s: the seed alone makes the run
  * reproducible; no cursor state at all).
  */
-class UiAutoTest {
+class CDROID_PUBLIC_API UiAutoTest {
 public:
     static UiAutoTest& getInstance();
 
@@ -152,6 +153,14 @@ private:
      * explicitly); the exit ACTION is AOSP primitives only (see
      * exitCurrentPage: swipe-to-dismiss drag or GLOBAL_ACTION_BACK). */
     int mPageEscapeRounds = 0;          // exits fired at one window without leaving it
+    /* Stagnation breaker for modal clusters (printerdemo's print-settings
+       six-page loop, 6.5h): every popup open/close inside the cluster counts
+       as a window switch and resets the escape ladder, so the 3-round fuse
+       never trips and the sweep re-enters the same pages forever. Count FULL
+       cycle-completes per page signature instead; rapid repeats (fresh-visit
+       window below) escalate, then stop. Root-window cycling is the endurance
+       model and never counts. */
+    std::map<std::string, std::pair<int, int64_t>> mPageCycleStalls;  // pageSig -> {count, lastCycleMs}
     Window* mPageEscapeFrom = nullptr;  // the window the last exit tried to leave
     static bool windowSwipeArmed(Window* w);
     bool isBottomApplicationWindow(Window* w) const;

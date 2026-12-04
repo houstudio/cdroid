@@ -18,6 +18,7 @@
 #include <transition/transitionmanager.h>
 #include <transition/slide.h>
 #include <transition/explode.h>
+using namespace cdroid;
 
 int main(int argc, const char* argv[]){
     App app(argc, argv);

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __SCROLLEVENT_ADAPTER_H__
 #define __SCROLLEVENT_ADAPTER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <widgetEx/viewpager2.h>
 namespace cdroid{
-class ScrollEventAdapter{
+class CDROID_PUBLIC_API ScrollEventAdapter{
 private:
     static constexpr int STATE_IDLE = 0;
     static constexpr int STATE_IN_PROGRESS_MANUAL_DRAG = 1;

@@ -1,9 +1,10 @@
 #ifndef __APPENDABLE_H__
 #define __APPENDABLE_H__
+#include <core/cdroidefs.h>
 
 namespace cdroid {
 
-class Appendable {
+class CDROID_PUBLIC_API Appendable {
 public:
     virtual ~Appendable() = default;
     virtual Appendable& append(char16_t c) = 0;

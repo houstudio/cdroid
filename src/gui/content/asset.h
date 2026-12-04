@@ -22,6 +22,7 @@
 //      http://www.apache.org/licenses/LICENSE-2.0
 #ifndef __CDROID_ANDROIDFW_ASSET_H__
 #define __CDROID_ANDROIDFW_ASSET_H__
+#include <core/cdroidefs.h>
 
 #include <sys/types.h>
 #include <memory>
@@ -41,7 +42,7 @@ using cdroid::BAD_VALUE;
 
 // Instances of this class provide read-only operations on a byte stream. Asset
 // objects are NOT thread-safe, and should not be shared across threads.
-class Asset {
+class CDROID_PUBLIC_API Asset {
 public:
     virtual ~Asset();
     Asset(const Asset& src) = delete;
@@ -128,6 +129,7 @@ private:
     std::string  mAssetSource;
     Asset*       mNext = nullptr;   // global Asset linked list (debug accounting)
     Asset*       mPrev = nullptr;
+    bool         mRegistered = false;
 };
 
 

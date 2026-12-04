@@ -59,7 +59,9 @@ void PackageDB::load() {
         e.launcher = parser->getAttributeValue("", "launcher");
         e.versionCode = atoi(parser->getAttributeValue("", "versionCode").c_str());
         e.installTime = atol(parser->getAttributeValue("", "installTime").c_str());
-        if (!e.name.empty() && !e.exeName.empty()) mEntries.push_back(e);
+        // exe-less entries are apk-only installs (ARTEMIS's helper): kept,
+        // launched by nobody, listed by dumpsys package.
+        if (!e.name.empty() && !e.codePath.empty()) mEntries.push_back(e);
     }
 }
 
@@ -149,11 +151,9 @@ bool readPakInfo(const std::string& pakPath, PakInfo& out) {
     }
     zip_close(pak);
 
-    if (out.exeName.empty()) {
-        fprintf(stderr, "Error: no bin/ entry in %s — not an installable bundle "
-                "(rebuild with CreatePAK EMBED_EXE)\n", pakPath.c_str());
-        return false;
-    }
+    // exeName may stay empty: an APK-shaped payload (a real Android APK like
+    // ARTEMIS's helper) carries a manifest but no bin/ contract. The manifest
+    // is the one hard requirement — it names the package and versions it.
     if (mzf == nullptr) {
         fprintf(stderr, "Error: no AndroidManifest.xml in %s\n", pakPath.c_str());
         return false;

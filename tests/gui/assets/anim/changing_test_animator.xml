@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/anim/changing_test_animator.xml, default-config variant (the
+     -land variant swaps accelerate_decelerate for bounce; the orientation leg
+     of testLoadAnimatorWithDifferentInterpolators is deferred with the
+     runtime-rotation gap). -->
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+                android:propertyName="x" android:duration="100"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:valueTo="1" android:valueType="floatType"/>

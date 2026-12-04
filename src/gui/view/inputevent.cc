@@ -46,6 +46,7 @@ InputEvent::~InputEvent(){
 
 void InputEvent::prepareForReuse(){
    mSeq = mNextSeq++;
+   mRecycled = false;   // AOSP: obtain() hands out a non-recycled event
 }
 
 int InputEvent::getDisplayId()const{
@@ -123,6 +124,13 @@ void InputEvent::initialize(const InputEvent& from) {
 }
 
 void InputEvent::recycle(){
+    /* AOSP InputEvent.java:129-141: a double recycle throws ("recycled
+     * twice!") - the pool would otherwise queue the same pointer twice and
+     * hand one object to two owners (or delete a still-queued entry). */
+    if (mRecycled) {
+        throw std::runtime_error("recycled twice!");
+    }
+    mRecycled = true;
     PooledInputEventFactory::getInstance().recycle(this);
 }
 
@@ -154,8 +162,15 @@ std::ostream& operator<<(std::ostream& out, const InputEvent& event) {
 
 // --- PooledInputEventFactory ---
 PooledInputEventFactory& PooledInputEventFactory::getInstance(){
-    static PooledInputEventFactory mInst;
-    return mInst;
+    /*Process-wide pool — the gRecyclerLock analog (see the header comment).
+      Leaked on purpose: the input-reader thread is never joined
+      (InputEventSource is never destroyed), so it may still be inside
+      create*() when static destruction begins; a never-destroyed instance
+      has no teardown race, same precedent as the InputEventSource and
+      Choreographer singletons. At exit at most (cap+cap) pooled events
+      stay reachable — bounded, not a leak.*/
+    static PooledInputEventFactory* mInst = new PooledInputEventFactory();
+    return *mInst;
 }
 
 PooledInputEventFactory::PooledInputEventFactory(size_t maxPoolSize)
@@ -175,6 +190,9 @@ PooledInputEventFactory::~PooledInputEventFactory() {
 }
 
 KeyEvent* PooledInputEventFactory::createKeyEvent() {
+    /*gRecyclerLock::obtain shape — pop under the lock, allocate inside it
+      too (AOSP's obtain() news inside the synchronized block as well).*/
+    std::lock_guard<std::mutex> lock(mPoolLock);
     if (mKeyEventPool.size()) {
         KeyEvent* event = mKeyEventPool.front();
         mKeyEventPool.pop();
@@ -184,6 +202,7 @@ KeyEvent* PooledInputEventFactory::createKeyEvent() {
 }
 
 MotionEvent* PooledInputEventFactory::createMotionEvent() {
+    std::lock_guard<std::mutex> lock(mPoolLock);
     if (mMotionEventPool.size()) {
         MotionEvent* event = mMotionEventPool.front();
         mMotionEventPool.pop();
@@ -193,6 +212,7 @@ MotionEvent* PooledInputEventFactory::createMotionEvent() {
 }
 
 void PooledInputEventFactory::recycle(InputEvent* event) {
+    std::lock_guard<std::mutex> lock(mPoolLock);
     switch (event->getType()) {
     case InputEvent::INPUT_EVENT_TYPE_KEY:
         if (mKeyEventPool.size() < mMaxPoolSize) {

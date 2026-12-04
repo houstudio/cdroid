@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_DIALOG_H__
 #define __CDROID_DIALOG_H__
+#include <core/cdroidefs.h>
 #include <app/dialoginterface.h>
 #include <widget/cdwindow.h>
 namespace cdroid{
@@ -26,7 +27,7 @@ namespace cdroid{
    and is idempotent; ~Dialog also removes a still-live window itself, so
    deleting an undismissed dialog is safe. dismiss is FINAL - showing again
    after it is not supported (build a new dialog instead). */
-class Dialog:public DialogInterface,public WindowCallback,KeyEvent::Callback{
+class CDROID_PUBLIC_API Dialog:public DialogInterface,public WindowCallback,KeyEvent::Callback{
 private:
     Context*mContext;
     bool mOwnsContext;   // true when mContext is a ContextThemeWrapper we new'd
@@ -76,7 +77,8 @@ public:
     void setContentView(int layoutResId);
     void setContentView(View*view);
     void addContentView(View* view,ViewGroup::LayoutParams* params);
-    void setTitle(const std::string&);
+    void setTitle(const std::u16string&);
+    void setTitle(const std::string&);   // boundary conversion
     void setTitle(int titleId);
     bool onKeyDown(int keyCode,KeyEvent& event)override;
     bool onKeyLongPress(int keyCode,KeyEvent& event)override;
@@ -85,6 +87,13 @@ public:
     // --- WindowCallback graft (AOSP Dialog implements Window.Callback and
     // installs itself via mWindow.setCallback(this); Dialog.java:832-917) ---
     bool dispatchKeyEvent(KeyEvent& event)override;
+    /* Window torn down by an EXTERNAL path (zombie cleanup, WM sweep): its
+     * posted delete frees the Window object — detach our raw mWindow so a
+     * later dismiss()/~Dialog cannot call close() on freed memory. AOSP is
+     * GC-safe here (a dead PhoneWindow is harmless); C++ must break the
+     * pointer. dismissDialog() clears the callback before its OWN close(),
+     * so this fires only for paths the Dialog did not initiate. */
+    void onDetachedFromWindow()override;
     bool dispatchKeyShortcutEvent(KeyEvent& event)override;
     bool dispatchTouchEvent(MotionEvent& event)override;
     bool dispatchTrackballEvent(MotionEvent& event)override;

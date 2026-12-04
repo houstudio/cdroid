@@ -15,12 +15,15 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/classloader.h>   // unified behavior registry
 #include <unordered_map>
 #include <functional>
 
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widgetEx/coordinatorlayout/coordinatorlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <widgetEx/viewgrouputils.h>
 #include <porting/cdlog.h>
@@ -29,13 +32,16 @@ namespace cdroid{
 using namespace cdroid::internal;
 
 namespace {
-// Single UI thread (see ActivityFactory); a function-local static map is sufficient.
-std::unordered_map<std::string,
-        std::function<CoordinatorLayout::Behavior*(Context*, const AttributeSet*)>>&
-behaviorRegistry() {
-    static std::unordered_map<std::string,
-            std::function<CoordinatorLayout::Behavior*(Context*, const AttributeSet*)>> r;
-    return r;
+/* The Behavior registry is ClassLoader<Behavior, Context*, const
+ * AttributeSet&> (core/classloader.h) — the SAME registry the widget table
+ * rides on; the factory-static map this file carried since 2024 was a third
+ * parallel registration world. Unifying it completes classloader.h's founding
+ * mission (f703ff1ec introduced it to replace the DefaultBehavior reflection
+ * path). */
+cdroid::ClassLoader<cdroid::CoordinatorLayout::Behavior,
+        cdroid::Context*, const cdroid::AttributeSet*>& behaviorClassLoader() {
+    return cdroid::ClassLoader<cdroid::CoordinatorLayout::Behavior,
+            cdroid::Context*, const cdroid::AttributeSet*>::instance();
 }
 } // namespace
 
@@ -142,6 +148,10 @@ void CoordinatorLayout::setStatusBarBackground(Drawable* bg) {
     if (mStatusBarBackground != bg) {
         if (mStatusBarBackground) {
             mStatusBarBackground->setCallback(nullptr);
+            /* Guarded takeover completed (survey cat-1): the dtor deletes, so
+             * the displaced background must be freed here too. Note bg->mutate()
+             * may return bg itself - free the DISPLACED one, not the argument. */
+            delete mStatusBarBackground;
         }
         mStatusBarBackground = bg ? bg->mutate() : nullptr;
         if (mStatusBarBackground) {
@@ -285,7 +295,7 @@ bool CoordinatorLayout::performIntercept(MotionEvent& ev,int type) {
     MotionEvent* cancelEvent = nullptr;
     const int action = ev.getActionMasked();
 
-    std::vector<View*> topmostChildList;
+    std::vector<View*>& topmostChildList = mTempList1;   // upstream: mTempList1 reuse
     getTopSortedChildren(topmostChildList);
 
     // Let topmost child views inspect first
@@ -456,28 +466,27 @@ CoordinatorLayout::Behavior* CoordinatorLayout::parseBehavior(Context* context,c
 
 void CoordinatorLayout::BehaviorFactory::registerBehavior(
         const std::string& className, const BehaviorFactory::Constructor& ctor) {
-    behaviorRegistry()[className] = ctor;
+    behaviorClassLoader().registerFunction(className, ctor);
 }
 
 CoordinatorLayout::Behavior* CoordinatorLayout::BehaviorFactory::create(
         const std::string& className, Context* context, const AttributeSet* attrs) {
-    auto& reg = behaviorRegistry();
-    auto it = reg.find(className);
-    if (it == reg.end()) {
+    auto ctor = behaviorClassLoader().findFunction(className);
+    if (!ctor) {
         // Fully-qualified names (the upstream XML convention) match on their
         // last '.'-segment: "com.google.android.material.appbar.AppBarLayout
         // $ScrollingViewBehavior" -> "AppBarLayout$ScrollingViewBehavior".
         const size_t dot = className.rfind('.');
         if (dot != std::string::npos) {
-            it = reg.find(className.substr(dot + 1));
+            ctor = behaviorClassLoader().findFunction(className.substr(dot + 1));
         }
     }
-    if (it == reg.end() || !it->second) {
+    if (!ctor) {
         LOGW("CoordinatorLayout: no Behavior registered for '%s' (REGISTER_BEHAVIOR it?)",
              className.c_str());
         return nullptr;
     }
-    return it->second(context, attrs);
+    return (*ctor)(context, attrs);
 }
 
 CoordinatorLayout::LayoutParams* CoordinatorLayout::getResolvedLayoutParams(View* child) {
@@ -1194,11 +1203,8 @@ void CoordinatorLayout::dispatchDependentViewsChanged(View& view) {
 }
 
 std::vector<View*> CoordinatorLayout::getDependencies(View& child) {
-    std::vector<View*>* dependencies = mChildDag.getOutgoingEdges(&child);
-    mTempDependenciesList.clear();
-    if (dependencies&&dependencies->size()) {
-        mTempDependenciesList.insert(mTempDependenciesList.end(),dependencies->begin(), dependencies->end());
-    }
+    // Fill form: the old getOutgoingEdges() returned a new'd list that leaked here.
+    mChildDag.getOutgoingEdges(&child, mTempDependenciesList);
     return mTempDependenciesList;
 }
 
@@ -1942,56 +1948,49 @@ bool CoordinatorLayout::LayoutParams::shouldDodge(View* other, int layoutDirecti
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
 void CoordinatorLayout::onRestoreInstanceState(Parcelable& state) {
-#if 0
-    if (!(state instanceof SavedState)) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP instanceof arm)
         ViewGroup::onRestoreInstanceState(state);
         return;
     }
 
-    SavedState ss = (SavedState) state;
-    ViewGroup::onRestoreInstanceState(ss.getSuperState());
+    ViewGroup::onRestoreInstanceState(*ss->getSuperState());
 
-    SparseArray<Parcelable> behaviorStates = ss.behaviorStates;
+    SparseArray<Parcelable*>& behaviorStates = ss->behaviorStates;
 
-    for (int i = 0, count = getChildCount(); i < count; i++) {
+    for (size_t i = 0, count = getChildCount(); i < count; i++) {
         View* child = getChildAt(i);
-        int childId = child.getId();
+        int childId = child->getId();
         LayoutParams* lp = getResolvedLayoutParams(child);
         Behavior* b = lp->getBehavior();
 
-        if (childId != NO_ID && b != null) {
-            Parcelable savedState = behaviorStates.get(childId);
-            if (savedState != null) {
-                b.onRestoreInstanceState(this, child, savedState);
+        if (childId != View::NO_ID && b != nullptr) {
+            Parcelable* savedState = behaviorStates.get(childId);
+            if (savedState != nullptr) {
+                b->onRestoreInstanceState(*this, *child, *savedState);
             }
         }
     }
-#endif
 }
 
 Parcelable* CoordinatorLayout::onSaveInstanceState() {
-#if 0
-    SavedState ss = new SavedState(super.onSaveInstanceState());
-    SparseArray<Parcelable> behaviorStates ;
-    for (int i = 0, count = getChildCount(); i < count; i++) {
-        final View child = getChildAt(i);
-        final int childId = child.getId();
-        final LayoutParams lp = (LayoutParams) child.getLayoutParams();
-        final Behavior b = lp.getBehavior();
+    SavedState* ss = new SavedState(ViewGroup::onSaveInstanceState());
+    for (size_t i = 0, count = getChildCount(); i < count; i++) {
+        View* child = getChildAt(i);
+        const int childId = child->getId();
+        auto* lp = dynamic_cast<LayoutParams*>(child->getLayoutParams());
+        Behavior* b = lp != nullptr ? lp->getBehavior() : nullptr;
 
-        if (childId != NO_ID && b != null) {
+        if (childId != View::NO_ID && b != nullptr) {
             // If the child has an ID and a Behavior, let it save some state...
-            Parcelable state = b.onSaveInstanceState(this, child);
-            if (state != null) {
-                behaviorStates.append(childId, state);
+            Parcelable* state = b->onSaveInstanceState(*this, *child);
+            if (state != nullptr) {
+                ss->behaviorStates.append(childId, state);
             }
         }
     }
-    ss.behaviorStates = behaviorStates;
+    ss->setParcelName("androidx.coordinatorlayout.widget.CoordinatorLayout$SavedState");
     return ss;
-#else
-    return nullptr;
-#endif
 }
 
  bool  CoordinatorLayout::requestChildRectangleOnScreen(View* child, Rect& rectangle, bool immediate) {
@@ -2023,67 +2022,8 @@ void CoordinatorLayout::setupForInsets() {
     }
 }
 /////////////////////////////////////////////////////////////////////////////////////////////
-#if 0
-protected static class SavedState extends AbsSavedState {
-    SparseArray<Parcelable> behaviorStates;
-
-    public SavedState(Parcel source, ClassLoader loader) {
-        super(source, loader);
-
-        final int size = source.readInt();
-
-        final int[] ids = new int[size];
-        source.readIntArray(ids);
-
-        final Parcelable[] states = source.readParcelableArray(loader);
-
-        behaviorStates = new SparseArray<>(size);
-        for (int i = 0; i < size; i++) {
-            behaviorStates.append(ids[i], states[i]);
-        }
-    }
-
-    public SavedState(Parcelable superState) {
-        super(superState);
-    }
-
-    @Override
-    public void writeToParcel(Parcel dest, int flags) {
-        super.writeToParcel(dest, flags);
-
-        final int size = behaviorStates != null ? behaviorStates.size() : 0;
-        dest.writeInt(size);
-
-        final int[] ids = new int[size];
-        final Parcelable[] states = new Parcelable[size];
-
-        for (int i = 0; i < size; i++) {
-            ids[i] = behaviorStates.keyAt(i);
-            states[i] = behaviorStates.valueAt(i);
-        }
-        dest.writeIntArray(ids);
-        dest.writeParcelableArray(states, flags);
-
-    }
-
-public static final Creator<SavedState> CREATOR =
-        new ClassLoaderCreator<SavedState>() {
-            @Override
-            public SavedState createFromParcel(Parcel in, ClassLoader loader) {
-                return new SavedState(in, loader);
-            }
-
-            @Override
-            public SavedState createFromParcel(Parcel in) {
-                return new SavedState(in, null);
-            }
-
-            @Override
-            public SavedState[] newArray(int size) {
-                return new SavedState[size];
-            }
-        };
-};/*endof class SavedState*/
-#endif
+// AOSP CoordinatorLayout.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(CoordinatorLayout::SavedState, CoordinatorLayoutSavedState,
+        "androidx.coordinatorlayout.widget.CoordinatorLayout$SavedState")
 }
 /*endof namespace*/

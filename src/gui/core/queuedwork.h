@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_QUEUEDWORK_H__
 #define __CDROID_QUEUEDWORK_H__
+#include <core/cdroidefs.h>
 #include <core/callbackbase.h>
 // CDROID placement note: AOSP keeps this in android.app, but it is a generic
 // process-wide outstanding-work mechanism (its own javadoc says so); here it
@@ -43,7 +44,7 @@ namespace cdroid{
  * (sendEmptyMessageDelayed(MSG_RUN, 100) coalesces bursts of apply() edits
  * into one drain).
  */
-class QueuedWork{
+class CDROID_PUBLIC_API QueuedWork{
 public:
     using Runnable = cdroid::Runnable;
 

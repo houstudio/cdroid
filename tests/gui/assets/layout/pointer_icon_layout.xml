@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS view_layout.xml pointer_icon_layout subsection, verbatim
+     (ViewTest.testAccessPointerIcon): help child 0-20px, an icon-less child
+     20-40px inheriting the parent's crosshair, a custom @drawable child
+     40-60px, the crosshair parent itself 60-70px, and bare outer space above
+     70px. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/pointer_icon_layout"
+              android:orientation="vertical"
+              android:layout_width="100px"
+              android:layout_height="100px">
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="70px"
+        android:pointerIcon="crosshair">
+        <View android:layout_width="match_parent"
+              android:layout_height="20px"
+              android:pointerIcon="help"/>
+        <View android:layout_width="match_parent"
+              android:layout_height="20px"/>
+        <View android:layout_width="match_parent"
+              android:layout_height="20px"
+              android:pointerIcon="@drawable/custom_pointer_icon"/>
+    </LinearLayout>
+</LinearLayout>

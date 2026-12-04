@@ -17,16 +17,18 @@
  *********************************************************************************/
 #ifndef __IMAGESWITCHER_H__
 #define __IMAGESWITCHER_H__
+#include <core/cdroidefs.h>
 #include <widget/viewswitcher.h>
 
 namespace cdroid{
 
-class ImageSwitcher:public ViewSwitcher{
+class CDROID_PUBLIC_API ImageSwitcher:public ViewSwitcher{
 public:
     ImageSwitcher(Context*ctx);   // AOSP ImageSwitcher(Context)
     ImageSwitcher(Context*ctx,const AttributeSet*atts);
     ImageSwitcher(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
     void setImageResource(const std::string&res);
+    void setImageResource(int resId);   // AOSP setImageResource(int) (ImageSwitcher.java:62-67)
     void setImageURI(const std::string&uri);
     void setImageDrawable(Drawable* drawable);
     std::string getAccessibilityClassName()const override;

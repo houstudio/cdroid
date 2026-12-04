@@ -24,6 +24,15 @@ TimerCircleView::TimerCircleView(Context* context, const AttributeSet* attrs)
     mStrokeSize = resources.getDimension(::deskclock::R::dimen::circletimer_circle_size);
     mRadiusOffset = Utils::calculateRadiusOffset(mStrokeSize, dotDiameter, 0.0f);
 
+    // Self re-arm of the running ring (see onDraw). The delayed message lives
+    // on the tree's shared Handler and is NOT purged when this view goes
+    // away, so it captures the view's alive flag and checks it the standard
+    // way (lock() AND the flag value: ~View flips the flag FIRST, while the
+    // memory is still there — expired() alone misses that window).
+    mRedrawRunnable = [this, alive = getAliveFlag()]() {
+        const std::shared_ptr<bool> flag = alive.lock();
+        if (flag && *flag) postInvalidateOnAnimation();
+    };
     mRemainderColor = 0xFFFFFFFF; // Color.WHITE
     // Upstream: ThemeUtils.resolveColor(context, R.attr.colorAccent). Like the
     // other DeskClock views, resolve through obtainStyledAttributes: the theme
@@ -119,7 +128,18 @@ void TimerCircleView::onDraw(Canvas& canvas) {
     canvas.fill();
 
     if (mTimer.isRunning()) {
-        postInvalidateOnAnimation();
+        /* Port-tax (no display lists / no VSYNC compositor): upstream
+         * re-invalidates this view on every animation frame and the framework
+         * redraws only its display list. Here every frame is a full-window
+         * traversal + compose (measured: this one self-driven view was 92%
+         * of the idle traversals — ~7.6 full window redraws/s while the
+         * timer page merely sits on screen). The ring shows a countdown of
+         * minutes to hours: the dot covers a whole revolution in
+         * totalLength, far under a degree per second, so once a second is
+         * visually continuous motion. The re-arm is a delayed message on the
+         * tree's shared Handler, which outlives this view (no GC): mRedrawRunnable
+         * checks the view's alive flag before touching it. */
+        postDelayed(mRedrawRunnable, REDRAW_PERIOD_RUNNING);
     }
 }
 

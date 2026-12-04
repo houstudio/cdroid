@@ -26,6 +26,7 @@
 #include <chrono>
 #include <mutex>
 #include <pthread.h>
+#include <sched.h> /* cpu_set_t / sched_setaffinity (bionic affinity path) */
 #if HAVE_SYS_PRCTL_H
 #include <sys/prctl.h>
 #elif HAVE_LINUX_PRCTL_H
@@ -95,11 +96,16 @@ InputEventSource::~InputEventSource(){
     mRunning = false;
     // Wait the reader thread out before the members (incl. mtxEvents) die —
     // its select() polls with a 20ms timeout, so this joins in bounded time.
-    // clearEvents() already dropped the flag at shutdown; this covers the
-    // dtor being reached without it.
     if (mInputThread.joinable()) mInputThread.join();
+    // Drain and recycle both queues now that no producer is left. The old
+    // comment assumed a shutdown-time clearEvents() call that no exit path
+    // ever made — undelivered injected events (auto-test swipes queued just
+    // before exit) leaked at every teardown (valgrind: MotionEvent copies
+    // from injectInputEvent's event.copy()).
+    clearEvents();
     // Choreographer mode: drop the pending poll record before the members
-    // die (no-op in Thread mode — the thread join above covered that path).
+    // die (no-op in Thread mode — the thread join above covered that path;
+    // clearEvents also stops it — idempotent).
     stopFramePolling();
     Looper::getMainLooper()->removeEventHandler(this);
     LOGD("%p Destroied",this);
@@ -196,7 +202,14 @@ void setThreadAffinity(std::thread& t, int coreId) {
     CPU_ZERO(&cpuset);
     CPU_SET(coreId, &cpuset);
 
+#ifdef __ANDROID__
+    /* bionic has no pthread_setaffinity_np (glibc extension); the bionic way
+       is the kernel tid -> sched_setaffinity, same target thread. */
+    const int rc = sched_setaffinity(pthread_gettid_np(t.native_handle()),
+            sizeof(cpu_set_t), &cpuset);
+#else
     const int rc = pthread_setaffinity_np(t.native_handle(), sizeof(cpu_set_t), &cpuset);
+#endif
     if (rc != 0) {
         LOGW("Failed to set thread affinity");
     }
@@ -305,7 +318,7 @@ bool InputEventSource::isScreenSaverActived()const{
 
 int InputEventSource::handleEvents(){
     int ret = 0;
-    std::vector<InputEvent*>events;
+    std::vector<InputEvent*>& events = mScratchEvents;
     WindowManager& wm = WindowManager::getInstance();
     std::lock_guard<std::recursive_mutex> lock(mtxEvents);
     for(auto it:mDevices){
@@ -319,6 +332,15 @@ int InputEventSource::handleEvents(){
     }
     /*Injected events ride the same drain — process then recycle, exactly
       like device-queued ones (the InputDispatcher injection-entry analog).*/
+    ret += flushInjectedEvents();
+    return ret;
+}
+
+int InputEventSource::flushInjectedEvents(){
+    int ret = 0;
+    WindowManager& wm = WindowManager::getInstance();
+    /*Recursive: handleEvents() calls this under its own mtxEvents hold.*/
+    std::lock_guard<std::recursive_mutex> lock(mtxEvents);
     while(!mInjectedEvents.empty()){
         InputEvent*e = mInjectedEvents.front();
         mInjectedEvents.pop();
@@ -336,7 +358,7 @@ void InputEventSource::clearEvents(){
     // Choreographer mode: mRunning plays the same reader-alive role — also
     // drop the pending poll record so it cannot re-arm while we drain.
     stopFramePolling();
-    std::vector<InputEvent*> events;
+    std::vector<InputEvent*>& events = mScratchEvents;
     std::lock_guard<std::recursive_mutex> lock(mtxEvents);
     for (auto& it : mDevices) {
         it.second->drainEvents(events);
@@ -367,6 +389,12 @@ bool InputEventSource::injectInputEvent(InputEvent&event,int mode){
     InputEvent* injected = event.copy();
     std::lock_guard<std::recursive_mutex> lock(mtxEvents);
     mInjectedEvents.push(injected);
+    /*The queue is only drained by doEventHandlers on the main looper; wake
+      it now (the reader thread does the same for device events, and AOSP's
+      InputDispatcher wakes on inject too) — otherwise an injection into an
+      otherwise-idle loop sits undelivered until the next wake happens to
+      fire, and a state read posted right after observes stale UI.*/
+    Looper::getMainLooper()->wake();
     LOGV("injectInputEvent(mode=%d) queued", mode);
     return true;
 }

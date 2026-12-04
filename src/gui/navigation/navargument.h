@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVARGUMENT_H__
 #define __NAVARGUMENT_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavArgument (+ Builder) and NamedNavArgument.
  * Holds a NavTypeKind tag + nullable flag + optional default value (nonstd::any).
@@ -27,7 +28,7 @@
 #include <navigation/navtype.h>
 namespace cdroid{
 
-class NavArgument{
+class CDROID_PUBLIC_API NavArgument{
 public:
     class Builder;
     NavArgument(NavTypeKind type, bool isNullable, bool hasDefault, const nonstd::any& defaultValue);
@@ -43,7 +44,7 @@ private:
     nonstd::any mDefaultValue;
 };
 
-class NavArgument::Builder{
+class CDROID_PUBLIC_API NavArgument::Builder{
 public:
     Builder& setType(NavTypeKind t){ mType = t; return *this; }
     Builder& setIsNullable(bool n){ mIsNullable = n; return *this; }
@@ -56,7 +57,7 @@ private:
     nonstd::any mDefaultValue;
 };
 
-struct NamedNavArgument{
+struct CDROID_PUBLIC_API NamedNavArgument{
     std::string name;
     NavArgument* argument = nullptr;
 };

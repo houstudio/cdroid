@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __APP_BAR_LAYOUT_H__
 #define __APP_BAR_LAYOUT_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.appbar.AppBarLayout — the scrolling
 // header bar. CDROID substrate: the lift-on-scroll/status-bar-foreground/
 // interpolation machinery is not ported (stubbed per AGENTS.md); the scroll
@@ -28,10 +29,10 @@
 
 namespace cdroid{
 
-class AppBarLayout : public LinearLayout, public CoordinatorLayout::AttachedBehavior {
+class CDROID_PUBLIC_API AppBarLayout : public LinearLayout, public CoordinatorLayout::AttachedBehavior {
 public:
     /** Callback on vertical offset change. */
-    using OnOffsetChangedListener = std::function<void(AppBarLayout&, int)>;
+    using OnOffsetChangedListener = CallbackBase<void, AppBarLayout&, int>;
 
     class LayoutParams : public LinearLayout::LayoutParams {
     public:
@@ -52,7 +53,14 @@ public:
 
     /** The scrolling Behavior (attached automatically per AttachedBehavior). */
     class Behavior : public CoordinatorLayout::Behavior {
+    public:
+        class SavedState;   // full class after AppBarLayout (material BaseBehavior.SavedState)
     protected:
+        /* Material BaseBehavior.savedState: the pending restoration state
+         * (GC upstream; here a deep copy the Behavior owns — see
+         * onRestoreInstanceState — so the CoordinatorLayout SparseArray and
+         * this member never alias one object). */
+        SavedState* mSavedState = nullptr;
         int mOffsetDelta = 0;
         bool mSkipNestedPreScroll = false;
     private:
@@ -80,6 +88,14 @@ public:
         Behavior() = default;
         Behavior(Context* context, const AttributeSet* attrs)
             : CoordinatorLayout::Behavior(context, attrs) {}
+        ~Behavior() override;
+        // Material BaseBehavior.onSave/RestoreInstanceState (AppBarLayout.java:
+        // 2355/:2362) — the scroll state rides CoordinatorLayout's
+        // behaviorStates.
+        Parcelable* onSaveInstanceState(CoordinatorLayout& parent, View& child) override;
+        void onRestoreInstanceState(CoordinatorLayout& parent, View& child, Parcelable& state) override;
+        SavedState* saveScrollState(Parcelable* superState, AppBarLayout& abl);
+        void restoreScrollState(SavedState* state, bool force);
 
         bool onStartNestedScroll(CoordinatorLayout& parent, View& child, View& directTargetChild,
                 View& target, int axes) override;
@@ -127,6 +143,7 @@ public:
     ~AppBarLayout() override;
 
     void addOnOffsetChangedListener(const OnOffsetChangedListener& listener);
+    void removeOnOffsetChangedListener(const OnOffsetChangedListener& listener);
     // androidx AppBarLayout.generateLayoutParams(AttributeSet): children of the
     // bar inflate with AppBarLayout.LayoutParams so scrollFlags live where the
     // (LayoutParams*) casts in getTotalScrollRange() expect them (base-class
@@ -146,6 +163,34 @@ public:
     void setOffset(int offset);
 
     void onOffsetChanged(int offset);
+};
+
+/* Material AppBarLayout.BaseBehavior.SavedState (AppBarLayout.java:2404):
+ * the bar's scroll posture that survives save/restore (riding
+ * CoordinatorLayout's behaviorStates). */
+class CDROID_PUBLIC_API AppBarLayout::Behavior::SavedState:public AbsSavedState {
+public:
+    bool fullyScrolled = false;
+    bool fullyExpanded = false;
+    int firstVisibleChildIndex = 0;
+    float firstVisibleChildPercentageShown = 0.f;
+    bool firstVisibleChildAtMinimumHeight = false;
+    explicit SavedState(Parcelable* superState) : AbsSavedState(superState) {}
+    explicit SavedState(Parcel& source) : AbsSavedState(source) {
+        fullyScrolled = source.readByte() != 0;
+        fullyExpanded = source.readByte() != 0;
+        firstVisibleChildIndex = source.readInt();
+        firstVisibleChildPercentageShown = source.readFloat();
+        firstVisibleChildAtMinimumHeight = source.readByte() != 0;
+    }
+    void writeToParcel(Parcel& dest, int flags) override {
+        AbsSavedState::writeToParcel(dest, flags);
+        dest.writeByte(fullyScrolled ? 1 : 0);
+        dest.writeByte(fullyExpanded ? 1 : 0);
+        dest.writeInt(firstVisibleChildIndex);
+        dest.writeFloat(firstVisibleChildPercentageShown);
+        dest.writeByte(firstVisibleChildAtMinimumHeight ? 1 : 0);
+    }
 };
 
 }//namespace cdroid

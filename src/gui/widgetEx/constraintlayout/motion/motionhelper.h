@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_HELPER_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_HELPER_H
+#include <core/cdroidefs.h>
 
 #include <unordered_map>
 
@@ -36,7 +37,7 @@ namespace cdroid {
 class MotionLayout;
 class Motion;
 
-class MotionHelper : public ConstraintHelper {
+class CDROID_PUBLIC_API MotionHelper : public ConstraintHelper {
   public:
     using MotionMap = std::unordered_map<int, Motion*>;
 

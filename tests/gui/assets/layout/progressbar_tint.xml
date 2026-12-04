@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The CTS progressbar_layout.xml R.id.progress_tint bar: the three progress
+     tint lists + modes asserted readback-only after inflation. The port uses
+     literal colors (the CTS references @android:color/white) and the default
+     progressBarStyle (the CTS pins the Material Horizontal style); both only
+     affect which progress drawable is present, not the ctor attr readback. -->
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android"
+        android:layout_width="200dp"
+        android:layout_height="20dp"
+        android:progressTint="#FFFFFFFF"
+        android:progressTintMode="src_over"
+        android:progressBackgroundTint="#FFFFFFFF"
+        android:progressBackgroundTintMode="src_over"
+        android:secondaryProgressTint="#FFFFFFFF"
+        android:secondaryProgressTintMode="src_over" />

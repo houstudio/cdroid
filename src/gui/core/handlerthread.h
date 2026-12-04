@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_HANDLERTHREAD_H__
 #define __CDROID_HANDLERTHREAD_H__
+#include <core/cdroidefs.h>
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -41,7 +42,7 @@ class Handler;
  * HandlerThread never leaves a thread behind (leak the instance instead
  * for process-lifetime daemon behavior).
  */
-class HandlerThread{
+class CDROID_PUBLIC_API HandlerThread{
 private:
     std::string mName;
     int mPriority;                       // recorded only (no Process port)

@@ -17,11 +17,17 @@
  *********************************************************************************/
 #ifndef __VIEWGROUP_OVERLAY_H__
 #define __VIEWGROUP_OVERLAY_H__
+#include <core/cdroidefs.h>
 #include <view/viewoverlay.h>
 namespace cdroid{
-class ViewGroupOverlay:public ViewOverlay{
+class CDROID_PUBLIC_API ViewGroupOverlay:public ViewOverlay{
 public:
     ViewGroupOverlay(Context* context, View* hostView);
+    // Base face must stay visible (C++ name hiding would otherwise drop
+    // ViewOverlay::add(Drawable*) - the overlay carries both tiers, 36 has
+    // no hiding).
+    using ViewOverlay::add;
+    using ViewOverlay::remove;
     void add(View*view);
     void remove(View*view);
 };

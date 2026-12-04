@@ -10,6 +10,8 @@
  * onItemChanged(ItemHolder<*>)) plus a typed subclass per model item.
  *********************************************************************************/
 #include <unordered_map>
+#include <atomic>
+#include <memory>
 #include <vector>
 
 #include <core/bundle.h>
@@ -28,7 +30,7 @@ public:
     // Invoked by ItemHolder.notifyItemChanged().
     CallbackBase<void, ItemHolder&> onItemChanged;
     // Invoked by ItemHolder.notifyItemChanged(payload) (payload variant).
-    CallbackBase<void, ItemHolder&, Object*> onItemChangedWithPayload;
+    CallbackBase<void, ItemHolder&, void*> onItemChangedWithPayload;
 };
 
 /** Callback interface for handling when an item is clicked. */
@@ -44,12 +46,23 @@ private:
     /** Listeners to be invoked by notifyItemChanged(). */
     std::vector<OnItemChangedListener> mOnItemChangedListeners;
 
+    /** Upstream leans on GC for the ItemViewHolder→ItemHolder raw bind: a
+     * dataset swap (setItems) frees the old holders while recycled view
+     * holders still reference them, and their listeners can fire inside that
+     * window (rebind happens a frame later). The token lets those listeners
+     * retire gracefully instead of touching freed memory. */
+    std::shared_ptr<std::atomic<bool>> mAlive =
+            std::make_shared<std::atomic<bool>>(true);
+
 public:
     /** Globally unique id corresponding to the item. */
     const long itemId;
 
     explicit ItemHolder(long id) : itemId(id) {}
-    virtual ~ItemHolder() = default;
+    virtual ~ItemHolder() { mAlive->store(false); }
+
+    /** Liveness of this ItemHolder: false once its destructor has run. */
+    std::shared_ptr<std::atomic<bool>> aliveToken() const { return mAlive; }
 
     /** @return the unique identifier for the view that should represent the item. */
     virtual int getItemViewType() const = 0;
@@ -82,7 +95,7 @@ public:
     }
 
     /** Invokes the payload variant of onItemChanged for all listeners. */
-    void notifyItemChanged(Object* payload) {
+    void notifyItemChanged(void* payload) {
         std::vector<OnItemChangedListener> listeners = mOnItemChangedListeners;
         for (OnItemChangedListener& listener : listeners) {
             if (listener.onItemChangedWithPayload) listener.onItemChangedWithPayload(*this, payload);
@@ -128,12 +141,14 @@ public:
     /** Binds the holder's itemView to a particular item. */
     void bindItemView(ItemHolder& itemHolder) {
         this->itemHolder = &itemHolder;
+        mBoundHolderAlive = itemHolder.aliveToken();
         onBindItemView(itemHolder);
     }
 
     /** Recycles the current item view, unbinding the current item holder and state. */
     void recycleItemView() {
         itemHolder = nullptr;
+        mBoundHolderAlive.reset();
         mOnItemClickedListener = OnItemClickedListener();
         onRecycleItemView();
     }
@@ -148,7 +163,29 @@ public:
         if (mOnItemClickedListener) mOnItemClickedListener(*this, id);
     }
 
+    /** Liveness of the currently bound ItemHolder. Listeners that capture
+     *  `this` (the view holder) and read the `itemHolder` member MUST check
+     *  this first: setItems frees the old holders synchronously while the
+     *  rebind lands a frame later, and inside that window the member points
+     *  at freed memory (upstream's GC makes this a no-op there). Sound only
+     *  because listener fire and holder destruction are both UI-thread —
+     *  the atomic is belt-and-suspenders, not a cross-thread guarantee. */
+    bool boundHolderAlive() const {
+        return !mBoundHolderAlive || mBoundHolderAlive->load();
+    }
+
+    /** The bound ItemHolder, or nullptr when unbound or when the holder
+     *  died in the dataset-swap → rebind window. Listener bodies should use
+     *  this instead of the raw `itemHolder` member so the guard cannot be
+     *  forgotten. */
+    ItemHolder* boundItemHolder() const {
+        return boundHolderAlive() ? itemHolder : nullptr;
+    }
+
 protected:
+    /** Liveness token of the bound ItemHolder; refreshed by bindItemView. */
+    std::shared_ptr<std::atomic<bool>> mBoundHolderAlive;
+
     /** Called when a new item is bound to the holder; subclassers bind their views here. */
     virtual void onBindItemView(ItemHolder& itemHolder) {}
 
@@ -194,7 +231,7 @@ public:
             }
         };
         mItemChangedNotifier.onItemChangedWithPayload =
-                [this](ItemHolder& itemHolder, Object* payload) {
+                [this](ItemHolder& itemHolder, void* payload) {
             if (mOnItemChangedListener.onItemChangedWithPayload) {
                 mOnItemChangedListener.onItemChangedWithPayload(itemHolder, payload);
             }
@@ -302,6 +339,11 @@ public:
             items->erase(items->begin() + index);
             removed->removeOnItemChangedListener(mItemChangedNotifier);
             notifyItemRemoved(index);
+            /* The adapter owns the holders (see ~ItemAdapter / setItems):
+             * erasing without deleting leaked one ItemHolder per removal and
+             * left its liveness token stuck true, so recycled-view listeners
+             * kept acting on the detached item. */
+            delete removed;
         }
         return *this;
     }

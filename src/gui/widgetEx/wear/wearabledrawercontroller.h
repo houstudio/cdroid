@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_DRAWER_CONTROLLER_H__
 #define __WEARABLE_DRAWER_CONTROLLER_H__
+#include <core/cdroidefs.h>
 
 namespace cdroid{
 
@@ -28,7 +29,7 @@ class WearableDrawerView;
  *  androidx.wear.widget.drawer.WearableDrawerController.java (lines 23-53).
  *  The constructor is package-private upstream; it is created solely by
  *  WearableDrawerLayout, which owns this handle. */
-class WearableDrawerController {
+class CDROID_PUBLIC_API WearableDrawerController {
 private:
     WearableDrawerLayout* mDrawerLayout;
     WearableDrawerView* mDrawerView;

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __SCROLLBAR_HELPER_H__
 #define __SCROLLBAR_HELPER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
 class OrientationHelper;
-class ScrollbarHelper {
+class CDROID_PUBLIC_API ScrollbarHelper {
 private:
      ScrollbarHelper();
 public:

@@ -15,10 +15,13 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <gesture/gesturelibraries.h>
+#include <memory>
+#include <vector>
 namespace cdroid{
-class GestureOverlayView:public FrameLayout {
+class CDROID_PUBLIC_API GestureOverlayView:public FrameLayout {
 public:
     static constexpr int GESTURE_STROKE_TYPE_SINGLE = 0;
     static constexpr int GESTURE_STROKE_TYPE_MULTIPLE = 1;
@@ -56,6 +59,13 @@ private:
     bool mFadeEnabled = true;
     bool mFireActionPerformed;
     bool mResetMultipleStrokes;
+    bool mGestureVisible = true;
+
+    bool mIsGesturing = false;
+    bool mPreviousWasGesturing = false;
+    bool mInterceptEvents = true;
+    bool mIsListeningForGestures;
+    bool mResetGesture;
 
     int mCurrentColor;
     int mPaintAlpha;
@@ -73,7 +83,6 @@ private:
 
     Rect mInvalidRect;
     Path mPath;
-    bool mGestureVisible = true;
 
     float mX;
     float mY;
@@ -82,23 +91,17 @@ private:
     float mCurveEndY;
 
     float mTotalLength;
-    bool mIsGesturing = false;
-    bool mPreviousWasGesturing = false;
-    bool mInterceptEvents = true;
-    bool mIsListeningForGestures;
-    bool mResetGesture;
-
     // current gesture
     Gesture* mCurrentGesture;
     std::vector<GesturePoint> mStrokeBuffer;
 
-    // TODO: Make this a list of WeakReferences
-    std::vector<OnGestureListener> mOnGestureListeners;
-    // TODO: Make this a list of WeakReferences
-    std::vector<OnGesturePerformedListener> mOnGesturePerformedListeners;
-    // TODO: Make this a list of WeakReferences
-    std::vector<OnGesturingListener> mOnGesturingListeners;
 
+
+    // Pimpl: the ListenerRegistry<T> slots live in the .cc — same
+    // header-template debug-bloat cure as viewtreeobserver.h (type DIE in
+    // every includer TU with zero function-body emission).
+    struct ListenerSlots;
+    std::unique_ptr<ListenerSlots> mListeners;
     bool mHandleGestureActions;
 
     // fading out effect
@@ -123,6 +126,7 @@ protected:
     void onDetachedFromWindow()override;
 public:
     GestureOverlayView(Context* context);   // AOSP GestureOverlayView(Context)
+    GestureOverlayView(const GestureOverlayView&) = delete;   // pimpl: unique_ptr member
     GestureOverlayView(Context* context,const AttributeSet* attrs);
     GestureOverlayView(Context* context,const AttributeSet* attrs,int defStyleAttr);
     ~GestureOverlayView()override;

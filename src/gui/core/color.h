@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __COLOR_H__
 #define __COLOR_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <cstdint>
 
@@ -26,7 +27,7 @@
 #endif
 
 namespace cdroid{
-class Color{
+class CDROID_PUBLIC_API Color{
 public:
     enum{
       BLACK     = 0xFF000000,

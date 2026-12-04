@@ -1,3 +1,4 @@
+#include <core/timezone.h>
 #include <analogclock.h>
 
 #include <R.h>
@@ -61,16 +62,19 @@ AnalogClock::AnalogClock(Context* context, const AttributeSet* attrs)
     // (dark) window background through its center. cdroid windows carry no
     // background, so the moving hands smear over stale pixels instead — give
     // the clock an opaque plate.
-    setBackgroundColor(0xFF000000);
+    //setBackgroundColor(0xFF000000);
 }
 
 void AnalogClock::onAttachedToWindow() {
     FrameLayout::onAttachedToWindow();
 
-    // Refresh the calendar instance since the time zone may have changed while detached.
+    // AOSP AnalogClock.kt:110 — mTime = Calendar.getInstance(mTimeZone ?:
+    // TimeZone.getDefault()): the zone set by setTimeZone (a world-clock
+    // city) SURVIVES the attach; only a never-set zone falls back to the
+    // process default. (The old port reset mTimeZone to the default here,
+    // so every city's analog hands snapped back to the local zone.)
     mTime = Calendar::getInstance();
-    mTimeZone = TimeZone::getDefault();
-    mTime->setTimeZone(mTimeZone.getRawOffset() / 1000);
+    mTime->setTimeZone(*cdroid::TimeZone::getTimeZone(mTimeZone.getID()));
     onTimeChanged();
 
     // Tick every second.
@@ -102,7 +106,7 @@ void AnalogClock::onTimeChanged() {
 
 void AnalogClock::setTimeZone(const std::string& id) {
     mTimeZone = TimeZone::getTimeZone(id);
-    mTime->setTimeZone(mTimeZone.getRawOffset() / 1000);
+    mTime->setTimeZone(*cdroid::TimeZone::getTimeZone(mTimeZone.getID()));
     onTimeChanged();
 }
 

@@ -16,12 +16,15 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA.
  *********************************************************************************/
 #include <transition/scene.h>
+#include <transition/transitionmanager.h>
+#include <algorithm>
 
 #include <core/context.h>
 #include <porting/cdlog.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
 #include <view/layoutinflater.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 
 namespace cdroid {
@@ -93,8 +96,36 @@ void Scene::exit() {
 void Scene::enter() {
     // Apply layout change, if any
     if (mLayoutId > 0 || mLayout != nullptr || !mLayoutResource.empty()) {
-        // empty out parent container before adding to it
-        getSceneRoot()->removeAllViews();
+        // empty out parent container before adding to it. The displaced tree is THIS scene's
+        // to retire: AOSP drops it for GC (the pending transition's captured values and the
+        // overlay's disappear animations keep the views alive until they drain). With a
+        // transition pending/running on the root, pin the tree on the transition registry
+        // (freed at drain); with none, nothing references it — free immediately (the old
+        // code freed never: whole-tree leak on every scene switch, review T#22).
+        ViewGroup* sceneRootView = getSceneRoot();
+        std::vector<View*> displaced;
+        for (int i = sceneRootView->getChildCount() - 1; i >= 0; --i) {
+            displaced.push_back(sceneRootView->getChildAt(i));
+        }
+        sceneRootView->removeAllViews();
+        auto& pending = TransitionManager::getPendingTransitions();
+        const bool pinned = TransitionManager::hasActiveTransitions(sceneRootView)
+                || std::find(pending.begin(), pending.end(), sceneRootView) != pending.end();
+        if (pinned) {
+            TransitionManager::retainDisplacedSceneViews(sceneRootView, std::move(displaced));
+        } else {
+            for (View* v : displaced) {
+                // removeAllViews may have parked an animating child in the scene
+                // root's disappearing lot — the lot entry itself dies with the
+                // delete (B1: ~View unparks through mDisappearingHost), but the
+                // detach dispatch does not: fire it before freeing, like the
+                // fragment special-effects reclamation does. (endViewTransition
+                // used to serve here, but its AOSP semantics no-op without a
+                // paired startViewTransition this path never does.)
+                if (v->isAttachedToWindow()) v->dispatchDetachedFromWindow();
+                delete v;
+            }
+        }
         if (!mLayoutResource.empty()) {
             // CDROID-idiomatic path: the scene XML may carry "cdroid:layout/...";
             // resolve it to an id (the inflater is id-keyed).
@@ -104,10 +135,27 @@ void Scene::enter() {
             const int resId = mContext->getResources().getIdentifier(name, "layout", "cdroid");
             if (resId) LayoutInflater::from(mContext)->inflate(resId, mSceneRoot, true);
         } else if (mLayoutId > 0) {
-            // Android int layoutId: CDROID has no runtime int→resource table, so this cannot
-            // resolve. Use the string-resource overload of getSceneForLayout instead.
-            LOGW("Scene::enter: int layoutId inflation not supported (mLayoutId=%d); use the "
-                 "string-resource getSceneForLayout overload", mLayoutId);
+            /* The arsc is the runtime int→resource table AOSP's AppWidget/Java
+             * reflection had for free: resolve the id to its qualified name and
+             * ride the id-keyed inflater like every other id-driven inflate.
+             * (The old "no runtime table" DEFERRED predates the arsc port.) */
+            std::string resName;
+            if (mContext && mContext->getResources().getResourceName(mLayoutId, &resName)) {
+                const size_t slash = resName.rfind('/');
+                const std::string entry = resName.substr(slash + 1);
+                const size_t colon = resName.find(':');
+                const std::string pkg = (colon == std::string::npos)
+                        ? std::string() : resName.substr(0, colon);
+                const int resId = mContext->getResources().getIdentifier(entry, "layout", pkg);
+                if (resId) {
+                    LayoutInflater::from(mContext)->inflate(resId, mSceneRoot, true);
+                } else {
+                    LOGW("Scene::enter: layout id %d (\"%s\") not found in the arsc",
+                         mLayoutId, resName.c_str());
+                }
+            } else {
+                LOGW("Scene::enter: cannot resolve layout id %d to a name", mLayoutId);
+            }
         } else {
             mSceneRoot->addView(mLayout);
         }

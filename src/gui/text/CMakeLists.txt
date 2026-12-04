@@ -3,6 +3,7 @@ add_subdirectory(minikin)
 add_library(cdtext
     androidbidi.cc
     textdirectionheuristics.cc
+    bidiformatter.cc
     measuredparagraph.cc
     measuredtext.cc
     html.cc
@@ -12,6 +13,7 @@ add_library(cdtext
     layout.cc
     staticlayout.cc
     boringlayout.cc
+    hyphenator.cc
     dynamiclayout.cc
     precomputedtext.cc
     paint.cc
@@ -20,6 +22,7 @@ add_library(cdtext
     textline.cc
     packedintvector.cc
     character.cc
+    emoji.cc
     String.cc
     spannablestring.cc
     spannablestringbuilder.cc
@@ -27,6 +30,7 @@ add_library(cdtext
     linkify.cc
     style/metricaffectingspan.cc
     style/replacementspan.cc
+    style/leadingmarginspan.cc
     format/dateutils.cc     # android.text.format.DateUtils (in-tree subset)
     format/formatter.cc     # android.text.format.Formatter
     method/basemovementmethod.cc
@@ -54,6 +58,7 @@ add_library(cdtext
     method/singlelinetransformationmethod.cc
     method/insertmodetransformationmethod.cc
     method/translationtransformationmethod.cc
+    method/loginfilter.cc
     )
 target_link_libraries(cdtext PUBLIC ${EXPAT_LIBRARIES} PRIVATE minikin)
 

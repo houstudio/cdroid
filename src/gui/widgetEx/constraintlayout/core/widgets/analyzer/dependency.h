@@ -22,10 +22,11 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_DEPENDENCY_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_DEPENDENCY_H
+#include <core/cdroidefs.h>
 
 namespace cdroid {
 
-class Dependency {
+class CDROID_PUBLIC_API Dependency {
 public:
     virtual ~Dependency() = default;
     virtual void update(Dependency* node) = 0;

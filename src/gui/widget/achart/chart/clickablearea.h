@@ -15,9 +15,10 @@
  */
 #ifndef __CLICKABLE_AREA_H__
 #define __CLICKABLE_AREA_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 namespace cdroid{
-class ClickableArea {
+class CDROID_PUBLIC_API ClickableArea {
 private:
     RectF rect;
     float x;

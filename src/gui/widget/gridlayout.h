@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __GRID_LAYOUT_H__
 #define __GRID_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/linearlayout.h>
 #include <map>
 namespace cdroid{
 
-class GridLayout:public ViewGroup{
+class CDROID_PUBLIC_API GridLayout:public ViewGroup{
 public:
     static constexpr int HORIZONTAL = LinearLayout::HORIZONTAL;
     static constexpr int VERTICAL   = LinearLayout::VERTICAL;

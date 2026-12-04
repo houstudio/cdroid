@@ -18,7 +18,9 @@
 #include <content/typedarray.h>
 #include <preference/dialogpreference.h>
 #include <preference/preferencemanager.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <drawable/drawable.h>
 
@@ -81,11 +83,23 @@ std::string DialogPreference::getDialogMessage() const {
     return mDialogMessage;
 }
 
+DialogPreference::~DialogPreference() {
+    /* HOST-OWNED (the project convention: a stored drawable belongs to the
+     * storing object - setThumbDrawable/setTrackDrawable precedent).
+     * AOSP GC owns it; the port's DialogPreference owns whatever is
+     * installed, from either setter form. */
+    delete mDialogIcon;
+}
+
 void DialogPreference::setDialogIcon(Drawable* dialogIcon) {
-    mDialogIcon = dialogIcon;
+    if (mDialogIcon != dialogIcon) {
+        delete mDialogIcon;   // host-owned: the replaced icon dies here
+        mDialogIcon = dialogIcon;
+    }
 }
 
 void DialogPreference::setDialogIcon(int dialogIconRes) {
+    delete mDialogIcon;
     mDialogIcon = getContext().getDrawable(dialogIconRes);
 }
 

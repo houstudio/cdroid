@@ -24,6 +24,7 @@ Navigator*SimpleNavigatorProvider::getNavigator(const std::string& name) {
     auto it = mNavigators.find(name);
     FATAL_IF(it == mNavigators.end(),"Could not find Navigator with name %s "
         "You must call NavController.addNavigator() for each navigation type.",name.c_str());
+    if (it == mNavigators.end()) return nullptr;  // androidx throws here; never hand out end()->second
     return  it->second;
 }
 
@@ -38,11 +39,29 @@ Navigator*SimpleNavigatorProvider::addNavigator(const std::string& name,Navigato
     auto it = mNavigators.find(name);
     if(it != mNavigators.end()){
         if(it->second == navigator) return navigator; // re-adding same instance: no-op
-        delete it->second; // provider owns every navigator added
+        // androidx NavigatorProvider.android.kt:80-85 check()s that neither the navigator
+        // being replaced nor the new one is attached before the put — an attached navigator
+        // is still referenced by live NavDestinations, so replacing/deleting it would leave
+        // them calling into freed memory. androidx throws IllegalStateException; CDROID
+        // keeps the UI alive and REJECTS the replacement instead (documented deviation
+        // from the crash-style contract).
+        if(it->second->isAttached()){
+            LOGE("Navigator %s is already attached to a NavController and cannot be reused", name.c_str());
+            return nullptr;
+        }
+        if(navigator->isAttached()){
+            LOGE("Navigator %s is already attached to a NavController and cannot be removed or reused", name.c_str());
+            return nullptr;
+        }
+        // androidx Map.put returns the PREVIOUS navigator and hands its ownership back to the
+        // caller (GC on android); the old code deleted it here and returned the NEW one,
+        // contradicting the base-class javadoc. Callers that ignore the return now own a
+        // dangling-free but unreferenced navigator — no in-tree caller replaces a navigator.
+        Navigator* previous = it->second;
         it->second = navigator;
-    }else{
-        mNavigators[name] = navigator;
+        return previous;
     }
+    mNavigators[name] = navigator;
     return navigator;
 }
 

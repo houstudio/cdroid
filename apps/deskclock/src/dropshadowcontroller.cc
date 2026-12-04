@@ -42,6 +42,11 @@ DropShadowController::DropShadowController(View& dropShadowView, RecyclerView& r
 }
 
 DropShadowController::~DropShadowController() {
+    // Unregister first: both registration sites (UiDataModel tab scroll,
+    // RecyclerView scroll) capture this, and UiDataModel outlives the
+    // controller's owner — a destructor that skips stop() leaves a dangling
+    // listener behind on any path that deletes without a matching onPause.
+    stop();
     delete mDropShadowAnimator;
 }
 

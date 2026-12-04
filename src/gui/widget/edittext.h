@@ -17,32 +17,47 @@
  *********************************************************************************/
 #ifndef __CDROID_EDITVIEW_H__
 #define __CDROID_EDITVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 
 namespace cdroid{
 
-class EditText:public TextView{
-private:
-    void initEditText();
-public:
-    DECLARE_UIEVENT(void,AfterTextChanged,EditText&);
+class CDROID_PUBLIC_API EditText:public TextView{
 protected:
-    AfterTextChanged afterChanged;
     bool getDefaultEditable()const override;
+    // android-36 EditText.getDefaultMovementMethod (EditText.java:197):
+    // ArrowKeyMovementMethod — the ctor installs it through here.
+    MovementMethod* getDefaultMovementMethod()const override;
     int commitText(const std::wstring&ws)override;
 public:
+    /* Inline composing (InputConnection.setComposingText family) - Editor
+     * owns the region. NOT View virtuals: composing is an editor-only
+     * concept, the IME dispatch site casts to EditText. */
+    void setComposingText(const std::wstring&ws);
+    void finishComposingText();
     EditText(Context*ctx);
     EditText(Context*ctx,const AttributeSet*attrs);
     EditText(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    // Java EditText inherits TextView's unary setText doors; C++ name hiding
+    // drops them (a bare setText(nullptr) then resolved through a user-defined
+    // string conversion — ambiguous once the u16 door exists). Re-expose the
+    // two CharSequence doors as forwarders — the EDITABLE forcing survives:
+    // they route through the 2-arg virtual, which EditText overrides.
+    void setText(const CharSequence& txt);
+    void setText(CharSequence* txt)override;
     void setText(const std::string&txt)override;
+    void setText(const std::u16string&txt)override;
     void setPattern(const std::string&pattern);
     void setSelection(int start, int stop);
     void setSelection(int index);
     void selectAll();
     void extendSelection(int index);
+    /* AOSP EditText.getFreezesText (EditText.java:154): hard-true — an
+     * EditText always freezes its text, so setFreezesText(false) is a no-op
+     * (the EditTextTest round-trips ride exactly that). */
+    bool getFreezesText()const override;
     void setEllipsize(TextUtils::TruncateAt ellipsis)override;
     void setText(CharSequence* text, BufferType type)override;
-    virtual void setTextWatcher(AfterTextChanged ls);
     Editable& getText() override;
     std::string getAccessibilityClassName()const override;
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;

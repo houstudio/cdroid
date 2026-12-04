@@ -15,9 +15,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
+#include <core/timezone.h>
+#include <content/intent.h>
+#include <content/intentfilter.h>
 #include <widget/textclock.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <core/systemclock.h>
 #include <content/dateformat.h>
@@ -28,65 +33,13 @@
 
 namespace cdroid{
 using namespace cdroid::internal;
-#if 0
-private class FormatChangeObserver extends ContentObserver {
-    public FormatChangeObserver(Handler handler) {
-        super(handler);
-    }
-    public void onChange(bool selfChange) override{
-        chooseFormat();
-        onTimeChanged();
-    }
-    public void onChange(bool selfChange, Uri uri) override{
-        chooseFormat();
-        onTimeChanged();
-    }
-};
-
-private final BroadcastReceiver mIntentReceiver = new BroadcastReceiver() {
-    public void onReceive(Context context, Intent intent) override{
-        if (mStopTicking) {
-            return; // Test disabled the clock ticks
-        }
-        if (mTimeZone == null && Intent.ACTION_TIMEZONE_CHANGED.equals(intent.getAction())) {
-            final String timeZone = intent.getStringExtra(Intent.EXTRA_TIMEZONE);
-            createTime(timeZone);
-        } else if (!mShouldRunTicker && Intent.ACTION_TIME_CHANGED.equals(intent.getAction())) {
-            return;
-        }
-        onTimeChanged();
-    }
-};
-#endif
 
 DECLARE_WIDGET2(TextClock, "android.widget.TextClock");
 
 namespace {
-// TimeZone.getDefault() analog: the host's local UTC offset (TZ env), in
-// seconds — what a wall clock should display when no zone is set.
-int localZoneOffsetSeconds() {
-    const time_t now = ::time(nullptr);
-    return (int)localtime(&now)->tm_gmtoff;
-}
-
-// Parse a TimeZone custom ID ("GMT+08:00", "GMT-8") into offset seconds;
-// returns INT_MIN when the string is not a custom ID. Olson IDs
-// ("America/Los_Angeles") cannot be resolved without tzdata — callers fall
-// back to the local zone (documented gap).
-int parseCustomZoneSeconds(const std::string& id) {
-    if (id.compare(0, 3, "GMT") != 0 && id.compare(0, 3, "gmt") != 0) return INT_MIN;
-    const size_t sign = 3;
-    if (sign >= id.size() || (id[sign] != '+' && id[sign] != '-')) return INT_MIN;
-    int hours = 0, minutes = 0;
-    int consumed = 0;
-    if (sscanf(id.c_str() + sign + 1, "%d%n", &hours, &consumed) != 1) return INT_MIN;
-    size_t rest = sign + 1 + consumed;
-    if (rest < id.size() && id[rest] == ':') {
-        if (sscanf(id.c_str() + rest + 1, "%d", &minutes) != 1) return INT_MIN;
-    }
-    const int total = hours * 3600 + minutes * 60;
-    return id[sign] == '-' ? -total : total;
-}
+// (The custom-GMT-id parser and the localtime tm_gmtoff probe are gone:
+// cdroid::TimeZone now resolves both custom ids and Olson ids from the
+// tzdata registry.)
 } // namespace
 
 TextClock::TextClock(Context*ctx)
@@ -113,7 +66,9 @@ void TextClock::init() {
     mHasSeconds = false;
     mRegistered = false;
     mStopTicking= false;
-    mShouldRunTicker = true;
+    // AOSP TextClock.java:144: false until onVisibilityAggregated starts
+    // the ticker for an attached-visible clock.
+    mShouldRunTicker = false;
     mShowCurrentUserTime = false;
     if (mFormat12.empty()) {
         mFormat12 = getBestDateTimePattern("hm");
@@ -121,7 +76,7 @@ void TextClock::init() {
     if (mFormat24.empty()) {
         mFormat24 = getBestDateTimePattern("Hm");
     }
-    mClockEventDelegate = nullptr;//new ClockEventDelegate(getContext());
+    mClockEventDelegate = new ClockEventDelegate(getContext());
     mTicker = [this](){doTick();};
     createTime(mTimeZone);
     chooseFormat();
@@ -133,53 +88,35 @@ void TextClock::doTick() {
         return; // Test disabled the clock ticks
     }
     onTimeChanged();
-#if 0
-    Instant now = mTime.toInstant();
-    ZoneId zone = mTime.getTimeZone().toZoneId();
-
-    ZonedDateTime nextTick;
+    // AOSP aligns the next tick to the wall-clock second/minute boundary in
+    // the clock's zone (ZonedDateTime.plusSeconds/plusMinutes); DST jumps
+    // inside a boundary self-correct on the following tick.
+    const int64_t now = mTime.getTimeInMillis();
+    const TimeZone& zone = mTime.getTimeZone();
+    const int64_t offset = zone.getOffset(now);
+    int64_t nextTickMillis;
     if (mHasSeconds) {
-        nextTick = now.atZone(zone).plusSeconds(1).withNano(0);
+        nextTickMillis = (now / 1000 + 1) * 1000;
     } else {
-        nextTick = now.atZone(zone).plusMinutes(1).withSecond(0).withNano(0);
+        const int64_t nextWallMinute = ((now + offset) / 60000 + 1) * 60000;
+        nextTickMillis = nextWallMinute - offset;
     }
-
-    int64_t millisUntilNextTick = Duration.between(now, nextTick.toInstant()).toMillis();
+    int64_t millisUntilNextTick = nextTickMillis - now;
     if (millisUntilNextTick <= 0) {
         // This should never happen, but if it does, then tick again in a second.
         millisUntilNextTick = 1000;
     }
     postDelayed(mTicker, millisUntilNextTick);
-#else
-    const int64_t now = mTime.getTimeInMillis();
-    int64_t nextSecondMillis;
-    if(mHasSeconds){
-        nextSecondMillis = (now / 1000 + 1) * 1000;
-    }else{
-        nextSecondMillis = (now / 60000 +1) * 60000;
-    }
-    long millisUntilNextTick = long(nextSecondMillis - now);
-    if(millisUntilNextTick <= 0){
-        millisUntilNextTick = 1000;
-    }
-    postDelayed(mTicker,millisUntilNextTick);
-#endif
 }
 
 void TextClock::createTime(const std::string& timeZone) {
-    // AOSP: TimeZone.getDefault() when unset, else TimeZone.getTimeZone(id).
-    // CDROID has no TimeZone engine: custom "GMT±hh[:mm]" IDs parse to a raw
-    // offset; anything else (unset or an Olson ID) uses the host's local zone.
+    // AOSP: TimeZone.getDefault() when unset, else TimeZone.getTimeZone(id)
+    // (unknown ids silently resolve to GMT, matching libcore).
     if (!timeZone.empty()) {
-        const int custom = parseCustomZoneSeconds(timeZone);
-        if (custom != INT_MIN) {
-            mTime.setTimeZone(custom);
-            return;
-        }
-        LOGW("TextClock: time zone '%s' is not a custom GMT id; using the local zone",
-             timeZone.c_str());
+        mTime.setTimeZone(*TimeZone::getTimeZone(timeZone));
+        return;
     }
-    mTime.setTimeZone(localZoneOffsetSeconds());
+    mTime.setTimeZone(*TimeZone::getDefault());
 }
 
 std::string TextClock::getFormat12Hour() const{
@@ -223,7 +160,10 @@ void TextClock::setShowCurrentUserTime(bool showCurrentUserTime) {
 }
 
 void TextClock::setClockEventDelegate(ClockEventDelegate* delegate) {
-    LOGI_IF(!mRegistered, "Clock events already registered");
+    LOGI_IF(mRegistered, "replacing an already-registered clock event delegate");   // AOSP checkState(!mRegistered)
+    // Owning setter: the clock deletes its delegate, so a replaced one is
+    // freed here (the caller transfers ownership of the new delegate).
+    delete mClockEventDelegate;
     mClockEventDelegate = delegate;
 }
 
@@ -280,9 +220,9 @@ void TextClock::chooseFormat() {
 const std::string TextClock::getBestDateTimePattern(const std::string& skeleton) {
     // AOSP: DateTimePatternGenerator.getInstance(
     //       getContext().getResources().getConfiguration().getLocales().get(0))
-    //       .getBestPattern(skeleton). CDROID has no DTPG; the content
-    //       DateFormat serves the "hm"/"Hm" skeletons from the i18n engine's
-    //       per-locale hour+minute pattern pools.
+    //       .getBestPattern(skeleton). CDROID approximates the DTPG over the
+    //       i18n engine pools (DateFormat::getBestDateTimePattern); the
+    //       locale is getDefault() until Resources carries a per-Context one.
     return DateFormat::getBestDateTimePattern(Locale::getDefault(), skeleton);
 }
 
@@ -323,26 +263,100 @@ void TextClock::disableClockTick() {
 }
 
 void TextClock::registerObserver() {
-    /*if (mRegistered) {
-        if (mFormatChangeObserver == null) {
-            mFormatChangeObserver = new FormatChangeObserver(getHandler());
-        }
-        mClockEventDelegate->registerFormatChangeObserver(mFormatChangeObserver, userHandle);
-    }*/
+    // AOSP onAttachedToWindow (TextClock.java:592): the time-change
+    // receiver registered on the view's handler (the UI thread). The
+    // TIME_12_24 format observer half is not carried (no settings store).
+    if (mRegistered && mClockEventDelegate != nullptr) {
+        mIntentReceiver.mOwner = this;
+        mClockEventDelegate->registerTimeChangeReceiver(&mIntentReceiver, getHandler());
+    }
 }
 
 void TextClock::unregisterObserver() {
-    /*if (mFormatChangeObserver != null) {
-        mClockEventDelegate->unregisterFormatChangeObserver(mFormatChangeObserver);
-    }*/
+    if (mClockEventDelegate != nullptr) {
+        mClockEventDelegate->unregisterTimeChangeReceiver(&mIntentReceiver);
+    }
+}
+
+// AOSP mIntentReceiver.onReceive (TextClock.java:176-190), ported from the
+// old #if 0 reference block (a nested class stands in for the anonymous one).
+void TextClock::IntentReceiver::onReceive(Context* /*context*/, Intent& intent) {
+    TextClock* clock = mOwner;   // set at attach-registration time
+    if (clock->mStopTicking) {
+        return; // Test disabled the clock ticks
+    }
+    const std::string action = intent.getAction();
+    if (clock->mTimeZone.empty() && action == Intent::ACTION_TIMEZONE_CHANGED) {
+        // A null-zone clock tracks the system default; the producer has
+        // already moved TimeZone::setDefault (platform parity).
+        clock->createTime(intent.getStringExtra(Intent::EXTRA_TIMEZONE));
+    } else if (!clock->mShouldRunTicker && action == Intent::ACTION_TIME_CHANGED) {
+        return;
+    }
+    clock->onTimeChanged();
+}
+
+TextClock::~TextClock() {
+    // onDetachedFromWindow normally unregisters; this covers clocks that
+    // never detached cleanly (the belt to its suspenders). Even without a
+    // delegate the receiver must leave the process registry.
+    if (mRegistered) {
+        if (mClockEventDelegate != nullptr) {
+            mClockEventDelegate->unregisterTimeChangeReceiver(&mIntentReceiver);
+        } else {
+            getContext()->unregisterReceiver(&mIntentReceiver);
+        }
+    }
+    delete mClockEventDelegate;
+}
+
+// ClockEventDelegate (AOSP TextClock.java:684-732): registerReceiver with
+// the two time actions on the registering clock's handler.
+TextClock::ClockEventDelegate::ClockEventDelegate(Context* context)
+    : mContext(context) {
+}
+
+void TextClock::ClockEventDelegate::registerTimeChangeReceiver(
+        BroadcastReceiver* receiver, Handler* handler) {
+    IntentFilter filter;
+    filter.addAction(Intent::ACTION_TIME_CHANGED);
+    filter.addAction(Intent::ACTION_TIMEZONE_CHANGED);
+    mContext->registerReceiver(receiver, filter, handler);
+}
+
+void TextClock::ClockEventDelegate::unregisterTimeChangeReceiver(
+        BroadcastReceiver* receiver) {
+    mContext->unregisterReceiver(receiver);
 }
 
 void TextClock::onTimeChanged() {
     // AOSP: DateFormat.format(mFormat, mTime) — the formatter adopts the
-    // calendar's zone (set by createTime for the attr/local zone).
+    // calendar's zone (set by createTime for the attr/local zone). The static
+    // helper builds a fresh SimpleDateFormat per call; this runs twice per
+    // tick, so the formatters are cached on (pattern, default locale) and
+    // only their time zone is (cheaply) re-adopted per tick.
     mTime.setTimeInMillis(SystemClock::currentTimeMillis());
-    setText(DateFormat::format(mFormat, mTime));
-    setContentDescription(DateFormat::format(mDescFormat, mTime));
+    const Locale& locale = Locale::getDefault();
+    // Compute the locale-change bit BEFORE either branch: the first rebuild
+    // assigns mFormatterLocale, which would silently disarm the desc branch's
+    // own locale comparison (caught in review — desc never rebuilt on a
+    // locale change with an unchanged pattern).
+    const bool localeChanged = !(mFormatterLocale == locale);
+    if (!mFormatter || mFormatterKey != mFormat || localeChanged) {
+        mFormatter.reset(new SimpleDateFormat(mFormat, locale));
+        mFormatterKey = mFormat;
+        mFormatterLocale = locale;
+    }
+    if (!mDescFormatter || mDescFormatterKey != mDescFormat || localeChanged) {
+        mDescFormatter.reset(new SimpleDateFormat(mDescFormat, locale));
+        mDescFormatterKey = mDescFormat;
+    }
+    mFormatter->setTimeZone(mTime.getTimeZone());
+    mDescFormatter->setTimeZone(mTime.getTimeZone());
+    // u16: pool-native — the single conversion lives inside i18n now, so
+    // setText adopts the tick text without re-transcoding the utf8 return.
+    setText(mFormatter->formatU16(mTime.getTimeInMillis()));
+    setContentDescription(mDescFormatter->format(mTime.getTimeInMillis()));
 }
 
 /*void TextClock::encodeProperties(ViewHierarchyEncoder stream) {

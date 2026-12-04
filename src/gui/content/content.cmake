@@ -9,14 +9,21 @@ set(CONTENT_SOURCES
     # android.content.res: the resource stack (moved from core/)
     content/Locale.cc
     content/LocaleList.cc
+    content/localedata.cc  # libcore.icu.LocaleData port (week definition)
     content/i18nbridge.cc
     content/asset.cc
     content/assetdir.cc
     content/assetmanager.cc
+    # android.content: clipboard family (unwired: no Context service seam yet)
+    content/clipdata.cc
+    content/clipdescription.cc
+    content/clipboardmanager.cc
     content/configuration.cc
     content/resources.cc
     content/resourcesimpl.cc
     content/typedarray.cc
+    # android.content.res.FontResourcesParser (<font-family> xml font resources)
+    content/fontresourcesparser.cc
     content/typedvalue.cc
     content/xmlblock.cc
     content/numberformat.cc   # java.text.NumberFormat face over the i18n engine

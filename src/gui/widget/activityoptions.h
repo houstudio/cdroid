@@ -1,5 +1,6 @@
 #ifndef __CDROID_ACTIVITYOPTIONS_H__
 #define __CDROID_ACTIVITYOPTIONS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,7 +18,7 @@ class Window;
 // Only ANIM_SCENE_TRANSITION is modeled (makeSceneTransitionAnimation): the cross-Window
 // shared-element flight. The other flavors (makeScaleUpAnimation, makeThumbnailScaleUp...)
 // are window-level animations — route A (Window::setEnterTransition) territory.
-class ActivityOptions {
+class CDROID_PUBLIC_API ActivityOptions {
 public:
     // android.app.ActivityOptions#makeSceneTransitionAnimation(Activity, View, String).
     // `activity` is the CALLING window (its shared views' bounds are captured when the new

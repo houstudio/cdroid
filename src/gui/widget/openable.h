@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __OPENABLE_H__
 #define __OPENABLE_H__
+#include <core/cdroidefs.h>
 // androidx.customview.widget.Openable — implemented by drawer-like layouts
 // (DrawerLayout) so NavigationUI can open them from the Up button on a
 // top-level destination.
 namespace cdroid{
 
-class Openable{
+class CDROID_PUBLIC_API Openable{
 public:
     virtual ~Openable() = default;
     /** Whether the layout is currently in the opened state. */

@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ESPRESSO_H
 #define CDROID_ESPRESSO_ESPRESSO_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.Espresso — the entry point to the Espresso
@@ -27,7 +28,7 @@ namespace espresso {
 class DataInteraction;
 class ViewInteraction;
 
-class Espresso {
+class CDROID_PUBLIC_API Espresso {
 public:
     /**
      * Creates a ViewInteraction for a given view. Note: the view has to be

@@ -22,12 +22,12 @@
  */
 #include <content/Locale.h>
 #include <gui_features.h>
-#ifdef ENABLE_I18N
 #include <content/i18nbridge.h>
-#endif
 
 #include <algorithm>
 #include <cctype>
+#include <clocale>
+#include <locale>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -125,40 +125,89 @@ Locale::Locale(const std::string& language, const std::string& country, const st
 namespace {
 // AOSP ojluni Locale.initDefault() reads the host's default locale from
 // user.language/user.country properties. CDROID runs on Linux hosts, where
-// the same information lives in the POSIX locale environment — glibc
-// precedence LC_ALL > LC_MESSAGES > LANG, values like "zh_CN.UTF-8" or
-// "en-US". Parses the language[_TERRITORY] part; anything unparseable
-// ("C", "POSIX", empty) falls back to en_US like ojluni.
-Locale initDefaultFromHostEnv() {
-    const char* spec = nullptr;
-    for (const char* name : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
-        const char* v = std::getenv(name);
-        if (v && *v && std::strcmp(v, "C") != 0 && std::strcmp(v, "POSIX") != 0) {
-            spec = v;
-            break;
-        }
+// the same information is available from, in priority order:
+//   1. The process's C++ global locale — std::locale::global(...) — whose
+//      name() carries the POSIX spec ("zh_CN.UTF-8").
+//   2. The C library's locale state — what setlocale(LC_ALL, "") /
+//      setlocale(LC_ALL, spec) left in place (queried, never set here).
+//   3. The POSIX locale environment, glibc precedence
+//      LC_ALL > LC_MESSAGES > LANG, values like "zh_CN.UTF-8" or "en-US".
+// A stock process configures neither (both read "C"), so the environment
+// decides — the previous behavior. Anything unparseable ("C", "POSIX",
+// empty) at a given tier falls through to the next; en_US is the final
+// fallback, like ojluni.
+// Parses the language[_TERRITORY] part; returns false when the spec carries
+// no usable locale.
+bool localeFromPosixSpec(std::string s, Locale* out) {
+    // glibc composite form (categories differing):
+    // "LC_CTYPE=en_US.UTF-8;LC_NUMERIC=C;..." — take the LC_CTYPE piece.
+    if (s.find(';') != std::string::npos) {
+        const size_t ct = s.find("LC_CTYPE=");
+        if (ct == std::string::npos) return false;
+        s = s.substr(ct + strlen("LC_CTYPE="));
+        const size_t semi = s.find(';');
+        if (semi != std::string::npos) s.resize(semi);
     }
-    if (spec == nullptr) return Locale("en", "US");
-
-    std::string s(spec);
     // Strip codeset ("zh_CN.UTF-8") and modifier ("zh_CN.UTF-8@pinyin").
     const size_t dot = s.find('.');
     if (dot != std::string::npos) s.resize(dot);
     const size_t at = s.find('@');
     if (at != std::string::npos) s.resize(at);
 
+    // "C"/"POSIX"/empty carry no language; so does a bare codeset like
+    // "C.UTF-8" once stripped.
+    if (s.empty() || s == "C" || s == "POSIX") return false;
+
     // BCP-47 dash form ("en-US") goes through forLanguageTag; the POSIX
     // underscore form ("zh_CN") splits here.
     if (s.find('-') != std::string::npos) {
-        Locale tagged = Locale::forLanguageTag(s);
-        return tagged;
+        *out = Locale::forLanguageTag(s);
+        return true;
     }
     const size_t us = s.find('_');
-    if (us == std::string::npos) return Locale(s);
+    if (us == std::string::npos) {
+        *out = Locale(s);
+        return true;
+    }
     const std::string language = s.substr(0, us);
     const std::string country  = s.substr(us + 1);
-    if (country.empty()) return Locale(language);
-    return Locale(language, country);
+    if (country.empty()) {
+        *out = Locale(language);
+    } else {
+        *out = Locale(language, country);
+    }
+    return true;
+}
+
+Locale initDefaultFromHostEnv() {
+    // 1. C++ global locale (std::locale::global); "*" = unnamed combination.
+    {
+        const std::string name = std::locale().name();
+        Locale fromCxx;
+        if (name != "*" && localeFromPosixSpec(name, &fromCxx)) {
+            return fromCxx;
+        }
+    }
+    // 2. The C library's current locale state (set by the host/app via
+    //    setlocale; a stock process answers "C").
+    {
+        const char* cl = setlocale(LC_ALL, nullptr);
+        Locale fromC;
+        if (cl != nullptr && localeFromPosixSpec(cl, &fromC)) {
+            return fromC;
+        }
+    }
+    // 3. Environment.
+    for (const char* name : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+        const char* v = std::getenv(name);
+        if (v && *v) {
+            Locale fromEnv;
+            if (localeFromPosixSpec(v, &fromEnv)) {
+                return fromEnv;
+            }
+        }
+    }
+    return Locale("en", "US");
 }
 
 // One shared default behind a mutex (getDefault/setDefault must observe the
@@ -205,9 +254,89 @@ Locale Locale::forLanguageTag(const std::string& tag) {
     for (size_t i = 0; i < subtags.size(); i++) {
         const std::string& sub = subtags[i];
         if (sub.empty()) continue;
-        // Singleton subtags introduce extensions / private use — dropped (TODO).
+        // Singleton subtags introduce BCP-47 extensions / private use —
+        // captured with their subtag runs and round-tripped by toLanguageTag
+        // ("en-US-u-ca-buddhist" keeps getExtension('u') == "ca-buddhist").
+        // AOSP canonicalizes extension content to lower case on both edges
+        // (Locale.java:1825 via LanguageTag.canonicalizeExtension).
+        // The x-private-use form carries the legacy-variant convention
+        // (Locale.java:1926-1932): "en-US-x-lvariant-POSIX" turns the
+        // lvariant tail into the VARIANT and only subtags before it stay as
+        // the x extension ("de-POSIX-x-URP-lvariant-Abc-Def" -> variant
+        // POSIX_ABC_DEF, getExtension('x') == "urp") — the shape Java itself
+        // emits when serializing variant locales.
         if (sub.size() == 1) {
-            while (i + 1 < subtags.size() && subtags[i + 1].size() > 1) i++;
+            const char singleton = static_cast<char>(std::tolower(static_cast<unsigned char>(sub[0])));
+            std::vector<std::string> runSubtags;
+            while (i + 1 < subtags.size() && subtags[i + 1].size() > 1) {
+                ++i;
+                runSubtags.push_back(toLower(subtags[i]));
+            }
+            std::string run;
+            if (singleton == 'u') {
+                // RFC 6067 grammar, the AOSP LanguageTag.parseUnicodeExtension
+                // walk: subtags ahead of the first 2-char key are ATTRIBUTES;
+                // each 2-char key takes the following 3-8 char subtags as its
+                // type (multi-subtag types keep the '-' join). The canonical
+                // run (attributes in source order, then keywords by key) goes
+                // into mExtensions; the parsed view rides the two members.
+                bool haveKey = false;
+                std::string currentKey;
+                for (const std::string& s : runSubtags) {
+                    if (s.size() == 2) {
+                        currentKey = s;
+                        out.mUnicodeKeywords[s];   // last key wins on repeats
+                        haveKey = true;
+                    } else if (haveKey) {
+                        std::string& v = out.mUnicodeKeywords[currentKey];
+                        v = v.empty() ? s : v + "-" + s;
+                    } else {
+                        out.mUnicodeAttributes.push_back(s);
+                    }
+                }
+                for (const auto& e : out.mUnicodeAttributes) {
+                    if (!run.empty()) run += '-';
+                    run += e;
+                }
+                for (const auto& e : out.mUnicodeKeywords) {
+                    if (!run.empty()) run += '-';
+                    run += e.first;
+                    if (!e.second.empty()) { run += '-'; run += e.second; }
+                }
+                if (!run.empty()) {
+                    bool replaced = false;
+                    for (auto& e : out.mExtensions) {
+                        if (e.first == 'u') { e.second = run; replaced = true; break; }
+                    }
+                    if (!replaced) out.mExtensions.emplace_back('u', run);
+                }
+                continue;
+            }
+            if (singleton == 'x') {
+                // Split at the (case-insensitive) "lvariant" subtag.
+                size_t lv = 0;
+                for (size_t j = 0; j < runSubtags.size(); j++) {
+                    if (runSubtags[j] == "lvariant") { lv = j + 1; break; }
+                }
+                if (lv > 0) {
+                    for (size_t j = lv; j < runSubtags.size(); j++) {
+                        if (!variant.empty()) variant += "_";
+                        variant += toUpper(runSubtags[j]);
+                    }
+                    runSubtags.resize(lv - 1);   // before-lvariant prefix
+                }
+            }
+            for (const auto& s : runSubtags) {
+                if (!run.empty()) run += '-';
+                run += s;
+            }
+            if (!run.empty()) {
+                bool replaced = false;
+                for (auto& e : out.mExtensions) {
+                    if (e.first == singleton) { e.second = run; replaced = true; break; }
+                }
+                if (!replaced) out.mExtensions.emplace_back(singleton, run);
+            }
             continue;
         }
         if (!haveLanguage) {
@@ -247,12 +376,67 @@ std::string Locale::toLanguageTag() const {
     if (!mLanguage.empty()) tag += mLanguage;
     if (!mScript.empty())  { if (!tag.empty()) tag += "-"; tag += mScript; }
     if (!mCountry.empty()) { if (!tag.empty()) tag += "-"; tag += mCountry; }
+    std::string xLvariantTail;
     if (!mVariant.empty()) {
-        // '_'-joined variants re-split into '-'-separated subtags.
-        std::string v = mVariant;
-        for (auto& c : v) if (c == '_') c = '-';
+        // '_'-joined variants re-split into '-'-separated subtags; a subtag
+        // that is not a well-formed BCP-47 variant (5-8 alnum, or 4 alnum
+        // starting with a digit — e.g. Java's "THP") rides the x-lvariant
+        // private-use tail instead, exactly like Locale.toLanguageTag
+        // (LanguageTag.makeVariant): "th_TH_THP" -> "th-TH-x-lvariant-thp".
+        std::string xLvariant;
+        std::string firstSub;
+        bool haveSub = false;
+        std::string joined = mVariant;
+        size_t start = 0;
+        const auto isValidVariantSub = [](const std::string& s) {
+            if (s.size() >= 5 && s.size() <= 8) return true;
+            if (s.size() == 4 && std::isdigit(static_cast<unsigned char>(s[0]))) return true;
+            return false;
+        };
+        while (start <= joined.size()) {
+            size_t end = joined.find('_', start);
+            if (end == std::string::npos) end = joined.size();
+            const std::string sub = joined.substr(start, end - start);
+            if (!sub.empty()) {
+                if (isValidVariantSub(sub)) {
+                    if (haveSub) firstSub += "-";
+                    firstSub += toLower(sub);
+                    haveSub = true;
+                } else {
+                    if (!xLvariant.empty()) xLvariant += "-";
+                    xLvariant += toLower(sub);
+                }
+            }
+            if (end == joined.size()) break;
+            start = end + 1;
+        }
+        if (haveSub) {
+            if (!tag.empty()) tag += "-";
+            tag += firstSub;
+        }
+        if (!xLvariant.empty()) {
+            xLvariantTail = std::string("lvariant-") + xLvariant;
+        }
+    }
+    // Emission list: the captured extensions with the lvariant tail merged
+    // into x (created last if absent) — toLanguageTag is const, so a copy.
+    std::vector<std::pair<char, std::string>> extensions = mExtensions;
+    if (!xLvariantTail.empty()) {
+        bool merged = false;
+        for (auto& e : extensions) {
+            if (e.first == 'x') {
+                e.second = e.second.empty() ? xLvariantTail : e.second + "-" + xLvariantTail;
+                merged = true;
+                break;
+            }
+        }
+        if (!merged) extensions.emplace_back('x', xLvariantTail);
+    }
+    for (const auto& e : extensions) {
         if (!tag.empty()) tag += "-";
-        tag += v;
+        tag += e.first;
+        tag += "-";
+        tag += e.second;
     }
     return tag;
 }
@@ -278,11 +462,8 @@ std::string displayOr(const std::string& name, const std::string& code) {
 } // namespace
 
 std::string Locale::getDisplayLanguage(const Locale&) const {
-#ifdef ENABLE_I18N
     return displayOr(I18nBridge::languageDisplayName(*this), mLanguage);
-#else
     return mLanguage;
-#endif
 }
 
 std::string Locale::getDisplayLanguage() const {
@@ -290,11 +471,8 @@ std::string Locale::getDisplayLanguage() const {
 }
 
 std::string Locale::getDisplayCountry(const Locale&) const {
-#ifdef ENABLE_I18N
     return displayOr(I18nBridge::regionDisplayName(*this), mCountry);
-#else
     return mCountry;
-#endif
 }
 
 std::string Locale::getDisplayCountry() const {
@@ -341,7 +519,7 @@ std::string Locale::getDisplayName() const {
 
 bool Locale::operator==(const Locale& other) const {
     return mLanguage == other.mLanguage && mCountry == other.mCountry
-        && mVariant == other.mVariant;
+        && mVariant == other.mVariant && mExtensions == other.mExtensions;
 }
 
 int Locale::hashCode() const {
@@ -354,6 +532,401 @@ int Locale::hashCode() const {
         result ^= h;
     }
     return result;
+}
+
+
+/* ---- AOSP ISO3 conversions -------------------------------------------------- */
+/* ISO 639-2/B for the engine language set — ICU-mined (PyICU
+   Locale.getISO3Language over locales.json languages; regen:
+   python3 -c "import icu,json; print({l: icu.Locale(l).getISO3Language() for l in ...})"). */
+static const struct { const char* a2; const char* a3; } kIso3Languages[] = {
+    {"am", "amh"},
+    {"ar", "ara"},
+    {"as", "asm"},
+    {"az", "aze"},
+    {"be", "bel"},
+    {"bg", "bul"},
+    {"bn", "ben"},
+    {"bo", "bod"},
+    {"bs", "bos"},
+    {"ca", "cat"},
+    {"cs", "ces"},
+    {"da", "dan"},
+    {"de", "deu"},
+    {"el", "ell"},
+    {"en", "eng"},
+    {"es", "spa"},
+    {"et", "est"},
+    {"eu", "eus"},
+    {"fa", "fas"},
+    {"fi", "fin"},
+    {"fr", "fra"},
+    {"gl", "glg"},
+    {"gu", "guj"},
+    {"he", "heb"},
+    {"hi", "hin"},
+    {"hr", "hrv"},
+    {"hu", "hun"},
+    {"id", "ind"},
+    {"in", "ind"},
+    {"it", "ita"},
+    {"iw", "heb"},
+    {"ja", "jpn"},
+    {"ji", "yid"},
+    {"jv", "jav"},
+    {"ka", "kat"},
+    {"kk", "kaz"},
+    {"km", "khm"},
+    {"kn", "kan"},
+    {"ko", "kor"},
+    {"lo", "lao"},
+    {"lt", "lit"},
+    {"lv", "lav"},
+    {"mi", "mri"},
+    {"mk", "mkd"},
+    {"ml", "mal"},
+    {"mn", "mon"},
+    {"mr", "mar"},
+    {"ms", "msa"},
+    {"my", "mya"},
+    {"nb", "nob"},
+    {"ne", "nep"},
+    {"nl", "nld"},
+    {"or", "ori"},
+    {"pa", "pan"},
+    {"pl", "pol"},
+    {"pt", "por"},
+    {"ro", "ron"},
+    {"ru", "rus"},
+    {"si", "sin"},
+    {"sk", "slk"},
+    {"sl", "slv"},
+    {"sr", "srp"},
+    {"sv", "swe"},
+    {"sw", "swa"},
+    {"ta", "tam"},
+    {"te", "tel"},
+    {"th", "tha"},
+    {"tl", "tgl"},
+    {"tr", "tur"},
+    {"ug", "uig"},
+    {"uk", "ukr"},
+    {"ur", "urd"},
+    {"uz", "uzb"},
+    {"vi", "vie"},
+    {"yi", "yid"},
+    {"zh", "zho"}
+};
+
+/* ISO 3166-1 alpha-2 -> alpha-3 — ICU-mined (PyICU
+   Locale.getISOCountries() + getISO3Country). */
+static const struct { const char* a2; const char* a3; } kIso3Countries[] = {
+    {"AD", "AND"},
+    {"AE", "ARE"},
+    {"AF", "AFG"},
+    {"AG", "ATG"},
+    {"AI", "AIA"},
+    {"AL", "ALB"},
+    {"AM", "ARM"},
+    {"AO", "AGO"},
+    {"AQ", "ATA"},
+    {"AR", "ARG"},
+    {"AS", "ASM"},
+    {"AT", "AUT"},
+    {"AU", "AUS"},
+    {"AW", "ABW"},
+    {"AX", "ALA"},
+    {"AZ", "AZE"},
+    {"BA", "BIH"},
+    {"BB", "BRB"},
+    {"BD", "BGD"},
+    {"BE", "BEL"},
+    {"BF", "BFA"},
+    {"BG", "BGR"},
+    {"BH", "BHR"},
+    {"BI", "BDI"},
+    {"BJ", "BEN"},
+    {"BL", "BLM"},
+    {"BM", "BMU"},
+    {"BN", "BRN"},
+    {"BO", "BOL"},
+    {"BQ", "BES"},
+    {"BR", "BRA"},
+    {"BS", "BHS"},
+    {"BT", "BTN"},
+    {"BV", "BVT"},
+    {"BW", "BWA"},
+    {"BY", "BLR"},
+    {"BZ", "BLZ"},
+    {"CA", "CAN"},
+    {"CC", "CCK"},
+    {"CD", "COD"},
+    {"CF", "CAF"},
+    {"CG", "COG"},
+    {"CH", "CHE"},
+    {"CI", "CIV"},
+    {"CK", "COK"},
+    {"CL", "CHL"},
+    {"CM", "CMR"},
+    {"CN", "CHN"},
+    {"CO", "COL"},
+    {"CR", "CRI"},
+    {"CU", "CUB"},
+    {"CV", "CPV"},
+    {"CW", "CUW"},
+    {"CX", "CXR"},
+    {"CY", "CYP"},
+    {"CZ", "CZE"},
+    {"DE", "DEU"},
+    {"DG", "DGA"},
+    {"DJ", "DJI"},
+    {"DK", "DNK"},
+    {"DM", "DMA"},
+    {"DO", "DOM"},
+    {"DZ", "DZA"},
+    {"EA", "XEA"},
+    {"EC", "ECU"},
+    {"EE", "EST"},
+    {"EG", "EGY"},
+    {"EH", "ESH"},
+    {"ER", "ERI"},
+    {"ES", "ESP"},
+    {"ET", "ETH"},
+    {"FI", "FIN"},
+    {"FJ", "FJI"},
+    {"FK", "FLK"},
+    {"FM", "FSM"},
+    {"FO", "FRO"},
+    {"FR", "FRA"},
+    {"GA", "GAB"},
+    {"GB", "GBR"},
+    {"GD", "GRD"},
+    {"GE", "GEO"},
+    {"GF", "GUF"},
+    {"GG", "GGY"},
+    {"GH", "GHA"},
+    {"GI", "GIB"},
+    {"GL", "GRL"},
+    {"GM", "GMB"},
+    {"GN", "GIN"},
+    {"GP", "GLP"},
+    {"GQ", "GNQ"},
+    {"GR", "GRC"},
+    {"GS", "SGS"},
+    {"GT", "GTM"},
+    {"GU", "GUM"},
+    {"GW", "GNB"},
+    {"GY", "GUY"},
+    {"HK", "HKG"},
+    {"HM", "HMD"},
+    {"HN", "HND"},
+    {"HR", "HRV"},
+    {"HT", "HTI"},
+    {"HU", "HUN"},
+    {"IC", "XIC"},
+    {"ID", "IDN"},
+    {"IE", "IRL"},
+    {"IL", "ISR"},
+    {"IM", "IMN"},
+    {"IN", "IND"},
+    {"IO", "IOT"},
+    {"IQ", "IRQ"},
+    {"IR", "IRN"},
+    {"IS", "ISL"},
+    {"IT", "ITA"},
+    {"JE", "JEY"},
+    {"JM", "JAM"},
+    {"JO", "JOR"},
+    {"JP", "JPN"},
+    {"KE", "KEN"},
+    {"KG", "KGZ"},
+    {"KH", "KHM"},
+    {"KI", "KIR"},
+    {"KM", "COM"},
+    {"KN", "KNA"},
+    {"KP", "PRK"},
+    {"KR", "KOR"},
+    {"KW", "KWT"},
+    {"KY", "CYM"},
+    {"KZ", "KAZ"},
+    {"LA", "LAO"},
+    {"LB", "LBN"},
+    {"LC", "LCA"},
+    {"LI", "LIE"},
+    {"LK", "LKA"},
+    {"LR", "LBR"},
+    {"LS", "LSO"},
+    {"LT", "LTU"},
+    {"LU", "LUX"},
+    {"LV", "LVA"},
+    {"LY", "LBY"},
+    {"MA", "MAR"},
+    {"MC", "MCO"},
+    {"MD", "MDA"},
+    {"ME", "MNE"},
+    {"MF", "MAF"},
+    {"MG", "MDG"},
+    {"MH", "MHL"},
+    {"MK", "MKD"},
+    {"ML", "MLI"},
+    {"MM", "MMR"},
+    {"MN", "MNG"},
+    {"MO", "MAC"},
+    {"MP", "MNP"},
+    {"MQ", "MTQ"},
+    {"MR", "MRT"},
+    {"MS", "MSR"},
+    {"MT", "MLT"},
+    {"MU", "MUS"},
+    {"MV", "MDV"},
+    {"MW", "MWI"},
+    {"MX", "MEX"},
+    {"MY", "MYS"},
+    {"MZ", "MOZ"},
+    {"NA", "NAM"},
+    {"NC", "NCL"},
+    {"NE", "NER"},
+    {"NF", "NFK"},
+    {"NG", "NGA"},
+    {"NI", "NIC"},
+    {"NL", "NLD"},
+    {"NO", "NOR"},
+    {"NP", "NPL"},
+    {"NR", "NRU"},
+    {"NU", "NIU"},
+    {"NZ", "NZL"},
+    {"OM", "OMN"},
+    {"PA", "PAN"},
+    {"PE", "PER"},
+    {"PF", "PYF"},
+    {"PG", "PNG"},
+    {"PH", "PHL"},
+    {"PK", "PAK"},
+    {"PL", "POL"},
+    {"PM", "SPM"},
+    {"PN", "PCN"},
+    {"PR", "PRI"},
+    {"PS", "PSE"},
+    {"PT", "PRT"},
+    {"PW", "PLW"},
+    {"PY", "PRY"},
+    {"QA", "QAT"},
+    {"RE", "REU"},
+    {"RO", "ROU"},
+    {"RS", "SRB"},
+    {"RU", "RUS"},
+    {"RW", "RWA"},
+    {"SA", "SAU"},
+    {"SB", "SLB"},
+    {"SC", "SYC"},
+    {"SD", "SDN"},
+    {"SE", "SWE"},
+    {"SG", "SGP"},
+    {"SH", "SHN"},
+    {"SI", "SVN"},
+    {"SJ", "SJM"},
+    {"SK", "SVK"},
+    {"SL", "SLE"},
+    {"SM", "SMR"},
+    {"SN", "SEN"},
+    {"SO", "SOM"},
+    {"SR", "SUR"},
+    {"SS", "SSD"},
+    {"ST", "STP"},
+    {"SV", "SLV"},
+    {"SX", "SXM"},
+    {"SY", "SYR"},
+    {"SZ", "SWZ"},
+    {"TA", "TAA"},
+    {"TC", "TCA"},
+    {"TD", "TCD"},
+    {"TF", "ATF"},
+    {"TG", "TGO"},
+    {"TH", "THA"},
+    {"TJ", "TJK"},
+    {"TK", "TKL"},
+    {"TL", "TLS"},
+    {"TM", "TKM"},
+    {"TN", "TUN"},
+    {"TO", "TON"},
+    {"TR", "TUR"},
+    {"TT", "TTO"},
+    {"TV", "TUV"},
+    {"TW", "TWN"},
+    {"TZ", "TZA"},
+    {"UA", "UKR"},
+    {"UG", "UGA"},
+    {"UM", "UMI"},
+    {"US", "USA"},
+    {"UY", "URY"},
+    {"UZ", "UZB"},
+    {"VA", "VAT"},
+    {"VC", "VCT"},
+    {"VE", "VEN"},
+    {"VG", "VGB"},
+    {"VI", "VIR"},
+    {"VN", "VNM"},
+    {"VU", "VUT"},
+    {"WF", "WLF"},
+    {"WS", "WSM"},
+    {"XK", "XXK"},
+    {"YE", "YEM"},
+    {"YT", "MYT"},
+    {"ZA", "ZAF"},
+    {"ZM", "ZMB"},
+    {"ZW", "ZWE"}
+};
+
+std::string Locale::getISO3Language() const {
+    // AOSP Locale.java:2059-2060: a 3-letter language is returned unchanged.
+    if (mLanguage.size() == 3) return mLanguage;
+    for (const auto& e : kIso3Languages) {
+        if (mLanguage == e.a2) return e.a3;
+    }
+    return std::string();   // AOSP throws MissingResourceException
+}
+
+std::string Locale::getISO3Country() const {
+    // AOSP Locale.java:2097-2100: a 3-digit UN M49 region is returned
+    // unchanged (it has no alpha-3 spelling).
+    if (mCountry.size() == 3 && std::isdigit(static_cast<unsigned char>(mCountry[0]))) {
+        return mCountry;
+    }
+    for (const auto& e : kIso3Countries) {
+        if (mCountry == e.a2) return e.a3;
+    }
+    return std::string();
+}
+
+/* ---- AOSP BCP-47 extensions -------------------------------------------------- */
+
+std::string Locale::getExtension(char singleton) const {
+    const char key = static_cast<char>(std::tolower(static_cast<unsigned char>(singleton)));
+    for (const auto& e : mExtensions) {
+        if (e.first == key) return e.second;
+    }
+    return std::string();
+}
+
+std::string Locale::getExtensionKeys() const {
+    std::string keys;
+    for (const auto& e : mExtensions) keys += e.first;
+    return keys;
+}
+
+std::string Locale::getUnicodeLocaleType(const std::string& key) const {
+    const auto it = mUnicodeKeywords.find(key);
+    return it != mUnicodeKeywords.end() ? it->second : std::string();
+}
+
+std::vector<std::string> Locale::getUnicodeLocaleKeys() const {
+    std::vector<std::string> keys;
+    for (const auto& e : mUnicodeKeywords) keys.push_back(e.first);
+    return keys;   // std::map iteration = sorted by key, the AOSP emission order
+}
+
+std::vector<std::string> Locale::getUnicodeLocaleAttributes() const {
+    return mUnicodeAttributes;
 }
 
 } // namespace cdroid

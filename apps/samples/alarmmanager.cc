@@ -10,7 +10,7 @@
 #include <cdlog.h>
 #include <app/alarmmanager.h>
 #include <app/pendingintent.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 #include <widget/linearlayout.h>
 #include <widget/scrollview.h>

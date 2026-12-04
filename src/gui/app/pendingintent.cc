@@ -4,7 +4,7 @@
  * See pendingintent.h for the in-process adaptation notes.
  *********************************************************************************/
 #include <app/pendingintent.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <porting/cdlog.h>
 
 namespace cdroid{

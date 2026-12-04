@@ -17,13 +17,19 @@
  *********************************************************************************/
 #ifndef __DRAWABLE_INFLATER_H__
 #define __DRAWABLE_INFLATER_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <content/resources.h>   // Resources::Theme (themed inflation)
+#include <core/classloader.h>
 namespace cdroid{
 class XmlPullParser;
-class DrawableInflater {
+class CDROID_PUBLIC_API DrawableInflater {
 private:
     static Drawable* inflateFromTag(const std::string& name);
+    /* AOSP inflateFromClass(String): the class-name path behind
+     * <drawable class="..."> and an unknown root tag. The port resolves it
+     * through the process-wide ClassLoader<Drawable> registry. */
+    static Drawable* inflateFromClass(const std::string& name);
 public:
     /**
      * Loads the drawable resource with the specified identifier.
@@ -89,4 +95,5 @@ public:
     static Drawable* inflateFromXmlForDensity(Resources& r,const std::string& name,XmlPullParser& parser,const AttributeSet& attrs, int density,const Resources::Theme* theme);
 };
 }/*endof namspace*/
+
 #endif/*__DRAWABLE_INFLATER_H__*/

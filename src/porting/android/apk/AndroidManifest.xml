@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CDROID payload host. One libtvhal serves every flavor; the payload .so
+     rides in lib/<abi>/ and assets/payload.txt names it (nativeapp.cc reads
+     it at startup; a CDROID_PAYLOAD env var would win over the asset). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.cdroid.host">
+
+    <!-- Bluetooth: legacy pair below S, runtime pair on S+. The payload's
+         cdblue transport (BtBridge + JniBluetoothClient) asks for the S+
+         ones through the activity at runtime. -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+                     android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+                     android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+                     android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
+    <!-- Wifi (cdnet / WifiBridge): the three normal ones gate every read
+         (S+ throws SecurityException without ACCESS_WIFI_STATE — the whole
+         read side reads UNKNOWN); scan results are location-gated below S
+         and NEARBY_WIFI_DEVICES-gated on S+ (neverForLocation), asked at
+         runtime by WifiBridge.ensurePermissions. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
+                         android:usesPermissionFlags="neverForLocation"/>
+
+    <application android:label="CDROID" android:hasCode="true">
+        <activity android:name="android.app.NativeActivity"
+                  android:label="CDROID"
+                  android:exported="true"
+                  android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|locale|layoutDirection">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="tvhal"/>
+        </activity>
+    </application>
+</manifest>

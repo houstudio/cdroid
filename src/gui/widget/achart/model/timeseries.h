@@ -15,12 +15,13 @@
  */
 #ifndef __TIME_SERIES_H__
 #define __TIME_SERIES_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/model/xyseries.h>
 namespace cdroid{
 /**
  * A series for the date / time charts.
  */
-class TimeSeries :public XYSeries {
+class CDROID_PUBLIC_API TimeSeries :public XYSeries {
 public:
     /**
      * Builds a new date / time series.

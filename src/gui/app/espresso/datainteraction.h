@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_DATAINTERACTION_H
 #define CDROID_ESPRESSO_DATAINTERACTION_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.DataInteraction — an interface to interact
@@ -43,7 +44,7 @@ namespace espresso {
 class ViewInteraction;
 class ViewAssertion;
 
-class DataInteraction {
+class CDROID_PUBLIC_API DataInteraction {
 public:
     explicit DataInteraction(MatcherPtr<void*> dataMatcher);
 

@@ -1,6 +1,8 @@
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/switch.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/internal_R.h>
 #include <utils/mathutils.h>
@@ -33,8 +35,8 @@ Switch::Switch(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
     if (mTrackDrawable) {
         mTrackDrawable->setCallback(this);
     }
-    mTextOn = ta->getString(R::styleable::Switch_textOn);
-    mTextOff = ta->getString(R::styleable::Switch_textOff);
+    mTextOn = ta->getText(R::styleable::Switch_textOn);
+    mTextOff = ta->getText(R::styleable::Switch_textOff);
     mShowText = ta->getBoolean(R::styleable::Switch_showText, true);
     mThumbTextPadding = ta->getDimensionPixelSize(R::styleable::Switch_thumbTextPadding, 0);
     mSwitchMinWidth = ta->getDimensionPixelSize(R::styleable::Switch_switchMinWidth, 0);
@@ -127,7 +129,6 @@ void Switch::init(){
 Switch::~Switch(){
     delete mThumbDrawable;
     delete mTrackDrawable;
-    delete mPositionAnimator;
     // Delete the layouts before their text: a Layout dtor may deref its text.
     delete mOnLayout;
     delete mOffLayout;
@@ -258,8 +259,15 @@ int Switch::getThumbTextPadding()const{
 }
 
 void Switch::setTrackDrawable(Drawable* track) {
-    if (mTrackDrawable)
-        mTrackDrawable->setCallback(nullptr);
+    /* TAKEOVER on swap — the setThumbDrawable twin (W5-1): ~Switch frees
+     * the installed track, so a replaced one is ours to free too or every
+     * re-set leaked it (the AccessTrackDrawable CTS leg, 136B). */
+    Drawable* replaced = mTrackDrawable;
+    if (replaced != nullptr && replaced != track) {
+        replaced->setCallback(nullptr);
+        unscheduleDrawable(*replaced);
+        delete replaced;
+    }
     mTrackDrawable = track;
     if (track)
         track->setCallback(this);
@@ -268,6 +276,21 @@ void Switch::setTrackDrawable(Drawable* track) {
 
 void Switch::setTrackResource(int resId){
     setTrackDrawable(getContext()->getDrawable(resId));
+}
+
+// android-36 Switch.java:582-600 — the track Icon setters.
+void Switch::setTrackIcon(Icon* icon){
+    setTrackDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+std::function<void()> Switch::setTrackIconAsync(Icon* icon){
+    Drawable* drawable = icon != nullptr ? icon->loadDrawable(getContext()) : nullptr;
+    return [this, drawable]() { setTrackDrawable(drawable); };
+}
+
+void Switch::setTrackResourceAsync(int resId){
+    Drawable* drawable = resId != 0 ? getContext()->getDrawable(resId) : nullptr;
+    setTrackDrawable(drawable);
 }
 
 Drawable* Switch::getTrackDrawable() {
@@ -317,18 +340,42 @@ PorterDuffMode Switch::getTrackTintMode()const{
 }
 
 void Switch::setThumbDrawable(Drawable* thumb){
-    if (mThumbDrawable) {
-        mThumbDrawable->setCallback(nullptr);
+    /* TAKEOVER on swap, matching ~Switch's delete of the installed one
+     * (and the progressbar.cc:768 setProgressDrawable precedent): the
+     * replaced drawable is dropped for GC in AOSP; the port frees it or
+     * every re-set leaked the old thumb (vg, W5-1 follow-on - 136B per
+     * ColorDrawable swap in SwitchCts). Callback hygiene first so a
+     * scheduled drawable's callbacks stop before the free. */
+    Drawable* replaced = mThumbDrawable;
+    if (replaced != nullptr && replaced != thumb) {
+        replaced->setCallback(nullptr);
+        unscheduleDrawable(*replaced);
+        delete replaced;
     }
     mThumbDrawable = thumb;
     if (thumb) {
         thumb->setCallback(this);
     }
-    requestLayout();   
+    requestLayout();
 }
 
 void Switch::setThumbResource(int resId){
     setThumbDrawable(getContext()->getDrawable(resId));
+}
+
+// android-36 Switch.java:763-780 — Icon setters and the async variants.
+void Switch::setThumbIcon(Icon* icon){
+    setThumbDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+std::function<void()> Switch::setThumbIconAsync(Icon* icon){
+    Drawable* drawable = icon != nullptr ? icon->loadDrawable(getContext()) : nullptr;
+    return [this, drawable]() { setThumbDrawable(drawable); };
+}
+
+void Switch::setThumbResourceAsync(int resId){
+    Drawable* drawable = resId != 0 ? getContext()->getDrawable(resId) : nullptr;
+    setThumbDrawable(drawable);
 }
 
 Drawable* Switch::getThumbDrawable(){
@@ -384,21 +431,39 @@ bool Switch::getSplitTrack()const{
     return mSplitTrack;
 }
 
-std::string Switch::getTextOn()const{
+std::u16string Switch::getTextOnU16()const{
     return mTextOn;
 }
 
-void Switch::setTextOn(const std::string&text){
+void Switch::setTextOn(const std::u16string&text){
     mTextOn = text;
     requestLayout();
 }
 
-std::string Switch::getTextOff()const{
+std::string Switch::getTextOn()const{
+    return TextUtils::utf16_utf8(mTextOn);   // boundary conversion
+}
+
+void Switch::setTextOn(const std::string&text){
+    mTextOn = TextUtils::utf8_utf16(text);   // boundary conversion
+    requestLayout();
+}
+
+std::u16string Switch::getTextOffU16()const{
     return mTextOff;
 }
 
-void Switch::setTextOff(const std::string&text){
+void Switch::setTextOff(const std::u16string&text){
     mTextOff = text;
+    requestLayout();
+}
+
+std::string Switch::getTextOff()const{
+    return TextUtils::utf16_utf8(mTextOff);   // boundary conversion
+}
+
+void Switch::setTextOff(const std::string&text){
+    mTextOff = TextUtils::utf8_utf16(text);   // boundary conversion
     requestLayout();
 }
 
@@ -418,7 +483,7 @@ std::string Switch::getAccessibilityClassName()const{
 
 void Switch::onPopulateAccessibilityEventInternal(AccessibilityEvent& event){
     CompoundButton::onPopulateAccessibilityEventInternal(event);
-    const std::string text = isChecked() ? mTextOn : mTextOff;
+    const std::string text = TextUtils::utf16_utf8(isChecked() ? mTextOn : mTextOff);   // a11y utf8 face
     if (!text.empty()) {
          event.getText().push_back(text);
     }
@@ -426,7 +491,7 @@ void Switch::onPopulateAccessibilityEventInternal(AccessibilityEvent& event){
 
 void Switch::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info){
     CompoundButton::onInitializeAccessibilityNodeInfoInternal(info);
-    const std::string switchText = isChecked() ? mTextOn : mTextOff;
+    const std::string switchText = TextUtils::utf16_utf8(isChecked() ? mTextOn : mTextOff);   // a11y utf8 face
     if (!TextUtils::isEmpty(switchText)) {
         const std::string  oldText = info.getText();
         if (TextUtils::isEmpty(oldText)) {
@@ -442,14 +507,14 @@ void Switch::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& in
 void Switch::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
     if (mShowText) {
         if (mOnLayout == nullptr) {
-            mOnText = new SpannedString(TextUtils::utf8_utf16(mTextOn));
+            mOnText = new SpannedString(mTextOn);
             mOnTransformed = (mSwitchTransformationMethod != nullptr)
                     ? mSwitchTransformationMethod->getTransformation(*mOnText, *this)
                     : mOnText;
             mOnLayout = makeLayout(mOnTransformed);
         }
         if (mOffLayout == nullptr) {
-            mOffText = new SpannedString(TextUtils::utf8_utf16(mTextOff));
+            mOffText = new SpannedString(mTextOff);
             mOffTransformed = (mSwitchTransformationMethod != nullptr)
                     ? mSwitchTransformationMethod->getTransformation(*mOffText, *this)
                     : mOffText;
@@ -655,13 +720,10 @@ void Switch::animateThumbToCheckedState(bool newCheckedState){
     animator->setDuration(THUMB_ANIMATION_DURATION);
     animator->setAutoCancel(true);
     animtorListener.onAnimationEnd=[this](Animator&anim,bool){
-        // Delete THE ENDING animator (AOSP: anonymous, GC-owned). Never delete
-        // through the field: a rapid re-toggle assigns mPositionAnimator = the
-        // NEW animator BEFORE start() auto-cancels the old one, so the old
-        // animator's end-listener would free the brand-new one mid-start()
-        // (valgrind: invalid writes in ValueAnimator::start, SIGSEGV).
+        // AOSP: null only (the animator is GC-owned). The identity guard
+        // covers a re-assign made inside this dispatch (the slot then holds
+        // a different animator than the one ending).
         if (mPositionAnimator == &anim) mPositionAnimator = nullptr;
-        delete &anim;
     };
     animator->addListener(animtorListener);
     mPositionAnimator = animator;
@@ -685,9 +747,15 @@ void Switch::setThumbPosition(float position){
 
 std::string Switch::getButtonStateDescription(){
     if (isChecked()) {
-        return mTextOn;// == null ? getResources().getString(R.string.capital_on) : mTextOn;
+        // AOSP Switch.getButtonStateDescription: fall back to the localized
+        // capital_on/off when no explicit textOn/textOff is set.
+        return mTextOn.empty()
+                ? getContext()->getString(internal::R::string::capital_on)
+                : TextUtils::utf16_utf8(mTextOn);   // state-desc utf8 face
     } else {
-        return mTextOff;// == null ? getResources().getString(R.string.capital_off) : mTextOff;
+        return mTextOff.empty()
+                ? getContext()->getString(internal::R::string::capital_off)
+                : TextUtils::utf16_utf8(mTextOff);   // state-desc utf8 face
     }
 }
 
@@ -1012,8 +1080,6 @@ void Switch::jumpDrawablesToCurrentState() {
 
     if (mPositionAnimator && mPositionAnimator->isStarted()) {
         mPositionAnimator->end();
-        delete mPositionAnimator;
-        mPositionAnimator = nullptr;
     }
 }
 

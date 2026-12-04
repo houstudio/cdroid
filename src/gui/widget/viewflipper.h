@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __VIEWFLIPPER_H__
 #define __VIEWFLIPPER_H__
+#include <core/cdroidefs.h>
 #include <widget/viewanimator.h>
 
 namespace cdroid{
 
-class ViewFlipper:public ViewAnimator{
+class CDROID_PUBLIC_API ViewFlipper:public ViewAnimator{
 private:
     static constexpr int DEFAULT_INTERVAL = 3000;
     int mFlipInterval = DEFAULT_INTERVAL;
@@ -31,6 +32,12 @@ private:
     bool mVisible = false;
     bool mUserPresent = true;
     Runnable mFlipRunnable;
+public:
+    /* AOSP relies on GC: a posted flip Runnable can never fire on a dead
+     * Java object. C++: dtor must pull the pending delayed post before the
+     * object dies (detach removes it only on the detach-while-attached
+     * path; a direct delete would otherwise leave it armed). */
+    ~ViewFlipper() override;
 private:
     void updateRunning(bool flipNow);
     void doFlip();

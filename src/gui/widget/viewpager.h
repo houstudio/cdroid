@@ -18,14 +18,16 @@
 
 #ifndef __VIEW_PAGER_H__
 #define __VIEW_PAGER_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/adapter.h>
 #include <widget/edgeeffect.h>
 #include <math.h>
 #include <limits>
+#include <memory>
 namespace cdroid{
 
-class ViewPager:public ViewGroup{
+class CDROID_PUBLIC_API ViewPager:public ViewGroup{
 public:
     class PageTransformer{
     public:
@@ -49,15 +51,6 @@ private:
     static constexpr int DRAW_ORDER_FORWARD = 1;
     static constexpr int DRAW_ORDER_REVERSE = 2;
     
-    class PagerObserver:public DataSetObserver {
-    private:
-        ViewPager*mVP;
-    public:
-        PagerObserver(ViewPager*vp){  mVP=vp; }
-        void onChanged()override {  mVP->dataSetChanged(); }
-        void onInvalidated()override { mVP->dataSetChanged(); }
-        void clearSavedState()override{}
-    };
 public:
     static constexpr int SCROLL_STATE_IDLE = 0;
     /**Indicates that the pager is currently being dragged by the user.*/
@@ -95,7 +88,9 @@ private:
     std::vector<ItemInfo*>mItems ;
     ItemInfo mTempItem;
     Scroller* mScroller;
-    PagerObserver * mObserver;
+    DataSetObserver mObserver;   // value; empty callbacks = none set
+    // The observer copies an adapter keeps retire via the View-level alive
+    // flag (getAliveFlag, flipped at the top of ~View) — no pager-owned gate.
     Drawable* mMarginDrawable;
     int mExpectedAdapterCount;
     int mRestoredCurItem = -1;
@@ -199,6 +194,7 @@ private:
     void enableLayers(bool enable);
 protected:
     ItemInfo* infoForChild(View* child);
+    ItemInfo* infoForChild(View* child) const;
     ItemInfo* infoForAnyChild(View* child);
     ItemInfo* infoForPosition(int position)const;
     // AOSP ViewPager helper: resolve the page View for an opaque adapter key by
@@ -228,6 +224,10 @@ protected:
     void onPageScrolled(int position, float offset, int offsetPixels);
     void draw(Canvas& canvas)override;
     void onDraw(Canvas& canvas)override;
+    bool shouldDisplayEdgeEffects()const;
+    /* AOSP 31+ TYPE_STRETCH: horizontal content offset (see .cc). */
+    float getOverscrollStretchOffset();
+    void dispatchDraw(Canvas& canvas)override;
     LayoutParams* generateDefaultLayoutParams();
     LayoutParams* generateLayoutParams(ViewGroup::LayoutParams* p);
     bool checkLayoutParams(ViewGroup::LayoutParams* p);
@@ -281,7 +281,7 @@ public:
     bool arrowScroll(int direction);
     bool canScrollHorizontally(int direction)override;
     void addFocusables(std::vector<View*>& views, int direction, int focusableMode)override;
-    void addTouchables(std::vector<View*>& views)override;
+    void addTouchables(std::vector<View*>& views) const override;
     LayoutParams* generateLayoutParams(const AttributeSet& attrs);
 
     bool beginFakeDrag();

@@ -17,9 +17,10 @@
 */
 #ifndef __WEAR_ARCLAYOUT_H__
 #define __WEAR_ARCLAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 namespace cdroid{
-class ArcLayout:public ViewGroup {
+class CDROID_PUBLIC_API ArcLayout:public ViewGroup {
 public:
     // virtual since the androidx interface methods are implemented by children
     // (CurvedTextView); no base definitions exist — implementers override all five.

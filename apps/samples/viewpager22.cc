@@ -8,11 +8,16 @@
 #include<widgetEx/viewpager2.h>
 #include<animation/animations.h>
 #include<cdlog.h>
+using namespace cdroid;
 
-class MyPagerAdapter:public RecyclerView::Adapter,RecyclerView::AdapterDataObserver{
+class MyPagerAdapter:public RecyclerView::Adapter{
 private:
     std::vector<std::string> items;
     RecyclerView*mRV;
+    /* Phase-2 observer migration: the former self-registration (adapter
+     * multiply-inheriting AdapterDataObserver) collapsed into a value
+     * observer carrying the same LOGV callbacks. */
+    RecyclerView::AdapterDataObserver mDataObserver;
 public:
     class ViewHolder:public RecyclerView::ViewHolder {
     public:
@@ -23,7 +28,13 @@ public:
     };
 
     MyPagerAdapter(){
-        registerAdapterDataObserver(this);
+        mDataObserver.onItemRangeChangedPayload = [](int positionStart, int itemCount, void*){
+            LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
+        };
+        mDataObserver.onItemRangeInserted = [](int positionStart, int itemCount){
+            LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
+        };
+        registerAdapterDataObserver(mDataObserver);
     }
     MyPagerAdapter(const std::vector<std::string>& items) {
         this->items = items;
@@ -56,12 +67,6 @@ public:
         return items.size();
     }
     long getItemId(int position)override {return position;}
-    void onItemRangeChanged(int positionStart, int itemCount, Object* payload)override{
-        LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
-    }
-    void onItemRangeInserted(int positionStart, int itemCount)override{
-        LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
-    }
 };
 
 int main(int argc,const char*argv[]){

@@ -1,8 +1,9 @@
 #ifndef __HAPTIC_FEEDBACK_CONSTANTS_H__
 #define __HAPTIC_FEEDBACK_CONSTANTS_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 	
-class HapticFeedbackConstants {
+class CDROID_PUBLIC_API HapticFeedbackConstants {
 public:
 
     static constexpr int NO_HAPTICS = -1;

@@ -18,11 +18,12 @@
 
 #ifndef __TIME_PICKER_H__
 #define __TIME_PICKER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <widget/framelayout.h>
 namespace cdroid{
-class TimePicker:public FrameLayout {
+class CDROID_PUBLIC_API TimePicker:public FrameLayout {
 public:
     static constexpr int MODE_SPINNER = 1;
     static constexpr int MODE_CLOCK = 2;
@@ -80,7 +81,7 @@ public:
     AutofillValue getAutofillValue() override;*/
 };
 
-class TimePicker::TimePickerDelegate {
+class CDROID_PUBLIC_API TimePicker::TimePickerDelegate {
 public:
     virtual ~TimePickerDelegate()=default;
 
@@ -123,7 +124,7 @@ public:
     virtual View* getPmView()=0;
 };
 
-class TimePicker::AbstractTimePickerDelegate:public TimePicker::TimePickerDelegate {
+class CDROID_PUBLIC_API TimePicker::AbstractTimePickerDelegate:public TimePicker::TimePickerDelegate {
 protected:
     TimePicker* mDelegator;
     Context* mContext;

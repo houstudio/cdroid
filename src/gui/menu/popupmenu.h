@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __POPUP_MENU_H__
 #define __POPUP_MENU_H__
+#include <core/cdroidefs.h>
 #include <widget/listview.h>
 #include <menu/menubuilder.h>
 #include <menu/menupopuphelper.h>
@@ -33,7 +34,7 @@ namespace cdroid{
    purges the pending self-delete - but keep no owning members). show() is
    ONE-SHOT: after dismissal, create a new instance. Inside dismiss/item-click
    listeners only read the passed references. */
-class PopupMenu{
+class CDROID_PUBLIC_API PopupMenu{
 public:
     DECLARE_UIEVENT(bool,OnMenuItemClickListener,MenuItem&);
     DECLARE_UIEVENT(void,OnDismissListener,PopupMenu&);
@@ -154,6 +155,12 @@ public:
     void inflate(int menuRes);
 
     void show();
+    /* Point-anchored show: best-effort anchor at (x,y) relative to the
+       anchor view (and the transition epicenter centers there) — the AOSP
+       apps' "anchor to the button" when the button is not a real View
+       (keyboard keys are drawn, not views). Same one-shot contract as
+       show(). Forwards MenuPopupHelper::show(int,int). */
+    void show(int x, int y);
     void dismiss();
 
     void setOnMenuItemClickListener(const OnMenuItemClickListener& listener);

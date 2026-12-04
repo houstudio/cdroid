@@ -48,7 +48,11 @@ View* ViewSwitcher::obtainView() {
     if (lp == nullptr) {
         lp = new LayoutParams(LayoutParams::MATCH_PARENT, LayoutParams::WRAP_CONTENT);
     }
-    addView(child,getChildCount(), lp);
+    /* AOSP calls the 2-arg addView(child, lp) - the -1 tail-append path.
+     * Passing getChildCount() (0 on the first child) would hit addView's
+     * "added above current" guard (index >= 0 && mWhichChild >= index)
+     * and flip the displayed child to 1 before either child has shown. */
+    addView(child, -1, lp);
     return child;
 }
 

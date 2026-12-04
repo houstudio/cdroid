@@ -16,12 +16,11 @@ set(_FW_STYLEABLE_INCLUDE ${PROJECT_SOURCE_DIR}/widget/framework_styleable_inclu
 # auto-rewrite drifted entries (--fix): the arsc is the single source of
 # truth, so the tables follow it instead of failing the build.
 set(_ATTRIDS_CHECK ${CMAKE_SOURCE_DIR}/scripts/check_attrids.py)
-set(_FRAMEWORK_APK ${CMAKE_BINARY_DIR}/framework.apk)
 add_custom_command(
     OUTPUT  ${PROJECT_SOURCE_DIR}/widget/framework_styleable.h
             ${PROJECT_SOURCE_DIR}/widget/framework_styleable.cc
     COMMAND ${Python_EXECUTABLE} ${_ATTRIDS_CHECK}
-            --framework-apk ${_FRAMEWORK_APK}
+            --framework-apk ${CDROID_FRAMEWORK_APK}
             --table ${CMAKE_SOURCE_DIR}/scripts/framework_attrids.txt
             --table ${CMAKE_SOURCE_DIR}/scripts/cdroid_attrids.txt
             --fix
@@ -43,10 +42,26 @@ add_custom_command(
             ${_FW_STYLEABLE_GEN}
             ${_FW_STYLEABLE_INCLUDE}
             ${_ATTRIDS_CHECK}
-            ${_FRAMEWORK_APK}
+            ${CDROID_FRAMEWORK_APK}
     COMMENT "Checking attr id tables, then generating widget/framework_styleable.{h,cc}"
     VERBATIM
 )
+
+# framework.apk needs a file-level DEPENDS in the rule above (the check dump
+# reads it). That is now a real graph edge: since the pak rules became OUTPUT
+# rules, framework.apk is a declared BYPRODUCT of the cdroid pak build, so
+# both generators can order it. Without the DEPENDS the rule only survived on
+# WARM trees — the generated headers are checked in, so the rule never fired
+# and the missing prerequisite was never probed; a fresh tree (all checkout
+# mtimes equal) fired it at [6] before the pak rule [38] and aapt2 dump died
+# on the not-yet-existing apk. The target chain below still carries the Make
+# generator's ordering.
+add_custom_target(framework_styleable_gen
+    DEPENDS ${PROJECT_SOURCE_DIR}/widget/framework_styleable.h
+            ${PROJECT_SOURCE_DIR}/widget/framework_styleable.cc)
+add_dependencies(framework_styleable_gen cdroid_assets)
+# (cdroid waits on this target from src/gui/CMakeLists.txt — the library is
+#  defined after this file is included; add_dependencies needs it to exist.)
 
 
 list(APPEND WIDGET_SOURCES
@@ -69,7 +84,6 @@ list(APPEND WIDGET_SOURCES
 )
 
 list(APPEND WIDGET_SOURCES
-    #widget/autocompletetextview.cc
     widget/nestedscrollview.cc
     widget/differentialmotionflingcontroller.cc
     widget/scrollview.cc
@@ -113,6 +127,13 @@ list(APPEND WIDGET_SOURCES
     widget/recyclebin.cc
     widget/listview.cc
     widget/gridview.cc
+    widget/alphabetindexer.cc
+    widget/expandablelistposition.cc
+    widget/expandablelistadapter.cc
+    widget/baseexpandablelistadapter.cc
+    widget/expandablelistconnector.cc
+    widget/simpleexpandablelistadapter.cc
+    widget/expandablelistview.cc
 )
 if(ENABLE_SPINNER)
     list(APPEND WIDGET_SOURCES
@@ -120,6 +141,9 @@ if(ENABLE_SPINNER)
         widget/spinner.cc #spinner need AlertDialog
         widget/forwardinglistener.cc
         widget/listpopupwindow.cc
+        widget/autocompletetextview.cc #needs ListPopupWindow (guard keeps ENABLE_SPINNER=OFF coherent)
+        widget/multiautocompletetextview.cc #AOSP MACTV; extends the ACTV seam above
+        widget/searchview.cc #AOSP SearchView; the query field is an ACTV subclass (same guard)
         widget/dropdownlistview.cc
     )
 endif(ENABLE_SPINNER)
@@ -129,6 +153,7 @@ list(APPEND WIDGET_SOURCES
     widget/linearlayout.cc
     widget/framelayout.cc
     widget/relativelayout.cc
+    widget/twolinelistitem.cc   # AOSP TwoLineListItem: simple_list_item_2 family inflation target
     widget/tabwidget.cc
     widget/gridlayout.cc
     widget/tablerow.cc
@@ -167,7 +192,7 @@ endif(ENABLE_DAYTIME_WIDGETS)
 list(APPEND WIDGET_SOURCES
     widget/slidingpanelayout.cc
     widget/mediacontroller.cc
-    widget/patternlockview.cc
+    widget/lockpatternview.cc
 
     widget/actionbar.cc
     widget/toolbar.cc

@@ -5,6 +5,7 @@
 // header only; methods that need it use its fields, not its .cc).
 #ifndef __ANDROIDFW_TYPEDVALUE_H__
 #define __ANDROIDFW_TYPEDVALUE_H__
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <cstddef>
@@ -12,7 +13,7 @@
 
 namespace cdroid {
 
-class TypedValue {
+class CDROID_PUBLIC_API TypedValue {
 public:
     static constexpr int TYPE_NULL = 0x00;
     static constexpr int TYPE_REFERENCE = 0x01;
@@ -70,7 +71,14 @@ public:
     const char16_t* string = nullptr;   // TYPE_STRING payload (borrowed)
     size_t stringLen = 0;
 
-    int   getComplexUnit();
+    int   getComplexUnit() const;
+    /* android-36 TypedValue.coerceToString (:778-806): the string form of a
+     * non-string value — references as "@<data>", attributes as "?<data>",
+     * colors as "#<hex>", ints as decimal, floats/dimensions/fractions in
+     * their printed forms. TypedArray.getString rides this for a kept
+     * reference whose target is not a string (the TextView ctor's
+     * nonFontReference probe must survive, not throw). */
+    std::string coerceToString() const;
     // AOSP android.util.TypedValue has no factory from the native Res_value —
     // the fill happens in the JNI glue, not in this class. The CDROID glue
     // lives at the TypedArray StyledAttr boundary (typedarray.cc).
@@ -84,7 +92,7 @@ public:
 };
 
 // Convert a (unit, value) pair to pixels. Faithful to AOSP TypedValue.applyDimension.
-float applyDimension(int unit, float value, const DisplayMetrics& metrics);
+CDROID_PUBLIC_API float applyDimension(int unit, float value, const DisplayMetrics& metrics);   // free function: class attr does not reach
 
 } // namespace cdroid
 #endif // __ANDROIDFW_TYPEDVALUE_H__

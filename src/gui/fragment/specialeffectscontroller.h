@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SPECIALEFFECTSCONTROLLER_H__
 #define __SPECIALEFFECTSCONTROLLER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx SpecialEffectsController (simplified: Animation + Transition, no Animator/seek).
  * Per-container effect queue: collects Operations, lets the default subclass pick Animation vs
@@ -51,7 +52,7 @@ void scheduleViewReclaim(ViewGroup* cont, View* view, Fragment* fragment,
                          std::weak_ptr<bool> fragAlive, std::weak_ptr<bool> ctrlAlive,
                          std::function<void()> hook = {}, bool soleOwner = false);
 
-class SpecialEffectsController{
+class CDROID_PUBLIC_API SpecialEffectsController{
 public:
     class Effect; // forward (defined below Operation)
     class Operation{
@@ -119,7 +120,7 @@ public:
     std::shared_ptr<bool> getAlive() const { return mAlive; }
     // Park an exit view (already hidden GONE by the caller) to be freed once the sibling clone truly
     // ends. reclaimDeferredExitViews() detaches + deletes every parked view.
-    void deferExitViewDelete(View* v);
+    void deferExitViewDelete(View* v, Fragment* f, const std::weak_ptr<bool>& fragmentAlive);
     void reclaimDeferredExitViews();
 
 private:
@@ -129,12 +130,22 @@ private:
     // does not drain mEffects, so an Animation REMOVED op whose onAnimationEnd post is still pending
     // would be freed while that post still references it).
     void trimCompletedOperations();
-    // Exit views kept alive (GONE, still parented) because a sibling Transition clone still
-    // dereferences them in CALLBACK_ANIMATION after their own legacy anim ended. Freed by
-    // reclaimDeferredExitViews() at clone-end (TransitionEffect listener, alive-guarded). NOT freed
-    // at forceCompleteAll/destroy — the view stays GONE in the container and ~ViewGroup reclaims it,
-    // avoiding a free-while-clone-still-runs UAF.
-    std::vector<View*> mLingeryExitViews;
+    // Exit views kept alive (GONE, off-tree — the enqueue site detaches them from the
+    // container first, so ~ViewGroup can never reach them) because a sibling Transition
+    // clone still dereferences them in CALLBACK_ANIMATION after their own legacy anim
+    // ended. Freed by reclaimDeferredExitViews() at clone-end (TransitionEffect listener,
+    // alive-guarded) — that listener is the ONLY deleter: once the controller dies with
+    // its container (quit-time teardown) nobody flushes this queue. Each entry carries
+    // its owning fragment (+alive handle): performDestroyView is deferred on this path,
+    // so the fragment's mView slot may still point at the parked tree — the reclaim
+    // clears the slot or a later ~Fragment derefs freed memory (empirically: app-exit
+    // drain ordering, SubBFragment crash).
+    struct DeferredExitView {
+        View* view;
+        Fragment* fragment;
+        std::weak_ptr<bool> fragmentAlive;
+    };
+    std::vector<DeferredExitView> mLingeryExitViews;
 
 protected:
     void processStart(std::vector<Operation*>& ops);
@@ -151,11 +162,14 @@ protected:
 };
 
 // Operation tied to a FragmentStateManager; on complete it re-enters the FSM (androidx bridge).
-class FragmentStateManagerOperation : public SpecialEffectsController::Operation{
+class CDROID_PUBLIC_API FragmentStateManagerOperation : public SpecialEffectsController::Operation{
 public:
     FragmentStateManagerOperation(State finalState, LifecycleImpact impact, Fragment* fragment,
                                  SpecialEffectsController* controller, FragmentStateManager* fsm);
     void complete() override;
+    // The originating FSM — carries the resolved shared-element mapping for
+    // the entering fragment (consumed by the SEC default effect).
+    FragmentStateManager* getFSM() const { return mFSM; }
 private:
     FragmentStateManager* mFSM;
 };

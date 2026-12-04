@@ -7,6 +7,7 @@
 
 #ifndef __KPLOTPOINT_H__
 #define __KPLOTPOINT_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <core/rect.h>
@@ -22,7 +23,7 @@ namespace cdroid{
  * bar-widths are omitted, then the widths will be set automatically,
  * based on the halfway-mark between adjacent points.
  */
-class PlotPoint{
+class CDROID_PUBLIC_API PlotPoint{
     friend class PlotObject;
 public:
     /**

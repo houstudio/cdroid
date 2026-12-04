@@ -1,5 +1,6 @@
 #include <cdroid.h>
 #include <cdlog.h>
+using namespace cdroid;
 
 View* createClockView(const std::string&bgres,int num,...){
     View*v=new View(&App::getInstance());

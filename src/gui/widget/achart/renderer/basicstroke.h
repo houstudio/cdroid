@@ -15,13 +15,14 @@
  */
 #ifndef __BASIC_STROKE_H__
 #define __BASIC_STROKE_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <cairomm/context.h>
 namespace cdroid{
 /**
  * A descriptor for the stroke style.
  */
-class BasicStroke{
+class CDROID_PUBLIC_API BasicStroke{
 public:
     /** The solid line style. */
     static const BasicStroke* const SOLID;// = new BasicStroke(Cairo::Context::LineCap::BUTT, Cairo::Context::LineJoin::MITER, 4,{}, 0);

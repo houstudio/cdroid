@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __TOUCH_DELEGATE_H__
 #define __TOUCH_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <view/motionevent.h>
 namespace cdroid{
 class View;
-class TouchDelegate {
+class CDROID_PUBLIC_API TouchDelegate {
 private:
     /**
      * View that should receive forwarded touch events

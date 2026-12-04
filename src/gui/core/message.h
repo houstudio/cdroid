@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __OS_MESSAGE_H__
 #define __OS_MESSAGE_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <mutex>
 #include <core/callbackbase.h>
@@ -39,7 +40,7 @@ class Handler; // cdroid::Handler (Java model); Message.target points at it
  * mSendingThreadName / sendingUid / workSourceUid / replyTo (Messenger) are not ported (they need
  * system-server/binder).
  */
-class Message{
+class CDROID_PUBLIC_API Message{
 public:
     // Message.java:128-134
     static constexpr int FLAG_IN_USE = 1 << 0;

@@ -37,6 +37,14 @@ static SpecialEffectsController::Operation::State visibilityToState(int vis){
 }
 
 SpecialEffectsController::~SpecialEffectsController(){
+    // Flush the parked exit views FIRST: off-tree at enqueue, this dtor is
+    // the last moment anything can free them (the clone-end listener was
+    // ctrlAlive-guarded and dies with this controller — at quit teardown
+    // nothing else ever runs it; vg deskclock 860-step arm: the 47.6KB
+    // TimerItem/AutoSizingTextView/InsetDrawable cluster). Freeing here is
+    // the safe case the forceCompleteAll note excludes: ctrlAlive expiring
+    // means no clone will ever dereference these views again.
+    reclaimDeferredExitViews();
     for(Operation* op : mPendingOperations) delete op;
     for(Operation* op : mRunningOperations) delete op;
     for(Operation* op : mCompletedOperations) delete op;
@@ -61,7 +69,12 @@ void SpecialEffectsController::enqueue(Operation::State finalState, Operation::L
     if(!f) return;
     Operation* op = new FragmentStateManagerOperation(finalState, impact, f, this, fsm);
     // On completion: retire from running into completed (owned by this controller for dtor).
-    op->addCompletionListener([this, op](){
+    // Alive-gate the raw this/op captures: the controller dtor deletes every op in
+    // its three vectors, so a completion firing after controller destruction (a late
+    // effect-end post) must not touch either (the 17.8h crash family lesson).
+    std::weak_ptr<bool> ctrlAlive = mAlive;
+    op->addCompletionListener([this, op, ctrlAlive](){
+        if (ctrlAlive.expired()) return;
         auto& running = mRunningOperations;
         running.erase(std::remove(running.begin(), running.end(), op), running.end());
         mCompletedOperations.push_back(op);
@@ -110,8 +123,12 @@ void SpecialEffectsController::trimCompletedOperations(){
         mCompletedOperations.end());
 }
 
-void SpecialEffectsController::deferExitViewDelete(View* v){
-    if(v) mLingeryExitViews.push_back(v);
+void SpecialEffectsController::deferExitViewDelete(View* v, Fragment* f,
+                                                    const std::weak_ptr<bool>& fragmentAlive){
+    // The caller captures the flag while the fragment is provably alive: AnimationEffect's
+    // posted end-lambda parks the view AFTER hook() may already have deleted the fragment
+    // (reclaimFragment), so reading f->mAliveFlag here would be a UAF (review 1004).
+    if(v) mLingeryExitViews.push_back({v, f, fragmentAlive});
 }
 
 // Rapidly switching fragment pages can reach the deferred exit-view delete
@@ -196,7 +213,15 @@ void SpecialEffectsController::reclaimDeferredExitViews(){
     // Detach + free every parked exit view. Called from a Transition clone's true end (addListener
     // in TransitionEffect::onCommit, guarded by the controller's alive-handle) — by then no clone
     // ObjectAnimator derefs these views anymore, so freeing is safe.
-    for(View* v : mLingeryExitViews){
+    for(const DeferredExitView& entry : mLingeryExitViews){
+        View* v = entry.view;
+        // Clear the owning fragment's mView slot FIRST: performDestroyView is deferred on this
+        // path, so the slot may still point at the parked tree, and a later ~Fragment's
+        // last-resort reclaim would dereference the freed memory.
+        std::shared_ptr<bool> fragmentAlive = entry.fragmentAlive.lock();
+        if(fragmentAlive && *fragmentAlive && entry.fragment){
+            if(entry.fragment->mView == v) entry.fragment->mView = nullptr;
+        }
         endAnimatorsOver(v);
         endTransitionsOver(v);
         if(v->getParent()) v->getParent()->removeView(v);

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __BARCODE_VIEW_H__
 #define __BARCODE_VIEW_H__
+#include <core/cdroidefs.h>
 
 #include <view/view.h>
 #include <string>
@@ -25,7 +26,7 @@
 #endif
 
 namespace cdroid{
-class BarcodeView:public View{
+class CDROID_PUBLIC_API BarcodeView:public View{
 public:
     enum BorderType{NO_BORDER=0, TOP=1 , BIND=2, BOX=4};
     enum AspectRatioMode{IgnoreAspectRatio=0, KeepAspectRatio=1, CenterBarCode=2};

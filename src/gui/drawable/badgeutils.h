@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __BADGE_UTILS_H__
 #define __BADGE_UTILS_H__
+#include <core/cdroidefs.h>
 #include <drawable/badgedrawable.h>
 namespace cdroid{
 class Toolbar;
-class BadgeUtils {
+class CDROID_PUBLIC_API BadgeUtils {
 private:
     BadgeUtils()=default;
 public:

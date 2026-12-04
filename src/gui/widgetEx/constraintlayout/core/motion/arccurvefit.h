@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_ARC_CURVE_FIT_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_ARC_CURVE_FIT_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <vector>
@@ -34,7 +35,7 @@
 
 namespace cdroid {
 
-class ArcCurveFit : public CurveFit {
+class CDROID_PUBLIC_API ArcCurveFit : public CurveFit {
   public:
     static const int ARC_START_LINEAR     = 0;
     static const int ARC_START_VERTICAL   = 1;

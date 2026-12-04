@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CONSTRAINT_WIDGET_CONTAINER_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CONSTRAINT_WIDGET_CONTAINER_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -39,7 +40,7 @@
 
 namespace cdroid {
 
-class ConstraintWidgetContainer : public WidgetContainer {
+class CDROID_PUBLIC_API ConstraintWidgetContainer : public WidgetContainer {
   public:
     ConstraintWidgetContainer();
     ConstraintWidgetContainer(int x, int y, int width, int height);

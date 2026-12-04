@@ -1,6 +1,7 @@
 #include <cdroid.h>
 #include <widget/simplemonthview.h>
 #include <pagetransformers.h>
+using namespace cdroid;
 static int mPageCount=5;
 class MyPageAdapter:public PagerAdapter{
 public:

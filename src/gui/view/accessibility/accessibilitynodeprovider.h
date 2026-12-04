@@ -1,9 +1,10 @@
 #ifndef __ACCESSIBILITY_NODE_PROVIDER_H__
 #define __ACCESSIBILITY_NODE_PROVIDER_H__
+#include <core/cdroidefs.h>
 #include <core/parcel.h>
 namespace cdroid{
 class AccessibilityNodeInfo;
-class AccessibilityNodeProvider {
+class CDROID_PUBLIC_API AccessibilityNodeProvider {
 public:
     /**
      * The virtual id for the hosting View.

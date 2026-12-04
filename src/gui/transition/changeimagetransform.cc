@@ -16,6 +16,8 @@
 #include <animation/valueanimator.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeImageTransform, "android.transition.ChangeImageTransform");
+
 
 namespace {
 
@@ -68,7 +70,7 @@ void ChangeImageTransform::captureValues(TransitionValues& transitionValues) {
     if (scaleType == ScaleType::FIT_XY && drawableWidth > 0 && drawableHeight > 0) {
         float scaleX = (float)bounds.width / drawableWidth;
         float scaleY = (float)bounds.height / drawableHeight;
-        matrix = Cairo::Matrix(); // identity
+        matrix = Cairo::identity_matrix();   // Cairo::Matrix() default-ctor is UNINITIALIZED
         matrix.scale(scaleX, scaleY); // setScale (post-multiply from identity)
     } else {
         matrix = imageView->getImageMatrix();

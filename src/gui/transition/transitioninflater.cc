@@ -16,6 +16,7 @@
 #include <transition/autotransition.h>
 #include <transition/changebounds.h>
 #include <transition/changeclipbounds.h>
+#include <transition/changetransform.h>
 #include <transition/changeimagetransform.h>
 #include <transition/changescroll.h>
 #include <transition/crossfade.h>
@@ -74,29 +75,61 @@ Transition* TransitionInflater::createTransitionFromXml(XmlPullParser& parser, T
             transition = new AutoTransition(mContext, &parser);
         } else if (name == "recolor") {
             transition = new Recolor(mContext, &parser);
+        } else if (name == "changeTransform") {
+            transition = new ChangeTransform(mContext, &parser);
         } else if (name == "changeScroll") {
             transition = new ChangeScroll(mContext, &parser);
         } else if (name == "transitionSet") {
             transition = new TransitionSet(mContext, &parser);
         } else if (name == "transition") {
-            // android: createCustom(attrs, Transition.class, "transition") via reflection.
-            LOGE("TransitionInflater: custom <transition class=\"...\"> not supported (no reflection).");
-            throw std::runtime_error("Custom transition class not supported in CDROID; build in code.");
+            // android: createCustom(attrs, Transition.class, "transition") via
+            // reflection; the no-reflection stand-in is the ClassLoader registry
+            // (same shape as LayoutInflater's widget table). Upstream keys the
+            // FQCN from the "class" attribute; a bare class name folds to the
+            // android.transition package (RecyclerView::getFullClassName idiom).
+            const std::string className = parser.getAttributeValue("", "class");
+            if (className.empty()) {
+                throw std::runtime_error("transition tag must have a 'class' attribute");
+            }
+            auto& registry = ClassLoader<Transition, Context*, AttributeSet*>::instance();
+            registry.setPackagePrefix("android.transition.");
+            Transition* custom = registry.createRaw(className, mContext, &parser);
+            if (custom == nullptr) {
+                throw std::runtime_error("Could not instantiate Transition class "
+                        + className + " (not registered? use REGISTER_TRANSITION)");
+            }
+            transition = custom;
         } else if (name == "targets") {
             getTargetIds(parser, parent);
             continue;
         } else if (name == "arcMotion") {
             if (parent != nullptr) {
                 parent->setPathMotion(new ArcMotion(mContext, &parser));
-            }
+            }   // else: borrowed-root contract (pathMotion branch) — never leak
             continue;
         } else if (name == "pathMotion") {
-            LOGE("TransitionInflater: custom <pathMotion class=\"...\"> not supported (no reflection).");
-            throw std::runtime_error("Custom pathMotion class not supported in CDROID.");
+            // android: createCustom(attrs, PathMotion.class, "pathMotion")
+            const std::string className = parser.getAttributeValue("", "class");
+            if (className.empty()) {
+                throw std::runtime_error("pathMotion tag must have a 'class' attribute");
+            }
+            auto& registry = ClassLoader<PathMotion, Context*, AttributeSet*>::instance();
+            registry.setPackagePrefix("android.transition.");
+            PathMotion* custom = registry.createRaw(className, mContext, &parser);
+            if (custom == nullptr) {
+                throw std::runtime_error("Could not instantiate PathMotion class "
+                        + className + " (not registered? use REGISTER_PATHMOTION)");
+            }
+            if (parent != nullptr) {
+                parent->setPathMotion(custom);
+            } else {
+                delete custom;
+            }
+            continue;
         } else if (name == "patternPathMotion") {
             if (parent != nullptr) {
                 parent->setPathMotion(new PatternPathMotion(mContext, &parser));
-            }
+            }   // else: borrowed-root contract (pathMotion branch) — never leak
             continue;
         } else {
             throw std::runtime_error("Unknown scene name: " + name);
@@ -184,14 +217,22 @@ void TransitionInflater::loadTransition(const AttributeSet& attrs, ViewGroup* sc
     const int transitionId = a->getResourceId(internal::R::styleable::TransitionManager_transition, -1);
     const int fromId = a->getResourceId(internal::R::styleable::TransitionManager_fromScene, -1);
     const int toId = a->getResourceId(internal::R::styleable::TransitionManager_toScene, -1);
-    (void)fromId;
     if (transitionId >= 0 && toId >= 0) {
         Transition* transition = inflateTransition(transitionId);
         if (transition != nullptr) {
-            // toScene/fromScene are layout resources; the Scene layoutId path is stubbed, so a
-            // plain Scene(sceneRoot) stands in for toScene. Best-effort.
-            Scene* toScene = new Scene(sceneRoot);
-            tm->setTransition(toScene, transition);
+            /* AOSP TransitionInflater.java:327-340: both scenes come from the
+             * getSceneForLayout FACTORY (the root's SparseArray cache), so the
+             * registration and every later lookup key on the SAME Scene
+             * object — the identity the manager's ArrayMap keys on. A bare
+             * new Scene(sceneRoot) registered and never matched anything. */
+            Scene* fromScene = (fromId < 0) ? nullptr
+                    : Scene::getSceneForLayout(sceneRoot, fromId, mContext);
+            Scene* toScene = Scene::getSceneForLayout(sceneRoot, toId, mContext);
+            if (fromScene == nullptr) {
+                tm->setTransition(toScene, transition);
+            } else {
+                tm->setTransition(fromScene, toScene, transition);
+            }
         }
     }
 }

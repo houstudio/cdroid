@@ -1,9 +1,20 @@
 #include <content/i18nbridge.h>
 
-#ifdef ENABLE_I18N
 #include <content/i18n/number_format.h>
 #include <content/i18n/measure_format.h>
+#include <content/i18n/week_info.h>
+#include <content/i18n/data_resource.h>
+#include <content/i18n/str_util.h>
+#include <content/asset.h>
+#include <core/context.h>
+#include <porting/cdlog.h>
 #include <cctype>
+#include <cstring>
+#include <list>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <vector>
 
 namespace cdroid {
 
@@ -11,6 +22,49 @@ i18n::LocaleInfo I18nBridge::toLocaleInfo(const Locale& locale)
 {
     i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
     return i18n::LocaleInfo::ForLanguageTag(locale.toLanguageTag().c_str(), status);
+}
+
+// --- per-locale engine cache -------------------------------------------
+// A UI cycles through a handful of locales (1-3 typically; a picker with
+// previews stays under 8). Bounded LRU per the house rule against
+// unbounded caches; entries are shared_ptr so an in-flight caller always
+// outlives an eviction.
+namespace {
+constexpr size_t kLocaleResourceCacheMax = 8;
+
+using LocaleResourceEntry =
+        std::pair<const std::string, std::shared_ptr<const I18nBridge::LocaleResource>>;
+std::mutex gLocaleResourceMutex;
+std::list<LocaleResourceEntry> gLocaleResourceLru;                        // front = MRU
+std::map<std::string, std::list<LocaleResourceEntry>::iterator> gLocaleResourceIndex;
+} // namespace
+
+I18nBridge::LocaleResource::LocaleResource(const Locale& locale)
+    : info(I18nBridge::toLocaleInfo(locale)), resource(&info) {
+    valid = resource.Init();
+}
+
+std::shared_ptr<const I18nBridge::LocaleResource> I18nBridge::obtainLocaleResource(
+        const Locale& locale) {
+    // One tag string per call is the only steady-state allocation this adds
+    // (Locale::toLanguageTag builds it fresh); the pair it keys replaces a
+    // dozen-plus allocations plus Init()'s extraction work.
+    const std::string tag = locale.toLanguageTag();
+    std::lock_guard<std::mutex> lock(gLocaleResourceMutex);
+    auto it = gLocaleResourceIndex.find(tag);
+    if (it != gLocaleResourceIndex.end()) {
+        gLocaleResourceLru.splice(gLocaleResourceLru.begin(), gLocaleResourceLru, it->second);
+        return it->second->second;
+    }
+    auto entry = std::make_shared<const LocaleResource>(locale);
+    if (!entry->valid) return nullptr;   // engine has no data: caller keeps its fallback
+    gLocaleResourceLru.push_front({tag, entry});
+    gLocaleResourceIndex[tag] = gLocaleResourceLru.begin();
+    if (gLocaleResourceLru.size() > kLocaleResourceCacheMax) {
+        gLocaleResourceIndex.erase(gLocaleResourceLru.back().first);
+        gLocaleResourceLru.pop_back();
+    }
+    return entry;
 }
 
 namespace {
@@ -136,5 +190,205 @@ std::string I18nBridge::measureUnitShort(const Locale& locale, int value, const 
     return out;
 }
 
+bool I18nBridge::weekDataFor(const Locale& locale, int& firstDayOfWeek, int& minimalDaysInFirstWeek)
+{
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    // (WeekInfo's getters are non-const in the vendored engine.)
+    i18n::WeekInfo week(info, status);
+    if (status != i18n::I18nStatus::ISUCCESS) return false;
+    const int fd = week.GetFirstDayOfWeek();
+    const int md = week.GetMinimalDaysInFirstWeek();
+    if (fd < 1 || fd > 7 || md < 1 || md > 7) return false;
+    firstDayOfWeek = fd;
+    minimalDaysInFirstWeek = md;
+    return true;
+}
+
+void I18nBridge::percentAffixes(const Locale& locale, std::string& prefix, std::string& suffix)
+{
+    prefix.clear();
+    suffix.clear();
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    i18n::DataResource resource(&info);
+    if (!resource.Init() || status != i18n::I18nStatus::ISUCCESS) return;
+    char* numberFormat = resource.GetString(i18n::DataResourceType::NUMBER_FORMAT);
+    if (numberFormat == nullptr || std::strlen(numberFormat) == 0) return;
+    const std::string pattern = i18n::Parse(numberFormat, 1);   // the percent pattern
+    if (pattern.empty()) return;
+    // The digit-pattern skeleton chars (CLDR pattern syntax); the runs
+    // outside them at the ends are the localized affixes.
+    const auto isPatternChar = [](char c) {
+        return c == '#' || c == '0' || c == ',' || c == '.';
+    };
+    size_t b = 0;
+    while (b < pattern.size() && !isPatternChar(pattern[b])) ++b;
+    prefix = pattern.substr(0, b);
+    size_t k = pattern.size();
+    while (k > b && !isPatternChar(pattern[k - 1])) --k;
+    suffix = pattern.substr(k);
+}
+
+bool I18nBridge::relativeDaysFor(const Locale& locale, std::string& beforeYesterday,
+        std::string& yesterday, std::string& today, std::string& tomorrow,
+        std::string& afterTomorrow)
+{
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    i18n::DataResource resource(&info);
+    if (!resource.Init() || status != i18n::I18nStatus::ISUCCESS) return false;
+    char* pool = resource.GetString(i18n::DataResourceType::RELATIVE_DAYS);
+    if (pool == nullptr || std::strlen(pool) == 0) return false;
+    // Slots: yesterday/today/tomorrow (±1/0, always present on a live row)
+    // and the ±2 tail (beforeYesterday/afterTomorrow — may be empty).
+    yesterday = i18n::Parse(pool, 0);
+    today = i18n::Parse(pool, 1);
+    tomorrow = i18n::Parse(pool, 2);
+    beforeYesterday = i18n::Parse(pool, 3);
+    afterTomorrow = i18n::Parse(pool, 4);
+    return !(yesterday.empty() || today.empty() || tomorrow.empty());
+}
+
+bool I18nBridge::currencyFor(const Locale& locale, std::string& code,
+        std::string& symbol, std::string& pattern)
+{
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    i18n::DataResource resource(&info);
+    if (!resource.Init() || status != i18n::I18nStatus::ISUCCESS) return false;
+    char* pool = resource.GetString(i18n::DataResourceType::CURRENCY);
+    if (pool == nullptr || std::strlen(pool) == 0) return false;
+    code = i18n::Parse(pool, 0);
+    symbol = i18n::Parse(pool, 1);
+    pattern = i18n::Parse(pool, 2);
+    return !(code.empty() || symbol.empty() || pattern.empty());
+}
+
+void I18nBridge::currencyAffixes(const Locale& locale, std::string& prefix, std::string& suffix)
+{
+    prefix.clear();
+    suffix.clear();
+    std::string code, symbol, pattern;
+    if (!currencyFor(locale, code, symbol, pattern)) return;
+    // Split the affixes off the RAW pattern first (java.text treats them as
+    // structural parts), then substitute the currency sign (U+00A4, UTF-8
+    // "\xC2\xA4") inside the affix strings — symbols may themselves contain
+    // pattern characters (mk "ден.", ar "ج.م."), which a post-substitution
+    // scan would truncate at.
+    const auto isPatternChar = [](char c) {
+        return c == '#' || c == '0' || c == ',' || c == '.';
+    };
+    size_t b = 0;
+    while (b < pattern.size() && !isPatternChar(pattern[b])) ++b;
+    prefix = pattern.substr(0, b);
+    size_t k = pattern.size();
+    while (k > b && !isPatternChar(pattern[k - 1])) --k;
+    suffix = pattern.substr(k);
+    const std::string currencySign = "\xC2\xA4";
+    const auto substitute = [&](std::string& affix) {
+        size_t at = 0;
+        while ((at = affix.find(currencySign, at)) != std::string::npos) {
+            affix.replace(at, currencySign.size(), symbol);
+            at += symbol.size();
+        }
+    };
+    substitute(prefix);
+    substitute(suffix);
+}
+
+std::string I18nBridge::measureUnitWide(const Locale& locale, int value, const char* unit)
+{
+    // Coverage gate: the WIDE pool only carries the mined locale set; for
+    // anything else the engine silently falls back to the DEFAULT (en) row
+    // with the REQUESTING locale's plural rules — English words in wrong
+    // slots ("1 hours"). Return "" so callers take their own fallback.
+    static const char* const kMined[] = {"en", "en-US", "zh", "zh-Hans", "zh-Hans-CN",
+                                         "zh-Hant", "fr", "fr-FR", "ru", "ru-RU",
+                                         "ja", "ko"};
+    const std::string tag = locale.toLanguageTag();
+    bool covered = false;
+    for (const char* m : kMined) {
+        if (tag == m || tag.rfind(std::string(m) + "-", 0) == 0) { covered = true; break; }
+    }
+    if (!covered) return std::string();
+
+    /* Script inference, zh family (the engine does none of its own): the
+     * pool's zh-TW/zh-HK/zh-MO rows carry the Hant script bit in their
+     * config masks, but a script-less Locale("zh","TW") builds a mask
+     * WITHOUT the script field — the exact-mask lookup misses, and
+     * GetFallbackMask's script==nullptr arm falls back to the BARE zh row
+     * (Hans data): zh-TW formatted in simplified Chinese. The same region
+     * family table measureJoin uses decides the script; forLanguageTag
+     * parses it, so the engine's mask lands on the Hant row. zh with no
+     * region keeps the bare-zh (Hans) row — the miner mirrors it on
+     * purpose (zh == zh-Hans). */
+    Locale effective = locale;
+    const std::string lang = locale.getLanguage();
+    if (lang == "zh" && locale.getScript().empty()) {
+        const std::string& region = locale.getCountry();
+        if (region == "TW" || region == "HK" || region == "MO") {
+            effective = Locale::forLanguageTag("zh-Hant-" + region);
+        }
+    }
+
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(effective);
+    i18n::MeasureFormat engine(info, status);
+    if (status != 0) return std::string();
+    std::string unitStr(unit);
+    const std::string out = engine.Format(value, unitStr, status, i18n::MEASURE_LONG);
+    if (status != 0 || out.empty()) return std::string();
+    return out;
+}
+
+std::string I18nBridge::measureJoin(const Locale& locale, size_t index, size_t count)
+{
+    // AOSP hands all measures to MeasureFormat.formatMeasures, which joins
+    // through the locale's CLDR unit-list pattern. ICU-measured joins for
+    // the mined set (host ICU 70.1, ListFormatter UNITS/WIDE of 1h 2m 3s):
+    //   en    "1 hour, 2 minutes, 3 seconds"    (", " everywhere)
+    //   fr    "1 heure, 2 minutes et 3 secondes" (", " + " et " before the last)
+    //   ru    "1 час 2 минуты 3 секунды"        (" ")
+    //   zh    "1小时2分钟3秒钟" (Hans: "")  /  zh-Hant "1 小時 2 分鐘 3 秒鐘" (" ")
+    //   ja    "1 時間 2 分 3 秒"                 (" ")
+    //   ko    "1시간 2분 3초"                    (" ")
+    // Not covered → the caller falls back with the words (Chronometer's
+    // H:MM:SS). zh is script-split by region (TW/HK/MO are the Hant family).
+    const std::string lang = locale.getLanguage();
+    if (lang == "fr") return (index + 1 == count) ? std::string() : (index + 2 == count ? " et " : ", ");
+    if (lang == "zh") {
+        const std::string& region = locale.getCountry();
+        if (region == "TW" || region == "HK" || region == "MO") return " ";
+        return std::string();
+    }
+    if (lang == "ja" || lang == "ko" || lang == "ru") return " ";
+    if (lang == "en") return ", ";
+    return std::string();
+}
+
+void I18nBridge::setDataResource(Context* context, int resId)
+{
+    static int sFedResId = 0;
+    if (context == nullptr) return;
+    if (resId != 0 && sFedResId == resId) return;   // same resource: no-op
+    Asset* asset = context->openRawResource(resId);
+    if (asset == nullptr) {
+        LOGW("i18n raw resource 0x%08x not found — falling back to the "
+             "./i18n.dat sidecar", resId);
+        return;
+    }
+    // Bridge-owned, process-lifetime copy: DataResource::SetData keeps the
+    // pointer (no engine-side copy), so it must outlive every format call —
+    // including the late window teardown after ~App.
+    static std::vector<char> buffer;
+    const char* base = static_cast<const char*>(asset->getBuffer(false));
+    buffer.assign(base, base + asset->getLength());
+    delete asset;   // caller-owned
+    if (buffer.empty()) return;
+    i18n::DataResource::SetData(buffer.data(), buffer.size());
+    sFedResId = resId;
+    LOGD("i18n.dat from pak: %zu bytes (buffer-based)", buffer.size());
+}
+
 } // namespace cdroid
-#endif // ENABLE_I18N

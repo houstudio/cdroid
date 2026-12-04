@@ -12,7 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="180dp"
         android:scaleType="centerCrop"
-        android:src="@mipmap/topinfo_ban_bg" />
+        android:src="@drawable/topinfo_ban_bg" />
 
     <!--<LinearLayout-->
     <!--android:id="@+id/item1"-->
@@ -37,7 +37,7 @@
     <!--android:layout_centerVertical="true"-->
     <!--android:layout_marginLeft="10dp"-->
     <!--android:layout_marginRight="10dp"-->
-    <!--android:src="@mipmap/topmenu_icn_skin" />-->
+    <!--android:src="@drawable/topmenu_icn_skin" />-->
 
     <!--<TextView-->
     <!--android:layout_width="wrap_content"-->
@@ -76,7 +76,7 @@
     <!--android:layout_height="30dp"-->
     <!--android:layout_marginLeft="10dp"-->
     <!--android:layout_marginRight="10dp"-->
-    <!--android:src="@mipmap/topmenu_icn_time" />-->
+    <!--android:src="@drawable/topmenu_icn_time" />-->
 
     <!--<TextView-->
     <!--android:layout_width="wrap_content"-->
@@ -103,7 +103,7 @@
     <!--android:layout_marginLeft="10dp"-->
     <!--android:layout_centerVertical="true"-->
     <!--android:layout_marginRight="10dp"-->
-    <!--android:src="@mipmap/topmenu_icn_cloud" />-->
+    <!--android:src="@drawable/topmenu_icn_cloud" />-->
 
     <!--<TextView-->
     <!--android:layout_width="wrap_content"-->

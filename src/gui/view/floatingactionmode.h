@@ -8,6 +8,7 @@
  *********************************************************************************/
 #ifndef __FLOATING_ACTION_MODE_H__
 #define __FLOATING_ACTION_MODE_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <functional>
 #include <view/actionmode.h>
@@ -20,7 +21,7 @@ class MenuInflater;
 class MenuItem;
 class FloatingToolbar;
 
-class FloatingActionMode : public ActionMode {
+class CDROID_PUBLIC_API FloatingActionMode : public ActionMode {
 public:
     FloatingActionMode(Context* context, const ActionMode::Callback& callback,
                        View* originatingView);

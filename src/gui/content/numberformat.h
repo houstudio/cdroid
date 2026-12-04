@@ -1,5 +1,6 @@
 #ifndef __NUMBER_FORMAT_H__
 #define __NUMBER_FORMAT_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <content/Locale.h>
 #include <sstream>
@@ -19,7 +20,7 @@ namespace cdroid {
 // and fail to find the type.
 namespace i18n { class NumberFormat; }
 
-class NumberFormat {
+class CDROID_PUBLIC_API NumberFormat {
 protected:
     int fMinimumIntegerDigits = 1;
     int fMaximumIntegerDigits = INT_MAX;
@@ -32,6 +33,10 @@ protected:
     std::string fDecimalSeparator = ".";
     std::string fGroupingSeparator = ",";
     int fMultiplier = 1;
+    /* DecimalFormat-style literal affixes (percent instances carry the
+       localized "%" — see getPercentInstance). */
+    std::string fPositivePrefix;
+    std::string fPositiveSuffix;
     bool fParseIntegerOnly = false;
     // The locale this formatter was built for (java factories use the
     // default locale) and the lazily-built engine formatter behind format():
@@ -92,6 +97,8 @@ public:
 protected:
     std::string applyGrouping(const std::string& input) const;
     static void applyLocaleSeparators(NumberFormat* nf, const Locale& inLocale);
+    // DecimalFormat-style literal affixes from the CLDR percent pattern.
+    static void applyPercentAffixes(NumberFormat* nf, const Locale& inLocale);
     // Pre-format() engine setup; false when i18n is off/failed (manual path).
     bool ensureEngine() const;
     // The pre-engine hand-rolled algorithm (fallback + DecimalFormat reuse).
@@ -100,7 +107,7 @@ protected:
     std::string padIntegerDigits(const std::string& s) const;
 };
 
-class DecimalFormat : public NumberFormat {
+class CDROID_PUBLIC_API DecimalFormat : public NumberFormat {
 public:
     enum RoundingMode {
         HALF_UP,
@@ -118,6 +125,10 @@ private:
     std::string fPositivePrefix;
     std::string fPositiveSuffix;
     std::string fNegativePrefix;
+    /* Scientific-notation subpattern ("0.##E0"): mantissa normalization +
+       exponent digit width. */
+    bool fUseScientific = false;
+    int fExponentDigits = 1;
     std::string fNegativeSuffix;
     std::string fPattern;
     

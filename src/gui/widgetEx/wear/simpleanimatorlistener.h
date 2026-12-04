@@ -17,6 +17,7 @@
 */
 #ifndef __WEAR_SIMPLE_ANIMATOR_LISTENER_H__
 #define __WEAR_SIMPLE_ANIMATOR_LISTENER_H__
+#include <core/cdroidefs.h>
 #include <animation/animator.h>
 namespace cdroid{
 
@@ -30,7 +31,7 @@ namespace cdroid{
  *  need, exactly like the upstream adapter. The inherited hooks are public and may
  *  be reassigned directly (lambda style); that replaces the forwarding for that
  *  one event, so prefer subclassing when the cancel/complete bookkeeping matters. */
-class SimpleAnimatorListener: public Animator::AnimatorListener {
+class CDROID_PUBLIC_API SimpleAnimatorListener: public Animator::AnimatorListener {
 private:
     bool mWasCanceled;
 public:

@@ -13,9 +13,10 @@ include_directories(
 )
 aux_source_directory(./ DEMO_SRCS)
 link_directories(${CMAKE_BINARY_DIR}/lib)
-add_executable(widgetsDemo ${DEMO_SRCS})
+# payload .so on Android, executable elsewhere; links cdroid either way
+add_cdroid_executable(widgetsDemo ${DEMO_SRCS})
 
-CreatePAK(widgetsDemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/widgetsDemo.pak ${PROJECT_SOURCE_DIR}/R.h EMBED_EXE)
+CreatePAK(widgetsDemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/widgetsDemo.pak ${PROJECT_SOURCE_DIR}/R.h RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
 
 message("widgetsDemo: CDROID_LIBRARIES=${CDROID_LIBRARIES} CDROID_INCLUDE_DIRS=${CDROID_INCLUDE_DIRS}")
 target_link_libraries(widgetsDemo PRIVATE cdroid)

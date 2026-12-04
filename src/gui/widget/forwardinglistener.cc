@@ -24,24 +24,62 @@ ForwardingListener::ForwardingListener(View* src){
     mSrc = src;
     mForwarding = false;
     src->setLongClickable(true);
-    View::OnAttachStateChangeListener scl;
-    scl.onViewAttachedToWindow  = [this](View&v){onViewAttachedToWindow(v);};
-    scl.onViewDetachedFromWindow= [this](View&v){onViewDetachedFromWindow(v);};
-    src->addOnAttachStateChangeListener(scl);
+    /* AOSP's ForwardingListener implements OnAttachStateChangeListener
+     * itself (this IS the listener, removed in onViewDetachedFromWindow).
+     * The port wraps the callbacks — they must live in a MEMBER so the
+     * registration keeps a matchable identity: the previous local
+     * temporary carried a one-shot mID nobody could ever remove
+     * (+93 stranded copies per sweep, 11-05 attach13 ledger). */
+    mAttachStateListener.onViewAttachedToWindow  = [this](View&v){onViewAttachedToWindow(v);};
+    mAttachStateListener.onViewDetachedFromWindow= [this](View&v){onViewDetachedFromWindow(v);};
+    src->addOnAttachStateChangeListener(mAttachStateListener);
 
     mScaledTouchSlop = ViewConfiguration::get(src->getContext()).getScaledTouchSlop();
     mTapTimeout = ViewConfiguration::getTapTimeout();
-    mDisallowIntercept =[this](){
+    /* AOSP's two inner Runnables pin the SOURCE view for GC while they sit in
+     * its queue (ForwardingListener.java:60-110); the no-GC counterpart is
+     * the source's own base View liveness handle — it covers the src's death
+     * (and every same-lifetime owner: Spinner/ActionMenuItemView/
+     * OverflowMenuButton hold the listener themselves). The LISTENER's death
+     * is a mixed-ownership window PopupMenu has: the listener belongs to the
+     * menu while the src is the app's anchor view, so a deleted menu leaves
+     * queued entries that would dispatch onLongPress() through a freed
+     * listener while the src flag still reads true — that window is closed
+     * by the dtor pulls below (the one place src-alive AND attached makes
+     * removeCallbacks able to reach the real queue). The detach pull stays
+     * as belt. */
+    auto srcAlive = src->getAliveFlag();
+    mDisallowIntercept =[this, srcAlive](){
+        auto flag = srcAlive.lock();
+        if (!flag || !*flag) return;
         ViewGroup* parent = mSrc->getParent();
         if (parent != nullptr) {
             parent->requestDisallowInterceptTouchEvent(true);
         }
     };
-    mTriggerLongPress = [this](){
+    mTriggerLongPress = [this, srcAlive](){
+        auto flag = srcAlive.lock();
+        if (!flag || !*flag) return;
         onLongPress();
     };
     // Use a medium-press timeout. Halfway between tap and long-press.
     mLongPressTimeout = (mTapTimeout + ViewConfiguration::getLongPressTimeout()) / 2;
+}
+
+ForwardingListener::~ForwardingListener() {
+    /* The registration on mSrc outlives nobody: drop it so the view never
+     * holds lambdas capturing a dead this. Pull the two queued posts too
+     * (neighbor-review finding): the closures dereference THIS LISTENER
+     * (mSrc read / virtual onLongPress), and PopupMenu's mixed ownership
+     * (listener=menu's, src=app's anchor) makes listener-death-while-src-
+     * alive reachable — src flag passes, freed listener faults. In that
+     * window the src is alive and attached, so these pulls reach the real
+     * queue; in every other order the srcAlive guard already covers it. */
+    if (mSrc != nullptr) {
+        mSrc->removeOnAttachStateChangeListener(mAttachStateListener);
+        mSrc->removeCallbacks(mDisallowIntercept);
+        mSrc->removeCallbacks(mTriggerLongPress);
+    }
 }
 
 bool ForwardingListener::onTouch(View& v, MotionEvent& event){
@@ -69,6 +107,9 @@ void ForwardingListener::onViewAttachedToWindow(View& v){
 void ForwardingListener::onViewDetachedFromWindow(View&v){
     mForwarding = false;
     mActivePointerId = MotionEvent::INVALID_POINTER_ID;
+    // AOSP: the listener (this) is removed when the source detaches. The
+    // detach dispatch iterates a snapshot — self-removal is safe.
+    v.removeOnAttachStateChangeListener(mAttachStateListener);
 
     if (mDisallowIntercept != nullptr) {
         mSrc->removeCallbacks(mDisallowIntercept);

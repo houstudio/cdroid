@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ICON_MENUITEM_VIEW_H__
 #define __ICON_MENUITEM_VIEW_H__
+#include <core/cdroidefs.h>
 #include <menu/iconmenuview.h>
 #include <menu/menubuilder.h>
 #include <widget/textview.h>
 namespace cdroid{
-class IconMenuItemView:public TextView,public MenuView::ItemView {
+class CDROID_PUBLIC_API IconMenuItemView:public TextView,public MenuView::ItemView {
 private:
     static constexpr int NO_ALPHA = 0xFF;
     IconMenuView* mIconMenuView;

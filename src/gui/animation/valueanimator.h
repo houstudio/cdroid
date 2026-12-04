@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VALUEANIMATOR_H__
 #define __VALUEANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <animation/animatorset.h>
 #include <animation/propertyvaluesholder.h>
 #include <animation/animationhandler.h>
@@ -24,7 +25,7 @@
 
 namespace cdroid{
 
-class ValueAnimator:public Animator,public AnimationHandler::AnimationFrameCallback{
+class CDROID_PUBLIC_API ValueAnimator:public Animator,public AnimationHandler::AnimationFrameCallback{
 public:
     static constexpr int RESTART = 1;
     static constexpr int REVERSE = 2;
@@ -37,7 +38,12 @@ private:
     bool mReversing;
     bool mRunning = false;
     bool mStarted = false;
-    bool mStartListenersCalled = false;
+    /* AOSP keeps ONE mStartListenersCalled (Animator.java:102, the base's
+     * protected field — the audit's B1 name-hiding bug: this private shadow
+     * made ValueAnimator write the shadow while Animator::pause() read the
+     * base copy, so the two never synced and pause()'s seek arm was dead
+     * for every ValueAnimator). Shadow removed; the five use sites in the
+     * .cc resolve to the base field (same access AnimatorSet already uses). */
     bool mAnimationEndRequested = false;
     bool mSelfPulse = true;
     bool mSuppressSelfPulseRequested = false;
@@ -56,7 +62,16 @@ private:
     int mRepeatMode = RESTART;
     const TimeInterpolator* mInterpolator = nullptr;
     static const TimeInterpolator* sDefaultInterpolator;
-    std::vector<AnimatorUpdateListener> mUpdateListeners;
+    // AOSP Animator.java:104 mUpdateListeners = null until the first add; emptied
+    // by removal -> back to null. Lazy heap slot.
+    std::unique_ptr<std::vector<AnimatorUpdateListener>> mUpdateListeners;
+    // Reusable per-frame snapshot of mUpdateListeners (AOSP Animator.mCachedList,
+    // Animator.java:95): animateValue iterates the snapshot so listeners may
+    // add/remove themselves mid-callback without invalidating the loop, and
+    // the capacity is reused across frames (warm path: zero allocation).
+    // Materialized on the first animateValue() with listeners; born clean on
+    // copy, same rule as mUpdateListeners (see the copy ctor).
+    std::unique_ptr<std::vector<AnimatorUpdateListener>> mCallerScratch;
 protected:
     bool mStartTimeCommitted;
     bool mInitialized = false;
@@ -73,6 +88,13 @@ private:
     bool shouldPlayBackward(int iteration, bool inReverse);
     bool isPulsingInternal();
     void notifyStartListeners();
+    /* AOSP ValueAnimator.java:1325-1334 — the completeEndAnimation override
+     * (reset run flags before the base's end dispatch, mReversing after). */
+    void completeEndAnimation(bool isReversing) override;
+    /* AOSP ValueAnimator.java:1441/1486 — the seek-family overrides the
+     * set walk dispatches into. */
+    void animateValuesInRange(int64_t currentPlayTime, int64_t lastPlayTime) override;
+    void animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTime) override;
     void start(bool playBackwards);
     void startAnimation();
     void endAnimation();
@@ -102,6 +124,19 @@ public:
     virtual void setValues(const std::vector<PropertyValuesHolder*>&);
     virtual void setIntValues(const std::vector<int>&);
     virtual void setFloatValues(const std::vector<float>&);
+    // AOSP setObjectValues (ValueAnimator.java:596) — the AnimateValue (=
+    // java Object) form; a custom evaluator is assignable through
+    // setEvaluator afterwards. Deliberately NOT virtual, unlike the
+    // setInt/FloatValues siblings above: the parameter carries AnimateValue
+    // — nonstd::variant when the library builds at gnu++14, std::variant at
+    // a gnu++17 consumer — and a vtable slot is referenced from EVERY
+    // subclass-vtable emission, which would break the link of any gnu++17
+    // TU deriving ValueAnimator/ObjectAnimator (the test tree) against the
+    // gnu++14 library, callers or not. No in-tree call site dispatches
+    // through a base pointer (AnimatorInflater et al. are statically
+    // typed), so static linkage is observationally identical; the vtable
+    // layout also stays untouched for existing C++14 consumers.
+    void setObjectValues(const std::vector<AnimateValue>&values);
     std::vector<PropertyValuesHolder*>&getValues();
     const std::vector<PropertyValuesHolder*>&getValues()const;
     PropertyValuesHolder*getValues(int idx);

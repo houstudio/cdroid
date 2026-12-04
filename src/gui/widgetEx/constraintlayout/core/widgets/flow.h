@@ -32,6 +32,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_FLOW_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_FLOW_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -40,7 +41,7 @@
 
 namespace cdroid::clcore {
 
-class Flow : public VirtualLayout {
+class CDROID_PUBLIC_API Flow : public VirtualLayout {
   public:
     // horizontalAlign
     static const int HORIZONTAL_ALIGN_START  = 0;

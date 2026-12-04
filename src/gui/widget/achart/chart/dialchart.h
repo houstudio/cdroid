@@ -15,6 +15,7 @@
  */
 #ifndef __DIAL_CHART_H__
 #define __DIAL_CHART_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/chart/roundchart.h>
 #include <widget/achart/renderer/dialrenderer.h>
 
@@ -22,7 +23,7 @@ namespace cdroid{
 /**
  * The dial chart rendering class.
  */
-class DialChart :public RoundChart {
+class CDROID_PUBLIC_API DialChart :public RoundChart {
 private:
     /** The radius of the needle. */
     static constexpr int NEEDLE_RADIUS = 10;

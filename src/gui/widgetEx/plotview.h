@@ -1,5 +1,6 @@
 #ifndef __PLPLOT_VIEW_H__
 #define __PLPLOT_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <core/context.h>
 
@@ -7,7 +8,7 @@
 class  plstream;
 namespace cdroid{
 
-class PLPlotView:public View{
+class CDROID_PUBLIC_API PLPlotView:public View{
 private:
    Cairo::RefPtr<Cairo::ImageSurface>mImage;
    Cairo::RefPtr<Cairo::Context>mImageContext;

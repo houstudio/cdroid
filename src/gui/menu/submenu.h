@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __SUBMENU_H__
 #define __SUBMENU_H__
+#include <core/cdroidefs.h>
 #include <menu/menu.h>
 namespace cdroid{
-class SubMenu:virtual public Menu {
+class CDROID_PUBLIC_API SubMenu:virtual public Menu {
 public:
 
     /**

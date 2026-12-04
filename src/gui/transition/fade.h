@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_FADE_H__
 #define __CDROID_TRANSITION_FADE_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 
@@ -32,7 +33,7 @@ class Animator;
  * This transition tracks changes to the visibility of target views and fades views in
  * or out when they become visible or non-visible. Ported from android-36 android.transition.Fade.
  */
-class Fade: public Visibility {
+class CDROID_PUBLIC_API Fade: public Visibility {
   public:
     static constexpr int IN  = Visibility::MODE_IN;
     static constexpr int OUT = Visibility::MODE_OUT;

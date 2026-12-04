@@ -14,38 +14,48 @@ struct UBreakIterator {
     UBool phraseOnly;  // line breaking requested -u-lw-phrase (Android lineBreakWordStyle="phrase")
 };
 
-// Word Break Rule Types (from Unicode UAX #29). Explicit values so generate_unicode_data.py
-// can parse this enum (WBP_ prefix) and map UAX#29 WordBreakProperty labels → values without drift.
+// Word Break property values (UAX #29 Word_Break). Numbers are IDENTICAL to ICU's
+// U_WB_* enum in uchar.h (verified against ICU 74 uchar.h) so that
+// u_getIntPropertyValue(c, UCHAR_WORD_BREAK) can return range->wbp directly and
+// consumers compare against U_WB_* constants (worditerator.cc does). Explicit
+// values so generate_unicode_data.py can parse this enum (WBP_ prefix) and map
+// UAX#29 WordBreakProperty labels → values without drift.
 typedef enum {
-    WBP_OTHER = 0,
-    WBP_CR = 1,
-    WBP_LF = 2,
-    WBP_NEWLINE = 3,
-    WBP_ALPHA = 4,        // UAX#29 ALetter
-    WBP_NUMERIC = 5,
-    WBP_KATAKANA = 6,
-    WBP_IDEOGRAPHIC = 7,  // legacy (UAX#29 maps Han→ALetter; kept for old CJK rules)
-    WBP_EXTEND = 8,
-    WBP_FORMAT = 9,
-    WBP_LINK = 10,        // ExtendNumLet
-    WBP_DOUBLE_QUOTE = 11,
-    WBP_SINGLE_QUOTE = 12,
-    WBP_MID_NUMLET = 13,
-    WBP_MID_LETTER = 14,
-    WBP_MID_NUM = 15,
-    WBP_E_BASE = 16,
-    WBP_E_MODIFIER = 17,
-    WBP_ZWJ = 18,
-    WBP_REGIONAL_INDICATOR = 19,
-    WBP_BREAK = 20,       // legacy
-    WBP_NON_BREAK = 21,   // legacy
-    WBP_ARABIC = 22,      // legacy (UAX#29 maps Arabic→ALetter)
-    WBP_HEBREW = 23,      // UAX#29 Hebrew_Letter
-    WBP_INDIC = 24,       // legacy
-    WBP_SE_ASIAN = 25,    // legacy
-    WBP_TIBETAN = 26,     // legacy
-    WBP_ETHIOPIC = 27,    // legacy
-    WBP_MONGOLIAN = 28,   // legacy
+    WBP_OTHER = 0,               // == U_WB_OTHER
+    WBP_ALETTER = 1,             // == U_WB_ALETTER      (UAX#29 ALetter)
+    WBP_FORMAT = 2,              // == U_WB_FORMAT
+    WBP_KATAKANA = 3,            // == U_WB_KATAKANA
+    WBP_MIDLETTER = 4,           // == U_WB_MIDLETTER
+    WBP_MIDNUM = 5,              // == U_WB_MIDNUM
+    WBP_NUMERIC = 6,             // == U_WB_NUMERIC
+    WBP_EXTENDNUMLET = 7,        // == U_WB_EXTENDNUMLET  (UAX#29 ExtendNumLet)
+    WBP_CR = 8,                  // == U_WB_CR
+    WBP_EXTEND = 9,              // == U_WB_EXTEND
+    WBP_LF = 10,                 // == U_WB_LF
+    WBP_MIDNUMLET = 11,          // == U_WB_MIDNUMLET
+    WBP_NEWLINE = 12,            // == U_WB_NEWLINE
+    WBP_REGIONAL_INDICATOR = 13, // == U_WB_REGIONAL_INDICATOR
+    WBP_HEBREW_LETTER = 14,      // == U_WB_HEBREW_LETTER
+    WBP_SINGLE_QUOTE = 15,       // == U_WB_SINGLE_QUOTE
+    WBP_DOUBLE_QUOTE = 16,       // == U_WB_DOUBLE_QUOTE
+    WBP_E_BASE = 17,             // == U_WB_E_BASE
+    WBP_E_BASE_GAZ = 18,         // == U_WB_E_BASE_GAZ
+    WBP_E_MODIFIER = 19,         // == U_WB_E_MODIFIER
+    WBP_GLUE_AFTER_ZWJ = 20,     // == U_WB_GLUE_AFTER_ZWJ
+    WBP_ZWJ = 21,                // == U_WB_ZWJ
+    WBP_WSEGSPACE = 22,          // == U_WB_WSEGSPACE
+    // Legacy CDROID extensions with no UAX#29/ICU counterpart (old bespoke CJK /
+    // script buckets; WordBreakProperty.txt never emits these). Kept at high
+    // values outside the ICU U_WB_* range so the rules below keep compiling.
+    WBP_IDEOGRAPHIC = 100,  // legacy (UAX#29 maps Han→ALetter)
+    WBP_BREAK = 101,        // legacy
+    WBP_NON_BREAK = 102,    // legacy
+    WBP_ARABIC = 103,       // legacy (UAX#29 maps Arabic→ALetter)
+    WBP_INDIC = 104,        // legacy
+    WBP_SE_ASIAN = 105,     // legacy
+    WBP_TIBETAN = 106,      // legacy
+    WBP_ETHIOPIC = 107,     // legacy
+    WBP_MONGOLIAN = 108,    // legacy
 } WBProperty;
 
 // Line Break Rule Types (from Unicode UAX #14)
@@ -289,7 +299,7 @@ static LBProperty getLBProperty(UChar32 c) {
 
 // 判断是否是字母类（用于 WB6-WB9 规则）
 static inline bool isLetterLike(WBProperty prop) {
-    return prop == WBP_ALPHA || prop == WBP_ARABIC || prop == WBP_HEBREW || 
+    return prop == WBP_ALETTER || prop == WBP_ARABIC || prop == WBP_HEBREW_LETTER ||
            prop == WBP_INDIC || prop == WBP_SE_ASIAN || prop == WBP_TIBETAN ||
            prop == WBP_ETHIOPIC || prop == WBP_MONGOLIAN;
 }
@@ -425,8 +435,8 @@ static UBool isWordBoundary(const UChar* text, int32_t length, int32_t pos) {
     auto isWordLike = [](WBProperty p) { return isLetterLike(p) || p == WBP_NUMERIC || p == WBP_KATAKANA; };
     // ExtendNumLet (Link) — PAIRWISE (UAX#29 WB15/16): binds ALetter/Numeric/Hebrew_Letter/Katakana
     // unconditionally (no "between two" requirement, unlike MidLetter/MidNum).
-    if ((isWordLike(propPrev) && propCurr == WBP_LINK) ||
-        (propPrev == WBP_LINK && isWordLike(propCurr))) {
+    if ((isWordLike(propPrev) && propCurr == WBP_EXTENDNUMLET) ||
+        (propPrev == WBP_EXTENDNUMLET && isWordLike(propCurr))) {
         return false;
     }
     // MidChar (MidLetter/MidNum/MidNumLet/SingleQuote) — must sit BETWEEN two chars of the SAME
@@ -436,22 +446,22 @@ static UBool isWordBoundary(const UChar* text, int32_t length, int32_t pos) {
     WBProperty nextP = nextProp(pos + currLen);
     bool prevLet = prevIsLetter, nextLet = isLetterLike(nextP);
     bool prevNum = (propPrev == WBP_NUMERIC), nextNum = (nextP == WBP_NUMERIC);
-    if (propCurr == WBP_MID_LETTER) {
+    if (propCurr == WBP_MIDLETTER) {
         if (prevLet && nextLet) return false;
-    } else if (propCurr == WBP_MID_NUM) {
+    } else if (propCurr == WBP_MIDNUM) {
         if (prevNum && nextNum) return false;
-    } else if (propCurr == WBP_MID_NUMLET || propCurr == WBP_SINGLE_QUOTE) {
+    } else if (propCurr == WBP_MIDNUMLET || propCurr == WBP_SINGLE_QUOTE) {
         if ((prevLet && nextLet) || (prevNum && nextNum)) return false;
     }
     // prev is the MidChar → check the char before it (prevMidBasePos handles WB4 Extend runs).
     WBProperty prevBaseP = prevBaseProp(prevMidBasePos);
     bool currLet = currIsLetter, baseLet = isLetterLike(prevBaseP);
     bool currNum = (propCurr == WBP_NUMERIC), baseNum = (prevBaseP == WBP_NUMERIC);
-    if (propPrev == WBP_MID_LETTER) {
+    if (propPrev == WBP_MIDLETTER) {
         if (currLet && baseLet) return false;
-    } else if (propPrev == WBP_MID_NUM) {
+    } else if (propPrev == WBP_MIDNUM) {
         if (currNum && baseNum) return false;
-    } else if (propPrev == WBP_MID_NUMLET || propPrev == WBP_SINGLE_QUOTE) {
+    } else if (propPrev == WBP_MIDNUMLET || propPrev == WBP_SINGLE_QUOTE) {
         if ((currLet && baseLet) || (currNum && baseNum)) return false;
     }
 
@@ -493,7 +503,8 @@ static UBool isWordBoundary(const UChar* text, int32_t length, int32_t pos) {
         return false;
     }
     
-    // WB12-WB14: CJK 规则
+    // Legacy CJK buckets — dead with UAX#29 data (Han is ALetter there);
+    // kept compiling against the legacy high-value enum entries.
     if (propPrev == WBP_IDEOGRAPHIC && propCurr == WBP_IDEOGRAPHIC) return true;
     if (propPrev == WBP_IDEOGRAPHIC && propCurr != WBP_IDEOGRAPHIC) return true;
     if (propPrev != WBP_IDEOGRAPHIC && propCurr == WBP_IDEOGRAPHIC) return true;
@@ -528,9 +539,27 @@ static UBool isLineBoundary(const UChar* text, int32_t length, int32_t pos, UBoo
     
     // LB3: Don't break before/after ZWJ
     if (prev == 0x200D || curr == 0x200D) return false;
-    
-    // LB4: Zero-width space allows break
-    if (prev == 0x200B || curr == 0x200B) return true;
+
+    // LB6 (× BK/CR/LF/NL): never break BEFORE a hard break. The old code only
+    // implemented the break-AFTER halves (the mandatory block at the top), so
+    // a "break after X" rule could fire between a space and a following
+    // newline, emitting an empty line.
+    if (propCurr == LBP_BK || propCurr == LBP_CR || propCurr == LBP_LF ||
+        propCurr == LBP_NL) {
+        return false;
+    }
+
+    // LB7 (× SP × ZW): never break BEFORE a space or zero-width space — this
+    // also kills the break the old "break after whitespace" rule offered
+    // BETWEEN two consecutive spaces (ICU only ever breaks after the LAST
+    // space of a run). Must precede every opportunistic "break after X" rule
+    // below, exactly as ×SP/×ZW precede them in UAX#14's rule order.
+    if (propCurr == LBP_WS || propCurr == LBP_ZW) return false;
+
+    // LB8 (ZW SP* ÷): break after a zero-width space; the spaces that follow
+    // belong to the break (LB7 above already refused breaking inside the SP*
+    // run). The old test also broke BEFORE the ZW, violating LB7 ×ZW.
+    if (prev == 0x200B) return true;
 
     // Phrase-based line breaking (-u-lw-phrase, Android lineBreakWordStyle="phrase"):
     // wrapping happens only on space-delimited words, so opportunistic breaks after
@@ -584,22 +613,33 @@ static UBool isLineBoundary(const UChar* text, int32_t length, int32_t pos, UBoo
     // Don't break between numeric characters
     if (propPrev == LBP_NU && propCurr == LBP_NU) return false;
     
-    // LB6: Break after hyphens
-    if (propPrev == LBP_HY) return true;
-    
-    // LB7: Break after whitespace
-    if (propPrev == LBP_WS) return true;
-    
-    // LB8: Don't break before closing punctuation
+    // LB13 (× CL): do not break before closing punctuation, EVEN AFTER SPACES
+    // (ICU line.txt: "SP [CL CP EX SY]" — trailing spaces do not open a break
+    // opportunity in front of a closer). Hoisted above every "break after X"
+    // rule; the old copy of this guard sat below them, unreachable after SP.
     if (propCurr == LBP_CL) return false;
-    
-    // LB9: Don't break after opening punctuation
-    if (propPrev == LBP_OP) return false;
-    
-    // LB12: Break between ideographic characters
+
+    // LB14 (OP SP* ×): don't break after an open punctuation, even across the
+    // spaces that follow it. The old guard only looked at the immediately
+    // preceding character, so "( foo" still broke after the space and left
+    // the paren orphaned at end of line. Walk back over the space run and
+    // inspect what precedes it. (Unreachable when curr is a space — LB7 above.)
+    {
+        int32_t back = pos;
+        while (back > 0 && getLBProperty(text[back - 1]) == LBP_WS) back--;
+        if (back > 0 && getLBProperty(text[back - 1]) == LBP_OP) return false;
+    }
+
+    // Break after hyphens (opportunistic; UAX#14 allows via LB21+default)
+    if (propPrev == LBP_HY) return true;
+
+    // Break after whitespace (only reachable when curr is not a space — LB7 above)
+    if (propPrev == LBP_WS) return true;
+
+    // Break between ideographic characters (allowed by UAX#14 default LB31)
     if (propPrev == LBP_ID && propCurr == LBP_ID) return true;
-    
-    // LB13: Break after ideograph before non-ideograph
+
+    // Break after ideograph before non-ideograph
     if (propPrev == LBP_ID && propCurr == LBP_AL) return true;
     
     // LB14: Break before ideograph after non-ideograph
@@ -961,7 +1001,14 @@ U_CAPI UBool U_EXPORT2 ubrk_isBoundary(UBreakIterator* bi, int32_t offset) {
     }
     switch (bi->type) {
         case UBRK_CHARACTER: {
-            if (offset > 0 && U16_IS_TRAIL(bi->text[offset - 1])) {
+            // A boundary never falls inside a surrogate pair: offset splits a
+            // code point iff the unit before it is a lead whose trail sits AT
+            // the offset. An unpaired trail BEFORE the offset means the
+            // (possibly malformed) code point ends there — the offset after it
+            // IS a boundary. The old test looked only at text[offset-1] and got
+            // both directions inverted (true inside a valid pair, false after
+            // an unpaired trail).
+            if (U16_IS_LEAD(bi->text[offset - 1]) && U16_IS_TRAIL(bi->text[offset])) {
                 return false;
             }
             return true;

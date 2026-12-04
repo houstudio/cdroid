@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <animation/animationutils.h>
 #include <animation/animations.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/systemclock.h>
 #include <porting/cdlog.h>
@@ -24,10 +25,66 @@
 namespace cdroid{
 using namespace cdroid::internal;
 
-std::map<std::pair<int,void*>,std::shared_ptr<Interpolator>>AnimationUtils::mInterpolators;
+std::map<int,std::shared_ptr<Interpolator>>AnimationUtils::mInterpolators;
+
+namespace {
+// AOSP AnimationUtils.java:60-72: the ThreadLocal AnimationState. C++
+// thread_local is the faithful equivalent — the lock is per-thread and not
+// reference counted.
+struct AnimationState {
+    bool animationClockLocked = false;
+    int64_t currentVsyncTimeMillis = 0;
+    int64_t lastReportedTimeMillis = 0;
+    int64_t expectedPresentationTimeNanos = 0;
+};
+thread_local AnimationState sAnimationState;
+// AOSP Flags.expectedPresentationTimeReadOnly() (DeviceConfig, read once in
+// the static initializer): the device-config plumbing is not ported, so the
+// flag is a compile-time false.
+constexpr bool sExpectedPresentationTimeFlagValue = false;
+} // namespace
 
 int64_t AnimationUtils::currentAnimationTimeMillis(){
-    return SystemClock::uptimeMillis();
+    // AOSP AnimationUtils.java:170-179: while locked, time is frozen but must
+    // never rewind (max with the last value reported on this thread).
+    if (sAnimationState.animationClockLocked) {
+        return std::max(sAnimationState.currentVsyncTimeMillis,
+                sAnimationState.lastReportedTimeMillis);
+    }
+    sAnimationState.lastReportedTimeMillis = SystemClock::uptimeMillis();
+    return sAnimationState.lastReportedTimeMillis;
+}
+
+void AnimationUtils::lockAnimationClock(int64_t vsyncMillis) {
+    // AOSP AnimationUtils.java:130 (the b/307888459 compat overload).
+    sAnimationState.animationClockLocked = true;
+    sAnimationState.currentVsyncTimeMillis = vsyncMillis;
+}
+
+void AnimationUtils::lockAnimationClock(int64_t vsyncMillis,
+        int64_t expectedPresentationTimeNanos) {
+    // AOSP AnimationUtils.java:102. The flag is false, so the expected-time
+    // slot is (faithfully) stored but never read back.
+    sAnimationState.animationClockLocked = true;
+    sAnimationState.currentVsyncTimeMillis = vsyncMillis;
+    if (!sExpectedPresentationTimeFlagValue) {
+        sAnimationState.expectedPresentationTimeNanos = expectedPresentationTimeNanos;
+    }
+}
+
+void AnimationUtils::unlockAnimationClock() {
+    sAnimationState.animationClockLocked = false;
+}
+
+int64_t AnimationUtils::getExpectedPresentationTimeNanos() {
+    if (!sExpectedPresentationTimeFlagValue) {
+        return SystemClock::uptimeMillis() * SystemClock::NANOS_PER_MS;
+    }
+    return sAnimationState.expectedPresentationTimeNanos;
+}
+
+int64_t AnimationUtils::getExpectedPresentationTimeMillis() {
+    return getExpectedPresentationTimeNanos() / SystemClock::NANOS_PER_MS;
 }
 
 
@@ -66,7 +123,13 @@ Animation* AnimationUtils::createAnimationFromXml(Context* c, XmlPullParser& par
         } else if(name.compare("extend")==0){
             anim = new ExtendAnimation(c,attrs);
         } else {
+            // AOSP throws InflateException here, so an unknown tag never
+            // reaches addAnimation. The port logs instead of throwing; skip
+            // the add too, else the stale `anim` from the previous round (or
+            // a null on the first round) would be re-added to the set —
+            // the previous pointer twice is a double-free in ~AnimationSet.
             LOGW("Unknown animation name:%s",name.c_str());
+            continue;
         }
         if (parent != nullptr) {
             parent->addAnimation(anim);
@@ -132,26 +195,27 @@ Animation* AnimationUtils::makeInChildBottomAnimation(Context* c){
 Interpolator* AnimationUtils::loadInterpolator(Context*context,int id){
     if (id == 0) return nullptr;  // AOSP: 0 → null
     // AOSP java:413-416: open through the context's resources, style through
-    // its theme (cache key (id, theme engine) — see the header).
+    // its theme. Cache key is the id alone (see the header for the audited
+    // premise: interpolator XML reads only literal attributes, so an entry
+    // is theme-independent and the table stays bounded).
     Resources& res = context->getResources();
     Resources::Theme theme = context->getTheme();
-    auto it = mInterpolators.find({id, theme._engineHandle()});
+    auto it = mInterpolators.find(id);
     if (it != mInterpolators.end()) return it->second.get();
     auto parser = res.getXml(id);
     std::shared_ptr<Interpolator> interpolator = createInterpolatorFromXml(&res, &theme, *parser);
-    if (interpolator) mInterpolators.emplace(std::make_pair(id, theme._engineHandle()), interpolator);
+    if (interpolator) mInterpolators.emplace(id, interpolator);
     return interpolator.get();
 }
 
 // AOSP @hide loadInterpolator(Resources, Theme, int) (java:435-440).
 Interpolator* AnimationUtils::loadInterpolator(Resources* res,const Resources::Theme* theme,int id){
     if (id == 0) return nullptr;  // AOSP: 0 → null
-    void* engine = theme ? theme->_engineHandle() : nullptr;
-    auto it = mInterpolators.find({id, engine});
+    auto it = mInterpolators.find(id);
     if (it != mInterpolators.end()) return it->second.get();
     auto parser = res->getXml(id);
     std::shared_ptr<Interpolator> interpolator = createInterpolatorFromXml(res, theme, *parser);
-    if (interpolator) mInterpolators.emplace(std::make_pair(id, engine), interpolator);
+    if (interpolator) mInterpolators.emplace(id, interpolator);
     return interpolator.get();
 }
 

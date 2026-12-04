@@ -18,6 +18,7 @@
 #include <animation/extendanimation.h>
 #include <content/typedarray.h>
 #include <content/typedvalue.h>   // TypedValue (Description::parseValue)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 namespace cdroid{
@@ -126,5 +127,11 @@ void ExtendAnimation::initialize(int width, int height, int parentWidth, int par
                 -(int) resolveSize(mToRightType, mToRightValue, width, parentWidth),
                 -(int) resolveSize(mToBottomType, mToBottomValue, height, parentHeight)
             ), Insets::NONE);
+}
+
+ExtendAnimation* ExtendAnimation::clone() const {
+    // Base-class clone slices in C++ (AOSP relies on Java's full-object
+    // super.clone()); copy-construct the complete type here instead.
+    return new ExtendAnimation(*this);
 }
 }/*endof namespace*/

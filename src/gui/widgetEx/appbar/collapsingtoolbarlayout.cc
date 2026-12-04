@@ -1,5 +1,6 @@
 #include <widgetEx/appbar/collapsingtoolbarlayout.h>
 #include <widgetEx/appbar/appbarlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <drawable/drawable.h>
 #include <drawable/colordrawable.h>
@@ -129,13 +130,29 @@ void CollapsingToolbarLayout::onAttachedToWindow() {
     while (parent != nullptr) {
         AppBarLayout* appBar = dynamic_cast<AppBarLayout*>(parent);
         if (appBar != nullptr) {
-            appBar->addOnOffsetChangedListener([this](AppBarLayout& bar, int offset) {
-                onOffsetChanged(bar, offset);
-            });
+            if (!mOffsetListener) {
+                mOffsetListener = [this](AppBarLayout& bar, int offset) {
+                    onOffsetChanged(bar, offset);
+                };
+            }
+            appBar->addOnOffsetChangedListener(mOffsetListener);
             break;
         }
         parent = parent->getParent();
     }
+}
+
+void CollapsingToolbarLayout::onDetachedFromWindow() {
+    ViewGroup* parent = getParent();
+    while (parent != nullptr) {
+        AppBarLayout* appBar = dynamic_cast<AppBarLayout*>(parent);
+        if (appBar != nullptr) {
+            appBar->removeOnOffsetChangedListener(mOffsetListener);
+            break;
+        }
+        parent = parent->getParent();
+    }
+    FrameLayout::onDetachedFromWindow();
 }
 
 void CollapsingToolbarLayout::updateTitleBounds() {

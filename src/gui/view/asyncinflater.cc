@@ -116,13 +116,17 @@ void AsyncLayoutInflater::InflateThread::runInner() {
     try {
         request->view = request->inflater->mInflater->inflate(
                 request->resid, request->parent, false);
-    } catch (std::exception ex) {
+    } catch (std::exception& ex) {   // by reference: by-value caught a sliced copy
         // Probably a Looper failure, retry on the UI thread
         LOGW("Failed to inflate resource in the background! Retrying on the UI thread");
     }
 
     Handler*h = request->inflater->mHandler;
     Message* msg = h->obtainMessage(0/*what*/,0,0,request);
+    // sendMessage already recycles on its dead-looper path (Handler::
+    // sendMessageAtTime recycleUnchecked) — the second recycle() here read
+    // the freed block's flags when the pool was at cap (message.cc deletes
+    // at 50). Drop the redundant recycle (pool x callback audit, UAF #2).
     h->sendMessage(msg);
     //Message::obtain(request->inflater->mHandler, 0, request).sendToTarget();
 }

@@ -17,7 +17,9 @@
  *********************************************************************************/
 #include <widget/viewanimator.h>
 #include <core/context.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <animation/animationutils.h>
 #include <cdlog.h>
@@ -49,8 +51,7 @@ ViewAnimator::ViewAnimator(Context* context,const AttributeSet* pAttrs,int defSt
     initViewAnimator(context, pAttrs);
 }
 ViewAnimator::~ViewAnimator(){
-    delete mInAnimation;
-    delete mOutAnimation;
+    // sp<Animation> members release their references here.
 }
 
 void ViewAnimator::initViewAnimator(Context* context, const AttributeSet* attrs) {
@@ -100,14 +101,24 @@ void ViewAnimator::showOnly(int childIndex, bool animate) {
        if (i == childIndex) {
            LOGV("set %d Visible",i);
            if (animate && mInAnimation != nullptr) {
-               child->startAnimation(mInAnimation->clone());
+               // AOSP ViewAnimator.java:167 hands the SAME instance to the
+               // child (GC keeps the template alive). The sp<Animation> seam
+               // reproduces that: the View's own reference pins the template
+               // while it runs; showOnly's identity guard below then sees the
+               // same pointer on the demoted child, exactly like AOSP.
+               child->startAnimation(mInAnimation.get());
            }
            child->setVisibility(View::VISIBLE);
            mFirstTime = false;
        } else {
            if (animate && mOutAnimation != nullptr && child->getVisibility() == View::VISIBLE) {
-               child->startAnimation(mOutAnimation->clone());
-           } else if (child->getAnimation() == mInAnimation){
+               child->startAnimation(mOutAnimation.get());
+           } else if (child->getAnimation() == mInAnimation.get()) {
+               // AOSP ViewAnimator.java:174 — identity compare, verbatim.
+               // The child holding the in-animation template gets cleared so
+               // the ended GONE child stops drawing; with the shared instance
+               // the guard fires exactly when the promoted child above took
+               // the same template, same as AOSP.
                child->clearAnimation();
            }
            child->setVisibility(View::GONE);
@@ -185,25 +196,27 @@ View* ViewAnimator::getCurrentView() const{
 }
 
 Animation* ViewAnimator::getInAnimation()const{
-    return mInAnimation;
+    return mInAnimation.get();
 }
 
 void ViewAnimator::setInAnimation(Animation* inAnimation){
+    // sp<Animation>::operator=(T*) incs the new pointer and releases the old
+    // one on overwrite; the same-instance guard stays (behavior-equivalent
+    // under sp assignment, kept for a zero-diff port of the raw-pointer form).
     if (mInAnimation != inAnimation){
-        delete mInAnimation;
+        mInAnimation = inAnimation;
     }
-    mInAnimation = inAnimation;
 }
 
 Animation* ViewAnimator::getOutAnimation()const{
-    return mOutAnimation;
+    return mOutAnimation.get();
 }
 
 void ViewAnimator::setOutAnimation(Animation* outAnimation){
+    // Same sp<Animation> assignment seam as setInAnimation above.
     if (mOutAnimation != outAnimation){
-        delete mOutAnimation;
+        mOutAnimation = outAnimation;
     }
-    mOutAnimation = outAnimation;
 }
 
 void ViewAnimator::setInAnimation(Context* context, int resourceID) {

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __STRING_TOKENIZER_H__
 #define __STRING_TOKENIZER_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <string>
 namespace cdroid{
-class StringTokenizer{
+class CDROID_PUBLIC_API StringTokenizer{
 private:
     int mCurrentPosition;
     int mNewPosition;

@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __DISPLAY_METRICS_H__
 #define __DISPLAY_METRICS_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 
-class DisplayMetrics{
+class CDROID_PUBLIC_API DisplayMetrics{
 public:
     static constexpr int DENSITY_LOW    = 120;
     static constexpr int DENSITY_140    = 140;

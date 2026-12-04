@@ -19,6 +19,7 @@
  *********************************************************************************/
 #ifndef __DIALOG_VIEW_ANIMATOR_H__
 #define __DIALOG_VIEW_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <widget/viewanimator.h>
 namespace cdroid{
 
@@ -26,7 +27,7 @@ namespace cdroid{
 // A ViewAnimator with a more reasonable handling of MATCH_PARENT: unlike
 // FrameLayout's onMeasure, the max-size accumulation skips MATCH_PARENT children
 // and only plain padding (not the foreground padding) is accounted for.
-class DialogViewAnimator:public ViewAnimator{
+class CDROID_PUBLIC_API DialogViewAnimator:public ViewAnimator{
 private:
     std::vector<View*> mMatchParentChildren;
 protected:

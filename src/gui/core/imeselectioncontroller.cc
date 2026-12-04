@@ -38,12 +38,27 @@ void ImeSelectionController::setInputMethod(InputMethod* im){
     }
 }
 
+void ImeSelectionController::setCandidateView(CandidateView* cv){
+    /* The old strip is about to leave the window (the chrome swap already
+     * detached it); clearing it here would just repaint a dead tree. */
+    mCandidates = cv;
+}
+
 void ImeSelectionController::reset(){
     if(mIm && isComposing()){
         mIm->closeSearch();
         mComposing.clear();
+        /* The region's text stays as normal text (AOSP finishComposingText on
+         * hide/switch); only the underline + bookkeeping go. */
+        if(mFinishComposing) mFinishComposing();
     }
     if(mCandidates) mCandidates->clear();
+}
+
+void ImeSelectionController::setComposingHooks(Committer setComposing,
+                                               std::function<void()> finishComposing){
+    mSetComposing   = std::move(setComposing);
+    mFinishComposing = std::move(finishComposing);
 }
 
 void ImeSelectionController::onChar(int primaryCode){
@@ -88,6 +103,9 @@ void ImeSelectionController::onChar(int primaryCode){
         mComposing.clear();
     } else {
         refreshCandidates(candidates);
+        /* Inline composing (AOSP setComposingText): the editor's underlined
+         * region follows the keystrokes; the strip keeps the suggestions. */
+        if(mSetComposing) mSetComposing(u8txt);
     }
     LOGD("onChar txt=%s primaryCode=%x/%c rc=%d", u8txt.c_str(), primaryCode, primaryCode, rc);
 }
@@ -100,10 +118,14 @@ bool ImeSelectionController::onBackspace(){
         mIm->closeSearch();
         if(mCandidates) mCandidates->clear();
         mLastCandidates.clear();
+        /* The region collapsed: "" removes the last composing char from the
+         * editor and finalizes (AOSP backspace-while-composing). */
+        if(mSetComposing) mSetComposing("");
     } else {
         std::vector<std::string> candidates;
         mIm->search(TextUtils::unicode2utf8(mComposing), candidates);
         refreshCandidates(candidates);
+        if(mSetComposing) mSetComposing(TextUtils::unicode2utf8(mComposing));
     }
     return true;
 }

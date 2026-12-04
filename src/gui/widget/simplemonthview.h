@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SIMPLE_MONTHVIEW_H__
 #define __SIMPLE_MONTHVIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <core/calendar.h>
 #include <core/typeface.h>
@@ -26,13 +27,17 @@ namespace cdroid{
 
 class NumberFormat;   // content/numberformat.h — the day formatter below
 
-class SimpleMonthView:public View{
+class CDROID_PUBLIC_API SimpleMonthView:public View{
 public:
     DECLARE_UIEVENT(void,OnDayClickListener,SimpleMonthView& view, Calendar& day);
 private:
     // AOSP mDayFormatter = NumberFormat.getIntegerInstance(mLocale): the day
     // numbers are localized digits (ar ٠١٢…), not ASCII.
     std::unique_ptr<NumberFormat> mDayFormatter;
+    // Lazily-formatted day-number strings (index 1..31): the 42-cell draw
+    // loop used to UTF-8->UTF-16 decode every visible day on every frame.
+    // Cleared wherever mDayFormatter is rebuilt (locale change).
+    std::u16string mDayCellText[32];
     static constexpr int DAYS_IN_WEEK =7;
     static constexpr int MAX_WEEKS_IN_MONTH = 6;
     static constexpr int DEFAULT_SELECTED_DAY=-1;
@@ -41,7 +46,7 @@ private:
     class MonthViewTouchHelper;
 
     Calendar mCalendar;
-    std::string mDayOfWeekLabels[7];
+    std::u16string mDayOfWeekLabels[7];   // u16: pool-native, per-flip zero transcode
     int mDayOfWeekNameLength = 0;  // 0 narrow (AOSP), 1 abbreviated, 2 wide
     std::shared_ptr<MonthViewTouchHelper> mTouchHelper;
 
@@ -63,17 +68,19 @@ private:
     int mDesiredCellWidth;
     int mDesiredDaySelectorRadius;
 
-    std::string mMonthYearLabel;
-    int mMonth;
-    int mYear;
+    std::u16string mMonthYearLabel;   // u16: pool-native, per-flip zero transcode
+    // Java int fields default to zero; the explicit = 0 keeps an a11y poll
+    // between attach and first onLayout from computing garbage day bounds.
+    int mMonth = 0;
+    int mYear = 0;
     // Dimensions as laid out.
-    int mMonthHeight;
-    int mDayOfWeekHeight;
+    int mMonthHeight = 0;
+    int mDayOfWeekHeight = 0;
     int mDayHeight;
-    int mCellWidth;
-    int mDaySelectorRadius;
-    int mPaddedWidth;
-    int mPaddedHeight;
+    int mCellWidth = 0;
+    int mDaySelectorRadius = 0;
+    int mPaddedWidth = 0;
+    int mPaddedHeight = 0;
     /** The day of month for the selected day, or -1 if no day is selected. */
     int mActivatedDay = -1;
 
@@ -84,10 +91,10 @@ private:
     int mWeekStart = DEFAULT_WEEK_START;
 
     /** The number of days (ex. 28) in the current month. */
-    int mDaysInMonth;
+    int mDaysInMonth = 0;
 
     /*The day of week (ex. Calendar.SUNDAY) for the first day of the current month. */
-    int mDayOfWeekStart;
+    int mDayOfWeekStart = 0;
 
     /** The day of month for the first (inclusive) enabled day. */
     int mEnabledDayStart = 1;
@@ -175,7 +182,7 @@ public:
   * Provides a virtual view hierarchy for interfacing with an accessibility
   * service.
   */
-class SimpleMonthView::MonthViewTouchHelper:public ExploreByTouchHelper {
+class CDROID_PUBLIC_API SimpleMonthView::MonthViewTouchHelper:public ExploreByTouchHelper {
 private:
     static const std::string DATE_FORMAT;
     SimpleMonthView*mSMV;

@@ -1,9 +1,10 @@
 #ifndef __RENDERNODE_H__
 #define __RENDERNODE_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 namespace cdroid{
 
-class RenderNode{
+class CDROID_PUBLIC_API RenderNode{
 private:
     float mX,mY,mZ;
     float mScaleX,mScaleY;

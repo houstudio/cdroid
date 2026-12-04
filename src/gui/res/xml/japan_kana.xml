@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Japanese JIS kana layout (JIS X 5002 assign, xkeyboard-config
+     symbols/jp "kana" as the machine-readable authority; the OADG 109A
+     physical layout). Keys emit hiragana directly, exactly what a
+     physical kana keyboard sends; the JapaneseKanaInputMethod engine
+     merges a following voiced/semi-voiced sound mark (U+309B/U+309C,
+     the @ and [ slots) into the preceding kana (ka+゛->ga, ha+゜->pa).
+     Small kana (ぁぃぅぇぉ ゃゅょ っ) ride same-slot long-press popups
+     per the fleet rule; the digit row carries its kana on the face with
+     the digit itself on the long-press popup (a physical JIS key prints
+     both legends, the kana unshifted). All characters are numeric
+     entities so every codepoint is auditable (scripts/check_kbd_xmls.py
+     checks codes against the label entity).
+     Geometry: row 1 thirteen 7.69%p keys, row 2 twelve 8.33%p keys,
+     row 3 twelve 8.33%p keys, row 4 shift 14%p + eleven 6.5%p keys +
+     delete 14.5%p, row 5 the IME chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="7.69%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- Digit row: kana on the face, digit on the long-press popup. -->
+        <!-- U+306C ぬ (1). -->
+        <Key android:codes="12396" android:keyLabel="&#x306C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1" android:keyEdgeFlags="left"/>
+        <!-- U+3075 ふ (2). -->
+        <Key android:codes="12405" android:keyLabel="&#x3075;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2"/>
+        <!-- U+3042 あ (3), small ぁ. -->
+        <Key android:codes="12354" android:keyLabel="&#x3042;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3041;3"/>
+        <!-- U+3046 う (4), small ぅ. -->
+        <Key android:codes="12358" android:keyLabel="&#x3046;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3045;4"/>
+        <!-- U+3048 え (5), small ぇ. -->
+        <Key android:codes="12360" android:keyLabel="&#x3048;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3047;5"/>
+        <!-- U+304A お (6), small ぉ. -->
+        <Key android:codes="12362" android:keyLabel="&#x304A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3049;6"/>
+        <!-- U+3084 や (7), small ゃ. -->
+        <Key android:codes="12420" android:keyLabel="&#x3084;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3083;7"/>
+        <!-- U+3086 ゆ (8), small ゅ. -->
+        <Key android:codes="12422" android:keyLabel="&#x3086;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3085;8"/>
+        <!-- U+3088 よ (9), small ょ. -->
+        <Key android:codes="12424" android:keyLabel="&#x3088;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3087;9"/>
+        <!-- U+308F わ (0). -->
+        <Key android:codes="12431" android:keyLabel="&#x308F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0"/>
+        <!-- U+307B ほ (the - slot). -->
+        <Key android:codes="12411" android:keyLabel="&#x307B;"/>
+        <!-- U+3078 へ (the ^ slot). -->
+        <Key android:codes="12408" android:keyLabel="&#x3078;"/>
+        <!-- U+30FC ー prolonged sound mark (the yen slot). -->
+        <Key android:codes="12540" android:keyLabel="&#x30FC;" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row android:keyWidth="8.33%p">
+        <!-- U+305F た (q). -->
+        <Key android:codes="12383" android:keyLabel="&#x305F;" android:keyEdgeFlags="left"/>
+        <!-- U+3066 て (w). -->
+        <Key android:codes="12390" android:keyLabel="&#x3066;"/>
+        <!-- U+3044 い (e), small ぃ. -->
+        <Key android:codes="12356" android:keyLabel="&#x3044;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3043;"/>
+        <!-- U+3059 す (r). -->
+        <Key android:codes="12377" android:keyLabel="&#x3059;"/>
+        <!-- U+304B か (t). -->
+        <Key android:codes="12363" android:keyLabel="&#x304B;"/>
+        <!-- U+3093 ん (y). -->
+        <Key android:codes="12435" android:keyLabel="&#x3093;"/>
+        <!-- U+306A な (u). -->
+        <Key android:codes="12394" android:keyLabel="&#x306A;"/>
+        <!-- U+306B に (i). -->
+        <Key android:codes="12395" android:keyLabel="&#x306B;"/>
+        <!-- U+3089 ら (o). -->
+        <Key android:codes="12425" android:keyLabel="&#x3089;"/>
+        <!-- U+305B せ (p). -->
+        <Key android:codes="12379" android:keyLabel="&#x305B;"/>
+        <!-- U+309B ゛ voiced sound mark (the @ slot): the engine merges it
+             into the preceding kana (か->が). -->
+        <Key android:codes="12443" android:keyLabel="&#x309B;"/>
+        <!-- U+309C ゜ semi-voiced sound mark (the [ slot): は->ぱ. -->
+        <Key android:codes="12444" android:keyLabel="&#x309C;" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row android:keyWidth="8.33%p">
+        <!-- U+3061 ち (a). -->
+        <Key android:codes="12385" android:keyLabel="&#x3061;" android:keyEdgeFlags="left"/>
+        <!-- U+3068 と (s). -->
+        <Key android:codes="12392" android:keyLabel="&#x3068;"/>
+        <!-- U+3057 し (d). -->
+        <Key android:codes="12375" android:keyLabel="&#x3057;"/>
+        <!-- U+306F は (f). -->
+        <Key android:codes="12399" android:keyLabel="&#x306F;"/>
+        <!-- U+304D き (g). -->
+        <Key android:codes="12365" android:keyLabel="&#x304D;"/>
+        <!-- U+304F く (h). -->
+        <Key android:codes="12367" android:keyLabel="&#x304F;"/>
+        <!-- U+307E ま (j). -->
+        <Key android:codes="12414" android:keyLabel="&#x307E;"/>
+        <!-- U+306E の (k). -->
+        <Key android:codes="12398" android:keyLabel="&#x306E;"/>
+        <!-- U+308A り (l). -->
+        <Key android:codes="12426" android:keyLabel="&#x308A;"/>
+        <!-- U+308C れ (; was the l-neighbor). -->
+        <Key android:codes="12428" android:keyLabel="&#x308C;"/>
+        <!-- U+3051 け (the ; slot). -->
+        <Key android:codes="12369" android:keyLabel="&#x3051;"/>
+        <!-- U+3080 む (the ' slot). -->
+        <Key android:codes="12416" android:keyLabel="&#x3080;" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row>
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="14%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+3064 つ (z), small っ. -->
+        <Key android:codes="12388" android:keyLabel="&#x3064;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3063;" android:keyWidth="6.5%p"/>
+        <!-- U+3055 さ (x). -->
+        <Key android:codes="12373" android:keyLabel="&#x3055;" android:keyWidth="6.5%p"/>
+        <!-- U+305D そ (c). -->
+        <Key android:codes="12381" android:keyLabel="&#x305D;" android:keyWidth="6.5%p"/>
+        <!-- U+3072 ひ (v). -->
+        <Key android:codes="12402" android:keyLabel="&#x3072;" android:keyWidth="6.5%p"/>
+        <!-- U+3053 こ (b). -->
+        <Key android:codes="12371" android:keyLabel="&#x3053;" android:keyWidth="6.5%p"/>
+        <!-- U+307F み (n). -->
+        <Key android:codes="12415" android:keyLabel="&#x307F;" android:keyWidth="6.5%p"/>
+        <!-- U+3082 も (m). -->
+        <Key android:codes="12418" android:keyLabel="&#x3082;" android:keyWidth="6.5%p"/>
+        <!-- U+306D ね (the , slot; shift legend 、). -->
+        <Key android:codes="12397" android:keyLabel="&#x306D;" android:keyWidth="6.5%p"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3001;"/>
+        <!-- U+308B る (the . slot; shift legend 。). -->
+        <Key android:codes="12427" android:keyLabel="&#x308B;" android:keyWidth="6.5%p"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3002;"/>
+        <!-- U+3081 め (the / slot; shift legend ・). -->
+        <Key android:codes="12417" android:keyLabel="&#x3081;" android:keyWidth="6.5%p"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x30FB;"/>
+        <!-- U+308D ろ (the \ slot). -->
+        <Key android:codes="12429" android:keyLabel="&#x308D;" android:keyWidth="6.5%p"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="14.5%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ," android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

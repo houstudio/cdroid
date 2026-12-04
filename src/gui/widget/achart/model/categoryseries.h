@@ -15,12 +15,13 @@
  */
 #ifndef __CATEGORY_SERIES_H__
 #define __CATEGORY_SERIES_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/model/xyseries.h>
 namespace cdroid{
 /**
  * A series for the category charts like the pie ones.
  */
-class CategorySeries {
+class CDROID_PUBLIC_API CategorySeries {
 private:
     /** The series title. */
     std::string mTitle;

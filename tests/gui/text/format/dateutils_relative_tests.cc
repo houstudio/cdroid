@@ -157,3 +157,19 @@ TEST(CoreFormatDateRangeTest, crossYearRange) {
 }
 
 } // namespace
+
+TEST(CoreFormatDateRangeTest, explicitTimeZonePinsTheCalendar) {
+    // 2007-10-09T02:00Z is still October 8 in America/New_York (EDT, -4):
+    // the olsonId overload pins the range's calendars to that zone.
+    const int64_t day = 1191888000000LL;          // 2007-10-09T00:00Z
+    EXPECT_EQ("October 9, 2007", DateUtils::formatDateRange(nullptr,
+            day + 2 * HOUR, day + 2 * HOUR, DateUtils::FORMAT_SHOW_DATE));
+    EXPECT_EQ("October 8, 2007", DateUtils::formatDateRange(nullptr,
+            day + 2 * HOUR, day + 2 * HOUR, DateUtils::FORMAT_SHOW_DATE,
+            "America/New_York"));
+    // FORMAT_UTC formats in UTC (the suite pins TZ=GMT, so both agree here —
+    // the assertion pins the wiring, not the offset).
+    EXPECT_EQ("October 9, 2007", DateUtils::formatDateRange(nullptr,
+            day + 2 * HOUR, day + 2 * HOUR,
+            DateUtils::FORMAT_SHOW_DATE | DateUtils::FORMAT_UTC));
+}

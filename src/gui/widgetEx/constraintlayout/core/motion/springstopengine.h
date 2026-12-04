@@ -26,10 +26,11 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_SPRING_STOP_ENGINE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_SPRING_STOP_ENGINE_H
+#include <core/cdroidefs.h>
 
 namespace cdroid {
 
-class SpringStopEngine {
+class CDROID_PUBLIC_API SpringStopEngine {
   public:
     // Configure the spring: start at currentPos with currentVelocity, animating to target.
     //   mass/stiffness/damping — the ODE parameters (k = stiffness, c = damping, m = mass)

@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __QRCODE_VIEW_H__
 #define __QRCODE_VIEW_H__
+#include <core/cdroidefs.h>
 
 #include <view/view.h>
 
 namespace cdroid{
-class QRCodeView:public View{
+class CDROID_PUBLIC_API QRCodeView:public View{
 public:
     enum ECCLevel{
         ECC_LOW=0,
@@ -47,6 +48,11 @@ private:
     Drawable*mLogoDrawable;
 private:
     void initView();
+    // Deferred encode: setters only mark dirty; the first onMeasure/onDraw
+    // after a burst of attribute writes runs qrcodegen ONCE instead of once
+    // per setter (XML inflation fires several).
+    bool mEncodeDirty = false;
+    void ensureEncoded();
 protected:
     std::string mText;
     Cairo::RefPtr<Cairo::ImageSurface>mQRImage;

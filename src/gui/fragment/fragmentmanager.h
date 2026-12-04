@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTMANAGER_H__
 #define __FRAGMENTMANAGER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentManager (MVP). Drives Fragment lifecycle
  * via dispatchXxx -> dispatchStateChange -> moveToState -> ensureFragmentState.
@@ -51,7 +52,7 @@ class BackStackRecord;
 class FragmentStateManager;
 struct FragmentState;
 
-class FragmentManager{
+class CDROID_PUBLIC_API FragmentManager{
 public:
     static const int POP_BACK_STACK_INCLUSIVE = 1;
 
@@ -72,6 +73,7 @@ public:
     void dispatchDestroyView();
     void dispatchDestroy();
     int getCurState() const { return mCurState; }
+    bool isDestroyed() const { return mDestroyed; } // androidx FragmentManager.isDestroyed()
 
     // --- options-menu dispatch (androidx FragmentManager.dispatch*OptionsMenu) ---
     bool isParentMenuVisible(Fragment* parent) const; // parent is @Nullable (host Activity)
@@ -97,6 +99,13 @@ public:
     bool executePendingTransactions();
     bool popBackStackImmediate();
     bool popBackStackImmediate(const std::string& name, int flags);
+    // androidx FragmentManager.popBackStackImmediate(int id, int flags) (FragmentManager.java:769-774
+    // -> popBackStackState -> findBackStackIndex :2701-2709 `id >= 0 && id == bss.mIndex`): pop
+    // every record above the topmost record whose back-stack entry id matches, plus that record
+    // itself when POP_BACK_STACK_INCLUSIVE. Unnamed records (addToBackStack(null)) are reachable
+    // ONLY by id — the name overload can never match them. androidx throws IllegalArgumentException
+    // on id < 0; CDROID stays tolerant (returns false), matching the name overload's contract.
+    bool popBackStackImmediate(int id, int flags);
     // androidx FragmentManager.saveBackStack/restoreBackStack/clearBackStack (in-memory, no Parcel):
     // save = pop the records named `name`, capturing each fragment's state into mSavedState, and
     // store a BackStackState in mBackStackStates[name]; restore = re-instantiate the fragments and
@@ -117,6 +126,11 @@ public:
     // drains pending first, then runs this record's ops + state sweep without enqueueing.
     void execSingleAction(BackStackRecord* action, bool allowStateLoss);
     void addBackStackState(BackStackRecord* state){ mBackStack.push_back(state); }
+    // androidx FragmentManager.allocBackStackIndex (FragmentManager.java:1939-1941): monotonic,
+    // never-reused back-stack entry ids. Assigned when a back-stacked record commits so
+    // popBackStackImmediate(id) resolves to exactly the record commit() returned. Plain int,
+    // not androidx's AtomicInteger: CDROID's FragmentManager is main-thread-only.
+    int allocBackStackIndex(){ return mBackStackIndex++; }
 
     // --- lookups ---
     Fragment* findFragmentById(int id);
@@ -205,8 +219,18 @@ private:
     // for reclaimFragment: OP_REMOVE+addToBackStack drives a fragment to INITIALIZING while its record
     // still points at it, and executePopOps reuses that pointer; deleting it would UAF on pop.
     bool isFragmentReferencedByBackStack(Fragment* f) const;
+    // No-GC orphan sweep for hard-removed container-less fragments (DialogFragments shown via
+    // show(FragmentManager, tag)): they can never own an SEC operation, so no effect-end hook
+    // ever calls reclaimFragment for them — without this sweep they leak until dispatchDestroy.
+    void reclaimContainerlessOrphans();
 
     // --- private data ---
+    /* CDROID has no GC: a destroyed Fragment stays a valid object until its
+     * manager dies (the conservative floor of Java's reachability — it cannot
+     * know when the last user reference drops). reclaimFragment parks the
+     * object here instead of deleting it; ~FragmentManager frees the list;
+     * re-activation (getOrCreateStateManager) un-parks. */
+    std::vector<Fragment*> mReclaimedFragments;
     std::unordered_map<Fragment*, FragmentStateManager*> mStateManagers;
     FragmentHostCallback* mHost = nullptr;
     FragmentContainer* mContainer = nullptr;
@@ -219,6 +243,7 @@ private:
     std::unordered_map<std::string, FragmentState*> mSavedState; // who -> saved state (androidx FragmentStore.mSavedState)
     std::unordered_map<std::string, BackStackState> mBackStackStates; // name -> saved back stack (androidx FragmentManager.mBackStackStates)
     std::vector<BackStackRecord*> mBackStack;
+    int mBackStackIndex = 0; // next back-stack entry id (androidx allocBackStackIndex counter)
     std::vector<std::string> mPendingSharedNames;
     bool mDestroyed = false;
     bool mStateSaved = false;

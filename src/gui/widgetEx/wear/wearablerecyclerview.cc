@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include <widgetEx/wear/wearablerecyclerview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 
 
@@ -139,7 +140,7 @@ float WearableRecyclerView::getBezelFraction() const{
 }
 
 void WearableRecyclerView::setEdgeItemsCenteringEnabled(bool isEnabled) {
-    if (0/*!getResources().getConfiguration().isScreenRound()*/) {
+    if (!getResources().getConfiguration().isScreenRound()) {
         mEdgeItemsCenteringEnabled = false;
         return;
     }

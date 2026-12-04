@@ -108,10 +108,12 @@ void AlarmTimeClickHandler::setDayOfWeekEnabled(const Alarm& alarm, bool checked
 
 void AlarmTimeClickHandler::onDeleteClicked(AlarmItemHolder* itemHolder) {
     AlarmClockFragment* fragment = dynamic_cast<AlarmClockFragment*>(mFragment);
+    /* removeItem destroys the holder (adapter ownership — upstream's GC
+     * kept it alive past this frame): capture the alarm by value first. */
+    const Alarm alarm = itemHolder->item;
     if (fragment != nullptr) {
         fragment->removeItem(itemHolder);
     }
-    const Alarm& alarm = itemHolder->item;
     mAlarmUpdateHandler->asyncDeleteAlarm(alarm);
 }
 

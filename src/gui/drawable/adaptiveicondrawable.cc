@@ -15,10 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/adaptiveicondrawable.h>
 #include <drawable/pathparser.h>
 #include <core/context.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -323,10 +325,16 @@ void AdaptiveIconDrawable::inflateLayers(Resources& r,XmlPullParser& parser,cons
                         "attribute or child tag defining a drawable");
             }
 
-            // We found a child drawable. Take ownership.
+            // We found a child drawable. Take ownership. A null child (unknown
+            // tag, or the inflation recursion bound kicked in on a
+            // self-referencing drawable) leaves the layer empty rather than
+            // crashing — AOSP throws here and ResourcesImpl turns it into a
+            // NotFoundException; the port's contract fails closed silently.
             layer->mDrawable = Drawable::createFromXmlInnerForDensity(r,parser, attrs, mLayerState->mSrcDensityOverride, theme);
-            layer->mDrawable->setCallback(this);
-            state->mChildrenChangingConfigurations |= layer->mDrawable->getChangingConfigurations();
+            if (layer->mDrawable != nullptr) {
+                layer->mDrawable->setCallback(this);
+                state->mChildrenChangingConfigurations |= layer->mDrawable->getChangingConfigurations();
+            }
         }
         addLayer(childIndex, layer);
     }
@@ -341,7 +349,10 @@ void AdaptiveIconDrawable::updateLayerFromTypedArray(ChildDrawable* layer,const 
     // Extract the theme attributes, if any.
     layer->mThemeAttrs = a.extractThemeAttrs();
 
-    Drawable* dr = a.getDrawable(R::styleable::AdaptiveIconDrawableLayer_drawable);//a.getDrawableForDensity(R::styleable::AdaptiveIconDrawableLayer_drawable, state->mSrcDensityOverride);
+    // AOSP: a.getDrawableForDensity(R.styleable.AdaptiveIconDrawableLayer_drawable,
+    // state.mSrcDensityOverride) — the layer reference loads at the density
+    // override the whole adaptive icon was asked for.
+    Drawable* dr = a.getDrawableForDensity(R::styleable::AdaptiveIconDrawableLayer_drawable, state->mSrcDensityOverride);
     if (dr != nullptr) {
         if (layer->mDrawable != nullptr) {
             // It's possible that a drawable was already set, in which case
@@ -836,4 +847,9 @@ void AdaptiveIconDrawable::LayerState::invalidateCache() {
     mCheckedStateful = false;
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AdaptiveIconDrawable, "adaptive-icon")
+
 }/*endof namespace*/
+

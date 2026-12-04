@@ -25,6 +25,9 @@ private:
     /** Notified when the user swipes vertically to change the visible timer. */
     ViewPager::OnPageChangeListener mTimerPageChangeListener;
 
+    /** Re-arms the update runnable when the timer tab is (re)selected. */
+    uidata::TabListener mTabWatcher;
+
     /** Scheduled to update the timers while at least one is running. */
     Runnable mTimeUpdateRunnable;
 
@@ -45,13 +48,21 @@ private:
     bool mCreatingTimer = false;
 
     // animateToView's OnPreDraw callback. Upstream captures per-call params in an
-    // anonymous listener removed on first fire; cdroid removes by identity unreliably,
-    // so the listener stays installed as a one-shot guarded by mPreDrawArmed and the
-    // per-call params live in the members below.
+    // anonymous listener removed on first fire. The member is assigned once in
+    // the ctor (captures only `this`), so identity-based removal is reliable:
+    // the listener self-removes when it fires, and animateToView erases any
+    // stale copy before re-arming — no permanent copies in the window
+    // observer. The per-call params live in the members below, gated by
+    // mPreDrawArmed.
     ViewTreeObserver::OnPreDrawListener mPreDrawListener;
     bool mPreDrawArmed = false;
     View* mAnimToView = nullptr;
-    const data::Timer* mAnimTimerToRemove = nullptr;
+    // By value: the only non-null caller (onLeftButtonClick) passes a pointer to
+    // its stack-local Timer, dead before the next-frame pre-draw fires. Upstream
+    // stores per-call params in the anonymous listener's capture (a Java
+    // reference into a live object); the member here is that capture.
+    data::Timer mAnimTimerToRemove;
+    bool mHasAnimTimerToRemove = false;
     bool mAnimAnimateDown = false;
 
     // The page-flip AnimatorSet built by the pre-draw callback. AOSP leaves it
@@ -59,6 +70,9 @@ private:
     // on re-entry and delete in ~TimerFragment (valgrind: the set's child
     // fade/translate ObjectAnimators lost at timerfragment.cc:68 each flip).
     AnimatorSet* mPageFlipAnimator = nullptr;
+    /* The animateTimerRemove set. AOSP drops the pointer (GC reclaims after
+     * the run); the port owns it like mPageFlipAnimator. */
+    AnimatorSet* mRemoveTimerAnimator = nullptr;
 
 public:
     TimerFragment();

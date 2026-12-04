@@ -11,6 +11,7 @@
 //      http://www.apache.org/licenses/LICENSE-2.0
 #ifndef __CDROID_ANDROIDFW_ASSETDIR_H__
 #define __CDROID_ANDROIDFW_ASSETDIR_H__
+#include <core/cdroidefs.h>
 
 #include <sys/types.h>
 #include <string>
@@ -22,7 +23,7 @@ namespace cdroid {
 
 // Access a chunk of the asset hierarchy as if it were a single directory. The
 // list of files is sorted ascending by ASCII name. Populated by AssetManager.
-class AssetDir {
+class CDROID_PUBLIC_API AssetDir {
 public:
     AssetDir() {}
     virtual ~AssetDir() {}

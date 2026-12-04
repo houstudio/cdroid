@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bengali Akkhor letter layout, flattened from AOSP LatinIME
+     java/res/xml/rows_bengali_akkhor.xml + rowkeys_bengali_akkhor1..3
+     (android-12.0_mid_rkr13 tree) into CDROID's single-file Keyboard
+     XML, following hindi.xml. Each rowkeys_bengali_akkhor* file is a
+     two-page switch (default Akkhor page + alphabetManualShifted
+     page); LatinIME swaps whole layout ELEMENTS on shift, which the
+     framework Keyboard (one static layout) cannot do, so the flatten
+     keeps the default page and carries every shifted-page character
+     as a long-press popup on the default key at the same row slot,
+     ordered per hindi.xml: digit hint, shifted char, shifted char's
+     own moreKeys, default key's own moreKeys. Bengali digit hints
+     ১..০ ride row 1's popups (AOSP additionalMoreKeys, script digit
+     only). Combining-mark keys (ে ু ি ো row 1, া ৃ ্ row 2) use the
+     framework's leading-space label trick: keyLabel " X" with
+     android:codes carrying the bare mark codepoint. Single-codepoint
+     moreKeys ride popupCharacters (kept: precomposed ড় with its bare
+     ়, ৎ, ৳, ৗ, ঽ, ৱ ৰ, vocalic ঌ ৡ ৢ ৣ with ৴ ৵ ৶, ॥, and the
+     vowel-letter mates); every multi-codepoint moreKey is dropped:
+     the three-codepoint X+্+Y virama conjuncts on ধ থ ট ঞ ফ প (row 1),
+     শ ড দ গ জ ক ল হ (row 2) and ঙ ষ চ ভ ব ন ম (row 3), plus the
+     two-codepoint ্য ্ব virama prefixes, all composable from their
+     parts with ্ itself row 2's virama key. rowkeys_bengali_akkhor3
+     starts ম's moreKeys with an empty first entry (AOSP artifact,
+     leading comma), dropped. AOSP's comment for row 1 ৌ's moreKey
+     says U+099A "ঔ" but U+099A is চ LETTER CA; the codepoint rides
+     as written. AOSP's keyLabelFlags (fontNormal) are LatinIME
+     label-size flags with no framework counterpart. Geometry:
+     rows 1-2 eleven 9.091%p keys, row 3 shift 10.8%p + nine 8.711%p
+     keys + delete 10.8%p (10.8+9*8.711+10.8 = 100.0%), row 4 the IME
+     chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.091%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+09A7 ধ BENGALI LETTER DHA, shift pair ঢ; moreKeys ধ্ব ধ্য ধ্র
+             (3cp, drop); digit ১. -->
+        <Key android:codes="2471" android:keyLabel="&#x09A7;"
+                android:keyHintLabel="&#x09E7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09E7;&#x09A2;" android:keyEdgeFlags="left"/>
+        <!-- U+09A5 থ BENGALI LETTER THA, shift pair ঠ; moreKeys থ্য থ্র
+             (3cp, drop); digit ২. -->
+        <Key android:codes="2469" android:keyLabel="&#x09A5;"
+                android:keyHintLabel="&#x09E8;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09E8;&#x09A0;"/>
+        <!-- U+09C7 ে VOWEL SIGN E (leading-space label), shift pair ৈ AI with
+             its ঐ; own moreKey এ; digit ৩. -->
+        <Key android:codes="2503" android:keyLabel=" &#x09C7;"
+                android:keyHintLabel="&#x09E9;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09E9;&#x09C8;&#x0990;&#x098F;"/>
+        <!-- U+09B0 র BENGALI LETTER RA, shift pair ড় RRA (precomposed) with
+             its bare ় SIGN NUKTA; digit ৪. -->
+        <Key android:codes="2480" android:keyLabel="&#x09B0;"
+                android:keyHintLabel="&#x09EA;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09EA;&#x09DC;&#x09BC;"/>
+        <!-- U+09A4 ত BENGALI LETTER TA, shift pair ট with its ৳ RUPEE SIGN;
+             own ৎ kept, ত্ত ত্ন ত্ব ত্ম (3cp, drop); digit ৫. -->
+        <Key android:codes="2468" android:keyLabel="&#x09A4;"
+                android:keyHintLabel="&#x09EB;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09EB;&#x099F;&#x09F3;&#x09CE;"/>
+        <!-- U+09DF য় BENGALI LETTER YYA, shift pair ঞ (ঞ্চ ঞ্ছ ঞ্জ 3cp, drop);
+             digit ৬. -->
+        <Key android:codes="2527" android:keyLabel="&#x09DF;"
+                android:keyHintLabel="&#x09EC;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09EC;&#x099E;"/>
+        <!-- U+09C1 ু VOWEL SIGN U (leading-space label), shift pair ূ UU with
+             its ঊ; own moreKey উ; digit ৭. -->
+        <Key android:codes="2497" android:keyLabel=" &#x09C1;"
+                android:keyHintLabel="&#x09ED;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09ED;&#x09C2;&#x098A;&#x0989;"/>
+        <!-- U+09BF ি VOWEL SIGN I (leading-space label), shift pair ী II with
+             its ঈ; own moreKey ই; digit ৮. -->
+        <Key android:codes="2495" android:keyLabel=" &#x09BF;"
+                android:keyHintLabel="&#x09EE;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09EE;&#x09C0;&#x0988;&#x0987;"/>
+        <!-- U+09CB ো VOWEL SIGN O (leading-space label), shift pair ৌ AU with
+             its U+099A (AOSP comment mislabels it ঔ; U+099A is চ) and ৗ AU
+             LENGTH MARK; own moreKey ও; digit ৯. -->
+        <Key android:codes="2507" android:keyLabel=" &#x09CB;"
+                android:keyHintLabel="&#x09EF;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09EF;&#x09CC;&#x099A;&#x09D7;&#x0993;"/>
+        <!-- U+09AA প BENGALI LETTER PA, shift pair ফ; both pages' conjuncts
+             ফ্ট ফ্য ফ্র ফ্ল প্ত প্ন প্প প্য প্র প্ল প্স (3cp, drop); digit ০. -->
+        <Key android:codes="2474" android:keyLabel="&#x09AA;"
+                android:keyHintLabel="&#x09E6;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09E6;&#x09AB;"/>
+        <!-- U+0986 আ BENGALI LETTER AA, shift pair ঋ VOCALIC R with ঌ ৡ ৴ ৵ ৶ ৢ ৣ
+             (all single cp, kept). -->
+        <Key android:codes="2438" android:keyLabel="&#x0986;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x098B;&#x098C;&#x09E1;&#x09F4;&#x09F5;&#x09F6;&#x09E2;&#x09E3;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+09BE া VOWEL SIGN AA (leading-space label), shift pair অ. -->
+        <Key android:codes="2494" android:keyLabel=" &#x09BE;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0985;" android:keyEdgeFlags="left"/>
+        <!-- U+09B8 স BENGALI LETTER SA, shift pair শ; both pages' conjuncts
+             শ্চ শ্ছ শ্ত শ্ন শ্ব শ্ম শ্র শ্ল স্ব স্ত স্ট স্ক স্প (3cp, drop). -->
+        <Key android:codes="2488" android:keyLabel="&#x09B8;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09B6;"/>
+        <!-- U+09A6 দ BENGALI LETTER DA, shift pair ড; both pages' conjuncts
+             ড্ড দ্দ দ্ধ দ্ব দ্ভ দ্ম দ্য দ্র (3cp, drop). -->
+        <Key android:codes="2470" android:keyLabel="&#x09A6;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09A1;"/>
+        <!-- U+09C3 ৃ VOWEL SIGN VOCALIC R (leading-space label), shift pair
+             ঢ় RHA (precomposed). -->
+        <Key android:codes="2499" android:keyLabel=" &#x09C3;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09DD;"/>
+        <!-- U+0997 গ BENGALI LETTER GA, shift pair ঘ; গ্ধ গ্র গ্ল গ্ন (3cp, drop). -->
+        <Key android:codes="2455" android:keyLabel="&#x0997;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0998;"/>
+        <!-- U+09CD ্ BENGALI SIGN VIRAMA (leading-space label), shift pair হ
+             with ঽ SIGN AVAGRAHA kept, হ্ণ হ্ন হ্ব হ্ম হ্র হ্ল (3cp, drop). -->
+        <Key android:codes="2509" android:keyLabel=" &#x09CD;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09B9;&#x09BD;"/>
+        <!-- U+099C জ BENGALI LETTER JA, shift pair ঝ; জ্ঞ জ্জ জ্ব জ্য জ্র
+             (3cp, drop). -->
+        <Key android:codes="2460" android:keyLabel="&#x099C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x099D;"/>
+        <!-- U+0995 ক BENGALI LETTER KA, shift pair খ; ক্ষ ক্ক ক্ট ক্ত ক্র ক্স ক্ল
+             (3cp, drop). -->
+        <Key android:codes="2453" android:keyLabel="&#x0995;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0996;"/>
+        <!-- U+09B2 ল BENGALI LETTER LA, shift pair ৎ KHANDA TA; ল্ক ল্গ ল্ট ল্ড
+             ল্ত ল্দ ল্ধ ল্প ল্ফ ল্ব ল্ম ল্ল (3cp, drop). -->
+        <Key android:codes="2482" android:keyLabel="&#x09B2;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09CE;"/>
+        <!-- U+0987 ই BENGALI LETTER I, shift pair ঈ. -->
+        <Key android:codes="2439" android:keyLabel="&#x0987;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0988;"/>
+        <!-- U+0989 উ BENGALI LETTER U, shift pair ঊ. -->
+        <Key android:codes="2441" android:keyLabel="&#x0989;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x098A;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row android:keyWidth="8.711%p">
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="10.8%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+09AF য BENGALI LETTER YA, shift pair । DANDA with its ॥ DOUBLE
+             DANDA; own ্য (2cp, drop). -->
+        <Key android:codes="2479" android:keyLabel="&#x09AF;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0964;&#x0965;"/>
+        <!-- U+09B7 ষ BENGALI LETTER SSA, shift pair ঙ NGA; ঙ্ক ঙ্খ ঙ্গ ষ্ক ষ্ট ষ্ঠ
+             ষ্ণ ষ্প ষ্ফ ষ্ম (3cp, drop). -->
+        <Key android:codes="2487" android:keyLabel="&#x09B7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0999;"/>
+        <!-- U+099A চ BENGALI LETTER CA, shift pair ছ; চ্চ চ্ছ (3cp, drop). -->
+        <Key android:codes="2458" android:keyLabel="&#x099A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x099B;"/>
+        <!-- U+09AD ভ BENGALI LETTER BHA, shift pair ঃ SIGN VISARGA; ভ্য ভ্র ভ্ল
+             (3cp, drop). -->
+        <Key android:codes="2477" android:keyLabel="&#x09AD;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0983;"/>
+        <!-- U+09AC ব BENGALI LETTER BA, shift pair ঁ SIGN CANDRABINDU; ৱ ৰ kept,
+             ্ব ব্র ব্জ ব্দ ব্ধ ব্ব ব্ল (2-3cp, drop). -->
+        <Key android:codes="2476" android:keyLabel="&#x09AC;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0981;&#x09F1;&#x09F0;"/>
+        <!-- U+09A8 ন BENGALI LETTER NA, shift pair ণ NNA; own ন্ত ন্থ ন্ট ন্দ ন্ধ
+             ন্ড ন্ন ন্ব ন্ম ন্স and ণ's ণ্ট ণ্ড ণ্ণ (3cp, drop). -->
+        <Key android:codes="2472" android:keyLabel="&#x09A8;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x09A3;"/>
+        <!-- U+09AE ম BENGALI LETTER MA, shift pair ং SIGN ANUSVARA; AOSP's
+             moreKeys here start with an empty entry (artifact, dropped),
+             ম্ন ম্প ম্ব ম্ভ ম্ম ম্র ম্ল (3cp, drop). -->
+        <Key android:codes="2478" android:keyLabel="&#x09AE;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0982;"/>
+        <!-- U+098F এ BENGALI LETTER E, shift pair ঐ. -->
+        <Key android:codes="2447" android:keyLabel="&#x098F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0990;"/>
+        <!-- U+0993 ও BENGALI LETTER O, shift pair ঔ. -->
+        <Key android:codes="2451" android:keyLabel="&#x0993;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0994;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="10.8%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __TEXTINPUT_TIMEPICKER_VIEW_H__
 #define __TEXTINPUT_TIMEPICKER_VIEW_H__
+#include <core/cdroidefs.h>
 
 #include <widget/spinner.h>
 #include <widget/edittext.h>
 #include <widget/relativelayout.h>
 
 namespace cdroid{
-class TextInputTimePickerView:public RelativeLayout {
+class CDROID_PUBLIC_API TextInputTimePickerView:public RelativeLayout {
 public:
     static constexpr int HOURS = 0;
     static constexpr int MINUTES = 1;
@@ -35,6 +36,10 @@ private:
 
     EditText* mHourEditText;
     EditText* mMinuteEditText;
+    // setHourFormat's LengthFilters — owned here because EditText::setFilters
+    // borrows (see setHourFormat).
+    InputFilter::LengthFilter* mHourFilter = nullptr;
+    InputFilter::LengthFilter* mMinuteFilter = nullptr;
     TextView* mInputSeparatorView;
     Spinner* mAmPmSpinner;
     TextView* mErrorLabel;

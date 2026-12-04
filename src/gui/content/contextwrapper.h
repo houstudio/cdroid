@@ -1,6 +1,8 @@
 #ifndef __CONTEXT_WRAPPER_H__
 #define __CONTEXT_WRAPPER_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
+#include <stdexcept>
 
 namespace cdroid{
 
@@ -8,7 +10,7 @@ namespace cdroid{
 // to a wrapped base context (mBase). Subclasses (ContextThemeWrapper, Activity)
 // override specific methods (getTheme/getResources) to change behavior while the
 // rest delegate. Essential for per-view theme switching.
-class ContextWrapper : public Context{
+class CDROID_PUBLIC_API ContextWrapper : public Context{
 protected:
     Context* mBase = nullptr;
 public:
@@ -16,8 +18,14 @@ public:
     explicit ContextWrapper(Context* base) : mBase(base) {}
     ~ContextWrapper() override = default;
 
-    // AOSP attachBaseContext / getBaseContext.
-    virtual void attachBaseContext(Context* base){ mBase = base; }
+    // AOSP attachBaseContext / getBaseContext — the base may be set once;
+    // a second attach throws IllegalStateException (android-36:107).
+    virtual void attachBaseContext(Context* base){
+        if (mBase != nullptr) {
+            throw std::logic_error("Base context already set");
+        }
+        mBase = base;
+    }
     Context* getBaseContext() const { return mBase; }
 
     // --- delegate ALL pure-virtual Context methods to mBase ---

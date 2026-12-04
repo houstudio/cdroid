@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Thai letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_thai.xml + rowkeys_thai1..4 + key_thai_kho_khuat
+     (android-16.0.0_r1) into CDROID's single-file Keyboard XML,
+     following russian.xml. Five rows of twelve 8.33%p keys (the
+     fleet's first 12-column layout). Each rowkeys_thai* file is a
+     two-page switch (default + alphabetManualShifted); LatinIME
+     swaps whole layout ELEMENTS on shift, which the framework
+     Keyboard (one static layout) cannot do. The flatten keeps the
+     default page as the keyboard and carries every shifted-page
+     character as a long-press popup on the default key AT THE SAME
+     ROW SLOT — the physical Thai keycap pairing (base + shift char
+     printed on one key), so nothing is unreachable. Composing-mark
+     keys (sara/tone marks) keep AOSP's leading-space label trick
+     (" ุ": the space is the preceding base that makes the mark
+     drawable) with android:codes carrying the bare mark codepoint
+     (the auto-derived code would be the space). Row 1's AOSP digit
+     hints pair ASCII digits with Thai digit ๐..๙ (U+0E50..U+0E59)
+     popups; where the shift pair duplicates a digit already in the
+     popup list (the / and _ keys), the digit entry wins. AOSP's
+     keyLabelFlags (fontNormal/followKeyLetterRatio) are LatinIME
+     label-size flags with no framework counterpart. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="8.33%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0E45 ๅ THAI CHARACTER LAKKHANGYAO, shift pair +. -->
+        <Key android:codes="3653" android:keyLabel="ๅ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="+" android:keyEdgeFlags="left"/>
+        <Key android:codes="47" android:keyLabel="/" android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1๑"/>
+        <Key android:codes="95" android:keyLabel="_" android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2๒"/>
+        <!-- U+0E20 ภ THAI CHARACTER PHO SAMPHAO -->
+        <Key android:codes="3616" android:keyLabel="ภ" android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3๓"/>
+        <!-- U+0E16 ถ THAI CHARACTER THO THUNG -->
+        <Key android:codes="3606" android:keyLabel="ถ" android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4๔"/>
+        <!-- U+0E38 ุ THAI CHARACTER SARA U (leading-space label per AOSP),
+             shift pair ู (U+0E39 SARA UU). -->
+        <Key android:codes="3640" android:keyLabel=" ุ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ู"/>
+        <!-- U+0E36 ึ THAI CHARACTER SARA UE, shift pair ฿ (U+0E3F BAHT). -->
+        <Key android:codes="3638" android:keyLabel=" ึ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="฿"/>
+        <!-- U+0E04 ค THAI CHARACTER KHO KHWAI -->
+        <Key android:codes="3588" android:keyLabel="ค" android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5๕"/>
+        <!-- U+0E15 ต THAI CHARACTER TO TAO -->
+        <Key android:codes="3605" android:keyLabel="ต" android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6๖"/>
+        <!-- U+0E08 จ THAI CHARACTER CHO CHAN -->
+        <Key android:codes="3592" android:keyLabel="จ" android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7๗"/>
+        <!-- U+0E02 ข THAI CHARACTER KHO KHAI -->
+        <Key android:codes="3586" android:keyLabel="ข" android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8๘"/>
+        <!-- U+0E0A ช THAI CHARACTER CHO CHANG -->
+        <Key android:codes="3594" android:keyLabel="ช" android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9๙" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0E46 ๆ THAI CHARACTER MAIYAMOK -->
+        <Key android:codes="3654" android:keyLabel="ๆ" android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0๐" android:keyEdgeFlags="left"/>
+        <!-- U+0E44 ไ THAI CHARACTER SARA AI MAIMALAI, shift pair ". -->
+        <Key android:codes="3652" android:keyLabel="ไ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&quot;"/>
+        <!-- U+0E33 ำ THAI CHARACTER SARA AM, shift pair ฎ (U+0E0E). -->
+        <Key android:codes="3635" android:keyLabel="ำ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฎ"/>
+        <!-- U+0E1E พ THAI CHARACTER PHO PHAN, shift pair ฑ (U+0E11). -->
+        <Key android:codes="3614" android:keyLabel="พ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฑ"/>
+        <!-- U+0E30 ะ THAI CHARACTER SARA A, shift pair ธ (U+0E18). -->
+        <Key android:codes="3632" android:keyLabel="ะ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ธ"/>
+        <!-- U+0E31 ั THAI CHARACTER MAI HAN-AKAT, shift pair ํ (U+0E4D). -->
+        <Key android:codes="3633" android:keyLabel=" ั"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ํ"/>
+        <!-- U+0E35 ี THAI CHARACTER SARA II, shift pair ๊ (U+0E4A). -->
+        <Key android:codes="3637" android:keyLabel=" ี"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="๊"/>
+        <!-- U+0E23 ร THAI CHARACTER RO RUA, shift pair ณ (U+0E13). -->
+        <Key android:codes="3619" android:keyLabel="ร"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ณ"/>
+        <!-- U+0E19 น THAI CHARACTER NO NU, shift pair ฯ (U+0E2F). -->
+        <Key android:codes="3609" android:keyLabel="น"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฯ"/>
+        <!-- U+0E22 ย THAI CHARACTER YO YAK, shift pair ญ (U+0E0D). -->
+        <Key android:codes="3618" android:keyLabel="ย"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ญ"/>
+        <!-- U+0E1A บ THAI CHARACTER BO BAIMAI, shift pair ฐ (U+0E10). -->
+        <Key android:codes="3610" android:keyLabel="บ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฐ"/>
+        <!-- U+0E25 ล THAI CHARACTER LO LING, shift pair ,. -->
+        <Key android:codes="3621" android:keyLabel="ล"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="," android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0E1F ฟ THAI CHARACTER FO FAN, shift pair ฤ (U+0E24). -->
+        <Key android:codes="3615" android:keyLabel="ฟ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฤ" android:keyEdgeFlags="left"/>
+        <!-- U+0E2B ห THAI CHARACTER HO HIP, shift pair ฆ (U+0E06). -->
+        <Key android:codes="3627" android:keyLabel="ห"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฆ"/>
+        <!-- U+0E01 ก THAI CHARACTER KO KAI, shift pair ฏ (U+0E0F). -->
+        <Key android:codes="3585" android:keyLabel="ก"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฏ"/>
+        <!-- U+0E14 ด THAI CHARACTER DO DEK, shift pair โ (U+0E42). -->
+        <Key android:codes="3604" android:keyLabel="ด"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="โ"/>
+        <!-- U+0E40 เ THAI CHARACTER SARA E, shift pair ฌ (U+0E0C). -->
+        <Key android:codes="3648" android:keyLabel="เ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฌ"/>
+        <!-- U+0E49 ้ THAI CHARACTER MAI THO, shift pair ็ (U+0E47). -->
+        <Key android:codes="3657" android:keyLabel=" ้"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="็"/>
+        <!-- U+0E48 ่ THAI CHARACTER MAI EK, shift pair ๋ (U+0E4B). -->
+        <Key android:codes="3656" android:keyLabel=" ่"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="๋"/>
+        <!-- U+0E32 า THAI CHARACTER SARA AA, shift pair ษ (U+0E29). -->
+        <Key android:codes="3634" android:keyLabel="า"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ษ"/>
+        <!-- U+0E2A ส THAI CHARACTER SO SUA, shift pair ศ (U+0E28). -->
+        <Key android:codes="3626" android:keyLabel="ส"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ศ"/>
+        <!-- U+0E27 ว THAI CHARACTER WO WAEN, shift pair ซ (U+0E0B). -->
+        <Key android:codes="3623" android:keyLabel="ว"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ซ"/>
+        <!-- U+0E07 ง THAI CHARACTER NGO NGU, shift pair . -->
+        <Key android:codes="3591" android:keyLabel="ง"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="."/>
+        <!-- U+0E03 ฃ THAI CHARACTER KHO KHUAT (key_thai_kho_khuat),
+             shift pair ฅ (U+0E05 KHO KHON). -->
+        <Key android:codes="3587" android:keyLabel="ฃ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฅ" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:isModifier="true" android:isSticky="true"
+                android:keyEdgeFlags="left"/>
+        <!-- U+0E1C ผ THAI CHARACTER PHO PHUNG, shift pair (. -->
+        <Key android:codes="3612" android:keyLabel="ผ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="("/>
+        <!-- U+0E1B ป THAI CHARACTER PO PLA, shift pair ). -->
+        <Key android:codes="3611" android:keyLabel="ป"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters=")"/>
+        <!-- U+0E41 แ THAI CHARACTER SARA AE, shift pair ฉ (U+0E09). -->
+        <Key android:codes="3649" android:keyLabel="แ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฉ"/>
+        <!-- U+0E2D อ THAI CHARACTER O ANG, shift pair ฮ (U+0E2E). -->
+        <Key android:codes="3629" android:keyLabel="อ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฮ"/>
+        <!-- U+0E34 ิ THAI CHARACTER SARA I, shift pair ฺ (U+0E3A PHINTHU). -->
+        <Key android:codes="3636" android:keyLabel=" ิ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฺ"/>
+        <!-- U+0E37 ื THAI CHARACTER SARA UEE, shift pair ์ (U+0E4C
+             THANTHAKHAT). -->
+        <Key android:codes="3639" android:keyLabel=" ื"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="์"/>
+        <!-- U+0E17 ท THAI CHARACTER THO THAHAN, shift pair ? -->
+        <Key android:codes="3607" android:keyLabel="ท"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="?"/>
+        <!-- U+0E21 ม THAI CHARACTER MO MA, shift pair ฒ (U+0E12). -->
+        <Key android:codes="3617" android:keyLabel="ม"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฒ"/>
+        <!-- U+0E43 ใ THAI CHARACTER SARA AI MAIMUAN, shift pair ฬ (U+0E2C). -->
+        <Key android:codes="3651" android:keyLabel="ใ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฬ"/>
+        <!-- U+0E1D ฝ THAI CHARACTER FO FA, shift pair ฦ (U+0E26). -->
+        <Key android:codes="3613" android:keyLabel="ฝ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ฦ"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyEdgeFlags="right" android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

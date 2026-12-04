@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __LINEAR_LAYOUT_MANAGER_H__
 #define __LINEAR_LAYOUT_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <core/parcel.h>
 #include <core/parcelable.h>
 namespace cdroid{
 class GridLayoutManager;
 
-class LinearLayoutManager:public RecyclerView::LayoutManager{
+class CDROID_PUBLIC_API LinearLayoutManager:public RecyclerView::LayoutManager{
 private:
     static constexpr bool _Debug=false;
     static constexpr float MAX_SCROLL_FACTOR = 1.f / 3.f;
@@ -85,6 +86,9 @@ private:
     View* findFirstPartiallyOrCompletelyInvisibleChild();
     View* findLastPartiallyOrCompletelyInvisibleChild();
 
+    View* findFirstFocusableChildClosestToEnd();
+    View* findFirstFocusableChildClosestToStart();
+
     void logChildren();
 protected:
     int mOrientation = RecyclerView::DEFAULT_ORIENTATION;
@@ -99,7 +103,7 @@ protected:
     LayoutState* createLayoutState();
     void validateChildOrder();
 protected:
-    int getExtraLayoutSpace(RecyclerView::State& state);
+    virtual int getExtraLayoutSpace(RecyclerView::State& state);
     virtual void calculateExtraLayoutSpace(RecyclerView::State& state,int extraLayoutSpace[2]);
     virtual void onAnchorReady(RecyclerView::Recycler& recycler, RecyclerView::State& state,
             AnchorInfo& anchorInfo, int firstLayoutItemDirection);
@@ -147,6 +151,7 @@ public:
     void smoothScrollToPosition(RecyclerView& recyclerView, RecyclerView::State& state,int position)override;
     bool computeScrollVectorForPosition(int targetPosition,PointF&point)override;
     void onLayoutChildren(RecyclerView::Recycler& recycler, RecyclerView::State& state)override;
+    void onLayoutChildrenInt(RecyclerView::Recycler& recycler, RecyclerView::State& state);
     void onLayoutCompleted(RecyclerView::State& state)override;
     void scrollToPosition(int position)override;
     void scrollToPositionWithOffset(int position, int offset);
@@ -173,11 +178,15 @@ public:
     int findLastCompletelyVisibleItemPosition();
     View* onFocusSearchFailed(View* focused, int focusDirection,
             RecyclerView::Recycler& recycler, RecyclerView::State& state)override;
+    View* onFocusEnter(int direction,
+            RecyclerView::Recycler& recycler, RecyclerView::State& state)override;
+    View* onFocusSearchFailedInternal(int direction,
+            RecyclerView::Recycler& recycler, RecyclerView::State& state);
     bool supportsPredictiveItemAnimations()override;
     bool prepareForDrop(View* view,View* target, int x, int y)override;
 };
 
-class LinearLayoutManager::LayoutState {
+class CDROID_PUBLIC_API LinearLayoutManager::LayoutState {
 protected:
     static constexpr int LAYOUT_START = -1;
     static constexpr int LAYOUT_END = 1;
@@ -186,18 +195,19 @@ protected:
     static constexpr int ITEM_DIRECTION_TAIL = 1;
     static constexpr int SCROLLING_OFFSET_NaN = INT_MIN;//Integer.MIN_VALUE;
 protected:
-    int mOffset;
-    int mAvailable;
-    int mCurrentPosition;
-    int mItemDirection;
-    int mLayoutDirection;
-    int mScrollingOffset;
+    /* Java relies on field-default zeros; C++ must spell them out. */
+    int mOffset = 0;
+    int mAvailable = 0;
+    int mCurrentPosition = 0;
+    int mItemDirection = 0;
+    int mLayoutDirection = 0;
+    int mScrollingOffset = 0;
     int mExtraFillSpace = 0;
     int mNoRecycleSpace = 0;
-    int mLastScrollDelta;
+    int mLastScrollDelta = 0;
     bool mRecycle = true;
     bool mIsPreLayout = false;
-    bool mInfinite;
+    bool mInfinite = false;
     std::vector<RecyclerView::ViewHolder*> mScrapList;
 private:
     friend LinearLayoutManager;
@@ -213,7 +223,7 @@ public:
     View* nextViewInLimitedList(View* ignore);
 };
 
-class LinearLayoutManager::SavedState:public Parcelable {
+class CDROID_PUBLIC_API LinearLayoutManager::SavedState:public Parcelable {
 protected:
     int mAnchorPosition;
     int mAnchorOffset;
@@ -229,7 +239,7 @@ public:
     int describeContents();
     void writeToParcel(Parcel& dest, int flags);
 };
-class LinearLayoutManager::AnchorInfo {
+class CDROID_PUBLIC_API LinearLayoutManager::AnchorInfo {
 protected:
     friend LinearLayoutManager;
     friend GridLayoutManager;
@@ -248,7 +258,7 @@ public:
     void assignFromView(View* child, int position);
 };
 
-class LinearLayoutManager::LayoutChunkResult {
+class CDROID_PUBLIC_API LinearLayoutManager::LayoutChunkResult {
 public:
     int mConsumed;
     bool mFinished;

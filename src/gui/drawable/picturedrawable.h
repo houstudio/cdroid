@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __PICTURE_DRAWABLE_H__
 #define __PICTURE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 
 namespace cdroid{
 
 typedef Cairo::RefPtr<Cairo::RecordingSurface>Picture;
 
-class PictureDrawable:public Drawable{
+class CDROID_PUBLIC_API PictureDrawable:public Drawable{
 private:
     Picture mPicture;
 public:

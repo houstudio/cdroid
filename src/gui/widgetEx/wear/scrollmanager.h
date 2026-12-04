@@ -17,10 +17,11 @@
 */
 #ifndef __WEAR_SCROLL_MANAGER_H__
 #define __WEAR_SCROLL_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 
 namespace cdroid{
-class ScrollManager {
+class CDROID_PUBLIC_API ScrollManager {
 private:
     static constexpr int ONE_SEC_IN_MS = 1000;
     static constexpr float VELOCITY_MULTIPLIER = 1.5f;

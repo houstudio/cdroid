@@ -1,0 +1,16 @@
+{
+    "densities": [
+        "hdpi"
+    ],
+    "locales": [
+        "zh-rCN",
+        "en",
+        "zh-rTW"
+    ],
+    "_comment": [
+        "Product res filter for this app (see scripts/sdk_res_filter.json for",
+        "the full syntax): hdpi density + Simplified Chinese & English. Trims",
+        "the app's own pak AND builds a private trimmed cdroid.pak beside the",
+        "app binary (the shared full pak stays for other apps)."
+    ]
+}

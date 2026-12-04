@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_SEEKBAR_PREFERENCE_H__
 #define __CDROID_SEEKBAR_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/preference.h>
 #include <widget/seekbar.h>
@@ -33,7 +34,7 @@ class TextView;
  * optional SeekBar value TextView. adjustable controls whether the bar
  * responds to DPAD left/right; updatesContinuously saves while dragging.
  */
-class SeekBarPreference : public Preference {
+class CDROID_PUBLIC_API SeekBarPreference : public Preference {
 public:
     SeekBarPreference(Context& context);
     SeekBarPreference(Context& context, const AttributeSet& attrs);

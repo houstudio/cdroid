@@ -11,10 +11,24 @@ DeviceListPreferenceFragment::DeviceListPreferenceFragment(Host* host)
     : mHost(host) {
     mLocalManager = LocalBluetoothManager::getInstance();
     mLocalAdapter = mLocalManager->getBluetoothAdapter();
+    // EventSet + lambda (CDROID standard play): the callback surface is a
+    // value member, not an inherited interface held by raw pointer.
+    mCallbacks.onBluetoothStateChanged =
+            [this](int bluetoothState) { onBluetoothStateChanged(bluetoothState); };
+    mCallbacks.onScanningStateChanged =
+            [this](bool started) { onScanningStateChanged(started); };
+    mCallbacks.onDeviceAdded =
+            [this](CachedBluetoothDevice* cachedDevice) { onDeviceAdded(cachedDevice); };
+    mCallbacks.onDeviceDeleted =
+            [this](CachedBluetoothDevice* cachedDevice) { onDeviceDeleted(cachedDevice); };
+    mCallbacks.onDeviceBondStateChanged =
+            [this](CachedBluetoothDevice* cachedDevice, int bondState) {
+                onDeviceBondStateChanged(cachedDevice, bondState);
+            };
 }
 
 void DeviceListPreferenceFragment::onStart() {
-    mLocalManager->getEventManager()->registerCallback(this);
+    mLocalManager->getEventManager()->registerCallback(mCallbacks);
 }
 
 void DeviceListPreferenceFragment::onStop() {
@@ -27,14 +41,38 @@ void DeviceListPreferenceFragment::onStop() {
     // is what invokes onPrepareForRemoval, which unregisters the row's
     // cached-device callback (a bare delete leaves it dangling in the
     // process-singleton cache).
-    for (const auto& kv : mDevicePreferenceMap) {
+    // Freeing is DEFERRED to the destructor: PreferenceGroupAdapter caches
+    // raw pointers in its visible list and posts async syncs, so deleting a
+    // row here left the adapter's stale copy dangling — updatePreferences'
+    // dynamic_cast/sort then crashed on freed memory (startup SEGV inside
+    // __dynamic_cast). The adapter no longer exists by dtor time.
+    for (auto it = mDevicePreferenceMap.begin(); it != mDevicePreferenceMap.end(); ) {
         if (mDeviceListGroup != nullptr) {
-            mDeviceListGroup->removePreference(kv.second);
+            mDeviceListGroup->removePreference(it->second);
         }
+        // Belt re-entry (~SettingsFragment / onDestroy call onStop again)
+        // must find an empty map: PreferenceGroup::removePreference fires
+        // notifyHierarchyChanged UNCONDITIONALLY even for rows already gone,
+        // and after onDestroyView deleted the adapter that notify dispatches
+        // into freed memory (the teardown SEGV). Park the row so the dtor
+        // still frees it — the adapter is dead by then.
+        mRemovedRows.push_back(it->second);
+        it = mDevicePreferenceMap.erase(it);
+    }
+    mLocalManager->getEventManager()->unregisterCallback(mCallbacks);
+}
+
+DeviceListPreferenceFragment::~DeviceListPreferenceFragment() {
+    // Rows leave the group in onStop but are freed only here, after the
+    // fragment's adapter (which cached their pointers) is destroyed.
+    for (const auto& kv : mDevicePreferenceMap) {
         delete kv.second;
     }
     mDevicePreferenceMap.clear();
-    mLocalManager->getEventManager()->unregisterCallback(this);
+    for (BluetoothDevicePreference* p : mRemovedRows) {
+        delete p;
+    }
+    mRemovedRows.clear();
 }
 
 bool DeviceListPreferenceFragment::onPreferenceClick(cdroid::Preference* preference) {
@@ -110,7 +148,10 @@ void DeviceListPreferenceFragment::onDeviceDeleted(CachedBluetoothDevice* cached
             mDeviceListGroup->removePreference(preference);
         }
         mDevicePreferenceMap.erase(it);
-        delete preference;
+        // Retire, never free here: the attached adapter caches row pointers
+        // across async syncs (same crash family as the deferred onStop fix);
+        // freed in the destructor, after the adapter is destroyed.
+        mRemovedRows.push_back(preference);
     }
 }
 

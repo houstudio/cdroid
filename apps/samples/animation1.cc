@@ -1,6 +1,7 @@
 #include <cdroid.h>
 #include <cdlog.h>
 #include <core/cxxopts.h>
+using namespace cdroid;
 
 class TestView:public View{
 private:

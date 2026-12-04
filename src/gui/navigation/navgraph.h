@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAV_GRAPH_H__
 #define __NAV_GRAPH_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <unordered_map>
 #include <navigation/navdestination.h>
@@ -25,10 +26,9 @@ namespace cdroid{
 
 class NavigatorProvider;
 class NavGraphNavigator;
-class NavGraph :public NavDestination {
+class CDROID_PUBLIC_API NavGraph :public NavDestination {
 private:
     SparseArray<NavDestination*> mNodes;
-    std::unordered_map<std::string, NavDestination*> mNodesByRoute; // route -> destination
     int mStartDestId = 0;
     std::string mStartDestinationRoute;
 public:
@@ -42,6 +42,8 @@ public:
 
     void onInflate(Context* context,const AttributeSet& attrs) override;
     std::pair<NavDestination*, Bundle*>* matchDeepLink(const std::string& uri) override;
+    // androidx matchDeepLinkComprehensive(request) — best match across this graph and every child.
+    std::pair<NavDestination*, Bundle*>* matchDeepLink(NavDeepLinkRequest* request) override;
 
     void addDestination(NavDestination* node);
     void addDestinations(const std::vector<NavDestination*>& nodes);
@@ -65,13 +67,15 @@ public:
     static NavDestination* findStartDestination(NavGraph* graph);
     void setStartDestination(int startDestId);
     const std::string& getStartDestinationRoute() const { return mStartDestinationRoute; }
-    void setStartDestination(const std::string& route) { mStartDestinationRoute = route; }
+    // androidx route setter (NavGraphImpl.kt:341-357): the route must differ from the graph's
+    // own route and must not be blank.
+    void setStartDestination(const std::string& route);
     // graph -> graph.startDest -> startDest.startDest -> ... until non-graph (androidx childHierarchy,
     // used by singleTop when the target is itself a NavGraph).
     std::vector<NavDestination*> childHierarchy();
 };
 
-class NavGraph::Iterator {
+class CDROID_PUBLIC_API NavGraph::Iterator {
 private:
     NavGraph*mGraph;
     int mIter;

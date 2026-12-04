@@ -4,49 +4,49 @@
      children at runtime (setInitialExpandedChildrenCount from code). -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="accessibility_settings"
-    android:title="Accessibility">
+    android:title="@string/accessibility_settings">
 
-    <PreferenceCategory android:title="Screen readers">
+    <PreferenceCategory android:title="@string/prefdemo_screen_readers">
 
-        <Preference android:key="talkback" android:title="TalkBack" android:summary="Off" />
+        <Preference android:key="talkback" android:title="@string/prefdemo_talkback" android:summary="@string/location_settings_summary_location_off" />
 
         <SwitchPreference
             android:key="captions"
-            android:title="Captions"
+            android:title="@string/captions_category_title"
             android:defaultValue="false" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Display">
+    <PreferenceCategory android:title="@string/display_settings_title">
 
         <SwitchPreference
             android:key="magnification"
-            android:title="Magnification"
-            android:summary="Zoom in on screen"
+            android:title="@string/accessibility_screen_magnification_title"
+            android:summary="@string/accessibility_preference_magnification_summary"
             android:defaultValue="false" />
 
         <SwitchPreference
             android:key="color_inversion"
-            android:title="Color inversion"
+            android:title="@string/accessibility_display_inversion_preference_title"
             android:defaultValue="false" />
 
         <SwitchPreference
             android:key="daltonizer"
-            android:title="Color correction"
+            android:title="@string/prefdemo_color_correction"
             android:defaultValue="false" />
 
     </PreferenceCategory>
 
     <PreferenceCategory
         android:key="category_accessibility_interaction"
-        android:title="Interaction controls">
+        android:title="@string/interaction_control_category_title">
 
-        <SwitchPreference android:key="large_text_mode" android:title="Large text" android:defaultValue="false" />
-        <SwitchPreference android:key="touch_vibration" android:title="Vibration &amp; haptic strength" android:defaultValue="false" />
-        <SwitchPreference android:key="autoclick_dwell" android:title="Timing for taps" android:defaultValue="false" />
-        <SwitchPreference android:key="switch_access" android:title="Switch Access" android:defaultValue="false" />
-        <SwitchPreference android:key="voice_access" android:title="Voice Access" android:defaultValue="false" />
-        <SwitchPreference android:key="reduce_bright_colors" android:title="Extra dim screen" android:defaultValue="false" />
+        <SwitchPreference android:key="large_text_mode" android:title="@string/prefdemo_large_text" android:defaultValue="false" />
+        <SwitchPreference android:key="touch_vibration" android:title="@string/accessibility_vibration_settings_title" android:defaultValue="false" />
+        <SwitchPreference android:key="autoclick_dwell" android:title="@string/prefdemo_timing_for_taps" android:defaultValue="false" />
+        <SwitchPreference android:key="switch_access" android:title="@string/prefdemo_switch_access" android:defaultValue="false" />
+        <SwitchPreference android:key="voice_access" android:title="@string/prefdemo_voice_access" android:defaultValue="false" />
+        <SwitchPreference android:key="reduce_bright_colors" android:title="@string/prefdemo_extra_dim_screen" android:defaultValue="false" />
 
     </PreferenceCategory>
 

@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <menu/popupmenu.h>
 #include <menu/menupopup.h>
@@ -195,6 +196,15 @@ void PopupMenu::show() {
         return;
     }
     mPopup->show();
+}
+
+void PopupMenu::show(int x, int y) {
+    // Same one-shot contract as show() (see above).
+    if (mDeleteHandler != nullptr) {
+        LOGW("PopupMenu is one-shot; create a new instance to show again");
+        return;
+    }
+    mPopup->show(x, y);
 }
 
 void PopupMenu::dismiss() {

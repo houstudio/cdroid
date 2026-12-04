@@ -17,6 +17,7 @@
 */
 #ifndef __NESTED_SCROLL_VIEW_FLING_WATCHER_H__
 #define __NESTED_SCROLL_VIEW_FLING_WATCHER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/flingwatcherfactory.h>
 #include <core/handler.h>
 #include <widget/nestedscrollview.h>
@@ -27,7 +28,7 @@ namespace cdroid{
 // so scroll events are watched: the fling is assumed finished at the top/bottom of the view
 // or when no event arrives within MAX_WAIT_TIME_MS. Upstream "implements OnScrollChangeListener"
 // becomes a by-value NestedScrollView::OnScrollChangeListener member wired back to this class.
-class NestedScrollViewFlingWatcher: public FlingWatcherFactory::FlingWatcher{
+class CDROID_PUBLIC_API NestedScrollViewFlingWatcher: public FlingWatcherFactory::FlingWatcher{
 private:
     static constexpr int MAX_WAIT_TIME_MS = 100;
     Handler mMainThreadHandler;

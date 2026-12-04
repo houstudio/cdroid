@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VIEWMODEL_H__
 #define __VIEWMODEL_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.ViewModel. Coroutine viewModelScope is omitted;
  * the addCloseable/getCloseable/clear/onCleared contract is preserved.
@@ -28,7 +29,7 @@
 namespace cdroid{
 namespace lifecycle{
 
-class ViewModel{
+class CDROID_PUBLIC_API ViewModel{
 public:
     ViewModel() = default;
     virtual ~ViewModel();

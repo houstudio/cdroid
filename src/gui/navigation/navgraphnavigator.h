@@ -17,21 +17,28 @@
  *********************************************************************************/
 #ifndef __NAVGRAPH_NAVIGATOR_H__
 #define __NAVGRAPH_NAVIGATOR_H__
+#include <core/cdroidefs.h>
 #include <navigation/navigator.h>
 #include <navigation/navgraph.h>
 
 namespace cdroid{
-class NavGraphNavigator :public Navigator{
+class CDROID_PUBLIC_API NavGraphNavigator :public Navigator{
 private:
-    Context* mContext;
+    // androidx NavGraphNavigator (NavGraphNavigator.kt:34) holds the NavigatorProvider, NOT a
+    // Context: the start destination's navigator is resolved BY NAME through the provider
+    // (:117-120). The old Context* member was never read, and name-ctor destinations
+    // (mNavigator == nullptr) crashed the getNavigator() dereference.
+    NavigatorProvider* mNavigatorProvider;
 
     /**
      * Construct a Navigator capable of routing incoming navigation requests to the proper
      * destination within a {@link NavGraph}.
-     * @param context
+     * @param navigatorProvider the provider this navigator is registered in (androidx signature)
      */
 public:
-    NavGraphNavigator(Context* context);
+    // androidx @Navigator.Name("navigation") — the class-keyed getNavigator<T>() face.
+    static constexpr const char* kNavigatorName = "navigation";
+    NavGraphNavigator(NavigatorProvider* navigatorProvider);
 
     /**
      * Creates a new {@link NavGraph} associated with this navigator.
@@ -40,8 +47,13 @@ public:
     NavGraph* createDestination() override;
     void navigate(/*@NonNull NavGraph*/NavDestination* destination, /*@Nullable*/Bundle* args,
             /*@Nullable*/ NavOptions* navOptions) override;
+    // androidx NavGraphNavigator.kt:53-129: entries navigate = resolve the start destination
+    // route-first and dispatch a fresh entry through the START's navigator.
+    void navigate(std::vector<NavBackStackEntry*>& entries, NavOptions* navOptions, Extras* extras) override;
 
     bool popBackStack() override;
+private:
+    void navigateToStart(NavGraph* destination, Bundle* args, NavOptions* navOptions);
 };
 }/*endof namespace*/
 #endif /*__NAVGRAPH_NAVIGATOR_H__*/

@@ -29,7 +29,7 @@ void AccessibilityRecord::setSource(View* root, int virtualDescendantId) {
     mSourceNodeId = AccessibilityNodeInfo::makeNodeId(rootViewId, virtualDescendantId);
 }
 
-void AccessibilityRecord::setSourceNodeId(long sourceNodeId) {
+void AccessibilityRecord::setSourceNodeId(int64_t sourceNodeId) {
     mSourceNodeId = sourceNodeId;
 }
 
@@ -257,7 +257,7 @@ void AccessibilityRecord::setParcelableData(Parcelable* parcelableData) {
     mParcelableData = parcelableData;
 }
 
-long AccessibilityRecord::getSourceNodeId() const{
+int64_t AccessibilityRecord::getSourceNodeId() const{
     return mSourceNodeId;
 }
 

@@ -90,7 +90,7 @@ void LabelDialogFragment::onDestroyView() {
 }
 
 void LabelDialogFragment::setLabel() {
-    std::string label = mLabelBox ? mLabelBox->getText().toString()->str() : std::string();
+    std::string label = mLabelBox ? mLabelBox->getText().toUTF8() : std::string();
     // Trim: don't allow a label with only whitespace.
     size_t b = label.find_first_not_of(" \t\r\n");
     size_t e = label.find_last_not_of(" \t\r\n");
@@ -126,7 +126,7 @@ void LabelDialogFragment::showDialog(FragmentManager* manager,
     if (existing != nullptr) {
         tx->remove(existing);
     }
-    tx->addToBackStack(nullptr);
+    tx->addToBackStack(std::string());
 
     fragment->show(tx, TAG);
 }

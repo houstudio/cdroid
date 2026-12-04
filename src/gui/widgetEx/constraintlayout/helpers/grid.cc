@@ -25,15 +25,17 @@
 #include <cmath>
 #include <sstream>
 
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <widgetEx/constraintlayout/constraintlayout.h>
 #include <text/textutils.h>
 
-DECLARE_WIDGET2(Grid, "androidx.constraintlayout.helper.widget.Grid");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Grid, "androidx.constraintlayout.helper.widget.Grid");
 
 Grid::Grid(Context* ctx,const AttributeSet* attrs):Grid(ctx,attrs,0){}
 

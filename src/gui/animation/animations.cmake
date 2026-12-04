@@ -19,7 +19,7 @@ SET(ANIMATION_SOURCES
     animation/layouttransition.cc
     animation/objectanimator.cc
     animation/pathkeyframes.cc
-    animation/properties.cc
+    animation/property.cc
     animation/propertyvaluesholder.cc
     animation/rotateanimation.cc
     animation/scaleanimation.cc

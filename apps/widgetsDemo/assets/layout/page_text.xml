@@ -35,7 +35,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Spannable styles"
+                android:text="@string/sec_spannable"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <TextView
@@ -79,7 +79,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/row_gap"
-                android:text="Symbols come from the fallback font in fonts.xml; flags, ZWJ families, skin tones and keycaps need a full emoji font (e.g. Noto Emoji) — boxes until it is added."
+                android:text="@string/emoji_note"
                 android:textColor="@color/text_disabled"
                 android:textSize="11sp" />
             <EditText
@@ -89,8 +89,8 @@
                 android:background="@drawable/btn_outline"
                 android:padding="10dp"
                 android:textColor="@color/text_primary"
-                android:text="☺ ❤ 😀 edit me: caret moves and backspace deletes whole clusters"
-                android:hint="Emoji cluster editing" />
+                android:text="@string/emoji_edit_text"
+                android:hint="@string/emoji_edit_hint" />
         </LinearLayout>
 
         <!-- Justification & phrase-based line breaking -->
@@ -193,7 +193,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Marquee (auto-scrolling)"
+                android:text="@string/sec_marquee"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <TextView
@@ -206,7 +206,7 @@
                 android:marqueeRepeatLimit="marquee_forever"
                 android:textColor="@color/accent"
                 android:textSize="16sp"
-                android:text="CDROID ports Android's TextView layout engine line-by-line — BiDi, spans, ellipsize and marquee all included — StaticLayout line breaking, minikin measurement, spannable rich text, and a faithful marquee that keeps scrolling forever like a status-bar notification on a real device." />
+                android:text="@string/marquee_text" />
         </LinearLayout>
 
         <!-- Ellipsize & line behavior variants -->
@@ -350,7 +350,7 @@
                 android:background="@drawable/btn_outline"
                 android:padding="10dp"
                 android:textColor="@color/text_primary"
-                android:hint="Type some text…"
+                android:hint="@string/edit_hint"
                 android:text="Editable text" />
             <EditText
                 android:id="@+id/edit_pwd"
@@ -362,7 +362,7 @@
                 android:textColor="@color/text_primary"
                 android:password="true"
                 android:text="secret"
-                android:hint="Password field" />
+                android:hint="@string/edit_pwd_hint" />
             <EditText
                 android:id="@+id/edit_num"
                 android:layout_width="match_parent"
@@ -373,7 +373,7 @@
                 android:inputType="number"
                 android:textColor="@color/text_primary"
                 android:text="12345"
-                android:hint="Number field" />
+                android:hint="@string/edit_num_hint" />
         </LinearLayout>
 
         <!-- Spinner -->
@@ -386,7 +386,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Spinner (dropdown)"
+                android:text="@string/sec_spinner"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <Spinner

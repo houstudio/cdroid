@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_MENU_PRESENTER_H__
 #define __NAVIGATION_MENU_PRESENTER_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.internal.NavigationMenuPresenter (the
 // MenuPresenter driving NavigationView). CDROID substrate notes: material
 // inflates its rows from design_navigation_*.xml through a RecyclerView
@@ -38,12 +39,12 @@ class NavigationMenuItemView;
 // AOSP's presenter state is a Bundle (a Parcelable on Android); CDROID's
 // Bundle does not implement Parcelable, so this wrapper carries it through
 // the MenuPresenter interface.
-class NavigationMenuPresenterState:public Parcelable{
+class CDROID_PUBLIC_API NavigationMenuPresenterState:public Parcelable{
 public:
     Bundle menuState;
 };
 
-class NavigationMenuPresenter:public MenuPresenter{
+class CDROID_PUBLIC_API NavigationMenuPresenter:public MenuPresenter{
 public:
     static constexpr int NO_TEXT_APPEARANCE_SET = 0;
 private:

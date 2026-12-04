@@ -1,7 +1,9 @@
 #ifndef __MEASURED_PARAGRAPH_H__
 #define __MEASURED_PARAGRAPH_H__
+#include <core/cdroidefs.h>
 #include <core/pools.h>
 #include <core/rect.h>
+#include <memory>
 #include <text/spannablestring.h>
 #include <text/style/replacementspan.h>
 #include <text/textpaint.h>
@@ -13,14 +15,18 @@
 #include <text/style/characterstyles.h>
 namespace cdroid{
 class Directions;
-class MeasuredParagraph {
+class CDROID_PUBLIC_API MeasuredParagraph {
 private:
     static constexpr char16_t OBJECT_REPLACEMENT_CHARACTER = 0xFFFC;
 
     const Spanned* mSpanned;
     int mTextStart;
     int mTextLength;
-    std::vector<char16_t> mCopiedBuffer;
+    /* The paragraph owns THE one char buffer for the measure chain: the
+       MeasuredText::Builder and the built MeasuredText share this allocation
+       (the old chain copied it three times per paragraph). Uniquely-owned
+       buffers keep pool-style capacity reuse across recycle(). */
+    std::shared_ptr<std::vector<char16_t>> mCopiedBuffer;
     int mParaDir;
     bool mLtrWithoutBidi;
     std::vector<uint8_t> mLevels;
@@ -57,7 +63,7 @@ public:
     }
 
     const std::vector<char16_t>& getChars() const{
-        return mCopiedBuffer;
+        return *mCopiedBuffer;
     }
 
     int getParagraphDir() const{

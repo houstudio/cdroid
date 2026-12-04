@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS widget res values/colors.xml:19-22 verbatim: the color-valued
+     drawables the TextView XML fixtures reference for textColor*/shadowColor
+     (@drawable/black etc. — color drawables, not image files). Short-ARGB
+     #7f00 kept verbatim as AOSP compiles it. -->
+<resources>
+    <drawable name="red">#7f00</drawable>
+    <drawable name="blue">#770000ff</drawable>
+    <drawable name="black">#77ffffff</drawable>
+    <drawable name="yellow">#77ffff00</drawable>
+</resources>

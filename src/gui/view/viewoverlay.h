@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __VIEW_OVERLAY_H__
 #define __VIEW_OVERLAY_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 
 namespace cdroid{
-class ViewOverlay{
+class CDROID_PUBLIC_API ViewOverlay{
 public:
     class OverlayViewGroup;
 protected:

@@ -1,6 +1,8 @@
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/checkedtextview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -129,6 +131,12 @@ void CheckedTextView::setCheckMarkTintList(const cdroid::RefPtr<ColorStateList>&
 
 const cdroid::RefPtr<ColorStateList> CheckedTextView::getCheckMarkTintList()const{
     return mCheckMarkTintList;
+}
+
+void CheckedTextView::setCheckMarkTintMode(int blendMode) {
+    mCheckMarkBlendMode = blendMode;
+    mHasCheckMarkTintMode = true;
+    applyCheckMarkTint();
 }
 
 void CheckedTextView::applyCheckMarkTint() {
@@ -300,5 +308,32 @@ void CheckedTextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNod
     info.setCheckable(true);
     info.setChecked(mChecked);
 }
+
+// AOSP CheckedTextView.java:549 — the checked flag rides its own SavedState.
+Parcelable* CheckedTextView::onSaveInstanceState() {
+    Parcelable* superState = TextView::onSaveInstanceState();
+
+    SavedState* ss = new SavedState(superState);
+    ss->setParcelName("android.widget.CheckedTextView$SavedState");
+
+    ss->checked = isChecked();
+    return ss;
+}
+
+// AOSP CheckedTextView.java:559.
+void CheckedTextView::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP throws; be lenient)
+        TextView::onRestoreInstanceState(state);
+        return;
+    }
+    TextView::onRestoreInstanceState(*ss->getSuperState());
+    setChecked(ss->checked);
+    requestLayout();
+}
+
+// AOSP CheckedTextView.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(CheckedTextView::SavedState, CheckedTextViewSavedState,
+        "android.widget.CheckedTextView$SavedState")
 
 }

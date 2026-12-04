@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __SCROLLBAR_DRAWABLE_H__
 #define __SCROLLBAR_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 namespace cdroid{
 
-class ScrollBarDrawable:public Drawable,Drawable::Callback{
+class CDROID_PUBLIC_API ScrollBarDrawable:public Drawable,Drawable::Callback{
 private:
     Drawable* mVerticalTrack;
     Drawable* mHorizontalTrack;

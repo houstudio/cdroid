@@ -151,7 +151,7 @@ void CityDAO::setSelectedCities(SharedPreferences& prefs, const std::vector<City
 
 std::map<std::string, City> CityDAO::getCities(Context& context) {
     Resources& resources = context.getResources();
-    std::unique_ptr<TypedArray> cityStrings = resources.obtainTypedArray(R::array::city_ids);
+    auto cityStrings = resources.obtainTypedArray(R::array::city_ids);
     const int citiesCount = cityStrings ? (int) cityStrings->length() : 0;
 
     std::map<std::string, City> cities;

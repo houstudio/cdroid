@@ -2,55 +2,55 @@
 <!-- Port of AOSP 12 Settings res/xml/sound_settings.xml fragments. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="sound_settings"
-    android:title="Sound &amp; vibration">
+    android:title="@string/prefdemo_sound_amp_vibration">
 
-    <PreferenceCategory android:title="Media &amp; ring volume">
+    <PreferenceCategory android:title="@string/prefdemo_media_amp_ring_volume">
 
-        <Preference android:key="volume_media" android:title="Media volume" android:selectable="false" />
-        <Preference android:key="volume_ring" android:title="Ring &amp; notification volume" android:selectable="false" />
-        <Preference android:key="volume_call" android:title="Call volume" android:selectable="false" />
+        <Preference android:key="volume_media" android:title="@string/media_volume_option_title" android:selectable="false" />
+        <Preference android:key="volume_ring" android:title="@string/ring_volume_title" android:selectable="false" />
+        <Preference android:key="volume_call" android:title="@string/call_volume_option_title" android:selectable="false" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Do Not Disturb">
+    <PreferenceCategory android:title="@string/zen_mode_settings_title">
 
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="dnd_mode" android:title="Do Not Disturb" android:summary="Off" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="dnd_mode" android:title="@string/zen_mode_settings_title" android:summary="@string/location_settings_summary_location_off" />
 
         <SwitchPreference
             android:key="dnd_schedules"
-            android:title="Schedules"
-            android:summary="Turn Do Not Disturb on or off automatically"
+            android:title="@string/zen_mode_automation_settings_title"
+            android:summary="@string/prefdemo_turn_do_not_disturb_on_or_off_automatica"
             android:defaultValue="false" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Ringtones &amp; haptics">
+    <PreferenceCategory android:title="@string/prefdemo_ringtones_amp_haptics">
 
         <ListPreference
             android:key="ringtone"
-            android:title="Phone ringtone"
+            android:title="@string/ringtone_title"
             android:entries="@array/prefdemo_ringtone_entries"
             android:entryValues="@array/prefdemo_ringtone_values"
             android:defaultValue="default" />
 
         <SwitchPreference
             android:key="vibrate_for_calls"
-            android:title="Also vibrate for calls"
+            android:title="@string/prefdemo_also_vibrate_for_calls"
             android:defaultValue="true" />
 
         <SwitchPreference
             android:key="charging_sounds"
-            android:title="Charging sounds"
+            android:title="@string/prefdemo_charging_sounds"
             android:defaultValue="true" />
 
         <SwitchPreference
             android:key="touch_sounds"
-            android:title="Touch sounds"
+            android:title="@string/touch_sounds_title"
             android:defaultValue="false" />
 
         <SwitchPreference
             android:key="screen_locking_sounds"
-            android:title="Screen locking sounds"
+            android:title="@string/prefdemo_screen_locking_sounds"
             android:defaultValue="false" />
 
     </PreferenceCategory>

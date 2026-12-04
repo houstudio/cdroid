@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __WEAR_GESTURE_INTERCEPTION_DETECTOR_H__
 #define __WEAR_GESTURE_INTERCEPTION_DETECTOR_H__
+#include <core/cdroidefs.h>
 // com.android.internal.policy.WearGestureInterceptionDetector (android-35) — the
 // DecorView-installed detector behind the wear system swipe-to-dismiss. The
 // Window (CDROID's decor) feeds it motion events; on interception the decor
@@ -29,7 +30,7 @@ namespace cdroid {
 class MotionEvent;
 class View;
 
-class WearGestureInterceptionDetector {
+class CDROID_PUBLIC_API WearGestureInterceptionDetector {
 private:
     View* mInstalledDecorView;
     float mTouchSlop;

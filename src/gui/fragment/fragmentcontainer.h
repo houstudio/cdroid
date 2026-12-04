@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTCONTAINER_H__
 #define __FRAGMENTCONTAINER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentContainer. Callbacks to a Fragment's
  * container (locate views). The deprecated instantiate(Context,String,Bundle) is
@@ -25,7 +26,7 @@
 #include <view/view.h>
 namespace cdroid{
 
-class FragmentContainer{
+class CDROID_PUBLIC_API FragmentContainer{
 public:
     virtual ~FragmentContainer() = default;
     // Returns the view with the given id, or null if not a child of this container.

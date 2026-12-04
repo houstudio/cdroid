@@ -103,13 +103,13 @@ FragmentState* FragmentStateManager::saveState(){
     s->inDynamicContainer = mFragment->mInDynamicContainer;
     s->fragmentId      = mFragment->mFragmentId;
     s->containerId     = mFragment->mContainerId;
-    s->tag             = mFragment->mTag;
+    s->tag             = mFragment->mTag ? *mFragment->mTag : std::string();   // lazy slot: null == empty
     s->retainInstance  = mFragment->mRetainInstance;
     s->removing        = mFragment->mRemoving;
     s->detached        = mFragment->mDetached;
     s->hidden          = mFragment->mHidden;
     s->maxLifecycleState = mFragment->mMaxState;
-    s->targetWho       = mFragment->mTargetWho;
+    s->targetWho       = mFragment->mTargetWho ? *mFragment->mTargetWho : std::string();
     s->targetRequestCode = mFragment->mTargetRequestCode;
     s->userVisibleHint = mFragment->mUserVisibleHint;
     // User + view state only once the fragment has run past ATTACHED.
@@ -140,21 +140,27 @@ void FragmentStateManager::saveViewState(){
     if(!mFragment->mView) return;
     SparseArray<Parcelable*>* stateArray = new SparseArray<Parcelable*>();
     mFragment->mView->saveHierarchyState(*stateArray);
-    delete mFragment->mSavedViewState;
+    deleteViewStateArray(mFragment->mSavedViewState);
     mFragment->mSavedViewState = stateArray;
 }
 
-void FragmentStateManager::restoreState(const FragmentState& state){
+void FragmentStateManager::restoreState(FragmentState& state){
     // androidx FragmentStateManager.restoreState: re-apply the saved slices. arguments + view state
     // are re-applied directly; savedInstanceState/registryState are consumed by the fragment's
-    // lifecycle callbacks once it is re-created (the full slice wiring lands with the Phase 2
-    // restore path that sets mSavedFragmentState before re-running lifecycle).
+    // lifecycle callbacks once it is re-created (restoreBackStack hands the whole
+    // FragmentState over via mSavedFragmentState before re-running lifecycle).
     if(state.arguments){
         delete mFragment->mArguments;
         mFragment->mArguments = new Bundle(*state.arguments);
     }
-    delete mFragment->mSavedViewState;
-    mFragment->mSavedViewState = state.viewState ? new SparseArray<Parcelable*>(*state.viewState) : nullptr;
+    /* androidx hands the saved view state to the fragment
+     * (FragmentStateManager.java:448); stepUp's view-created case then feeds
+     * it to restoreHierarchyState. Single-ownership translation: MOVE the
+     * array out of the FragmentState (its dtor would also free the values —
+     * a shared pointer would double-free). */
+    deleteViewStateArray(mFragment->mSavedViewState);
+    mFragment->mSavedViewState = state.viewState;
+    state.viewState = nullptr;
 }
 
 int FragmentStateManager::computeExpectedState(){
@@ -283,6 +289,20 @@ void FragmentStateManager::stepUp(){
             // Visibility::onDisappear -> resolvePadding on a freed view).
             if(mFragment->mView != nullptr){
                 mFragment->performDestroyView();
+                /* Sever the parent-tree ownership at hand-off: the reclaim hop
+                   must be the view's SOLE owner. Left attached, two owners
+                   exist for the same tree — the hop's free path (removeView +
+                   delete) and the host window teardown's ~ViewGroup child sweep
+                   — and whichever ran second touched memory the first had
+                   already freed: the widgetsDemo 17.8h heap-address virtual
+                   call (queued hop's endAnimatorsOver/removeView on a view the
+                   dying window had already deleted). The hop's retry gate only
+                   needs the view ALIVE (a running transition clone's
+                   startValues hold the pointer, not the attachment), so
+                   detaching now costs the clone nothing; the view just stops
+                   drawing. The hop stays the single deletion point. */
+                if(mFragment->mContainer != nullptr)
+                    mFragment->mContainer->removeView(mFragment->mView);
                 std::weak_ptr<bool> ctrlAlive;
                 if(SpecialEffectsController* sec = getSpecialEffectsController())
                     ctrlAlive = sec->getAlive();
@@ -302,16 +322,16 @@ void FragmentStateManager::stepUp(){
                         cdroid::LayoutParams::MATCH_PARENT, cdroid::LayoutParams::MATCH_PARENT));
                 }
                 // Resolve shared-element targets for the entering fragment (by transitionName).
-                SharedElementMapping shared;
                 if(!mFragmentManager->mPendingSharedNames.empty()){
                     for(const std::string& name : mFragmentManager->mPendingSharedNames){
                         cdroid::View* target = FragmentManager::findViewByTransitionName(mFragment->mView, name);
-                        if(target) shared[name] = target;
+                        if(target) mSharedElements[name] = target;
                     }
                     mFragmentManager->mPendingSharedNames.clear();
                 }
                 // SEC: enqueue add + execute. The controller's collectEffects picks Animation
-                // (custom anim) or Transition (default/shared); commit applies the addView via
+                // (custom anim) or Transition (default/shared — the shared mapping rides on
+                // this FSM via getSharedElements()); commit applies the addView via
                 // Operation.applyState (delayed → no flash).
                 SpecialEffectsController* sec = getSpecialEffectsController();
                 if(sec){
@@ -320,7 +340,7 @@ void FragmentStateManager::stepUp(){
                 } else {
                     // Fallback (no container tag): direct addView + default transition.
                     TransitionManager::beginDelayedTransition(mFragment->mContainer,
-                        FragmentTransitionImpl::makeEnterTransition(shared));
+                        FragmentTransitionImpl::makeEnterTransition(mSharedElements));
                     mFragment->mContainer->addView(mFragment->mView);
                 }
             }
@@ -363,7 +383,9 @@ void FragmentStateManager::stepDown(){
             // before the view is destroyed — so restoreBackStack can rehydrate it. Normal pops have
             // mBeingSaved=false and skip this (state discarded, as before).
             if(mFragment->mBeingSaved && mFragmentManager && !mFragmentManager->getSavedState(mFragment->mWho)){
-                mFragmentManager->setSavedState(mFragment->mWho, saveState());
+                // Store-or-replace: the returned previous FragmentState for this who is
+                // ours to free (a second save of the same who orphaned it — definite leak).
+                delete mFragmentManager->setSavedState(mFragment->mWho, saveState());
             }
             if(mFragment->mView && mFragment->mContainer){
                 // SEC: enqueue remove + execute. collectEffects picks Animation (custom exit
@@ -381,6 +403,12 @@ void FragmentStateManager::stepDown(){
                     // (clone) ends, then moveToExpectedState → onDestroyView. completeEffect already
                     // fired synchronously inside executePendingOperations, so the FSM re-enter guard
                     // lets stepDown continue CREATED→INITIALIZING here without touching the view.
+                    // The shared-element map dies with the view it points into:
+                    // upstream keeps it function-scoped inside FragmentTransition
+                    // (FragmentStateManager.java has no such field); a retained
+                    // fragment re-entering without fresh names must not feed a
+                    // stale tree to the default enter transition.
+                    mSharedElements.clear();
                     mFragment->mState = Fragment::CREATED;
                     break;
                 } else {
@@ -392,6 +420,9 @@ void FragmentStateManager::stepDown(){
                 }
             }
             mFragment->performDestroyView();
+            // Same view-death scope as the SEC branch above: the mapping must not
+            // outlive the view (upstream shape is call-scoped, FragmentTransition.kt:82).
+            mSharedElements.clear();
             // Fall-through = sole ownership of mView (the SEC path breaks above and
             // hands the view to scheduleViewReclaim). ~Fragment never sees it again
             // — mView is nulled right below — so free it HERE or the whole

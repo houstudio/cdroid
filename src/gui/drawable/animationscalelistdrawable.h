@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __ANIMATION_SCALE_LIST_DRAWABLE_H__
 #define __ANIMATION_SCALE_LIST_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablecontainer.h>
 namespace cdroid{
-class AnimationScaleListDrawable:public DrawableContainer,public Animatable {
+class CDROID_PUBLIC_API AnimationScaleListDrawable:public DrawableContainer,public Animatable {
 protected:
     class AnimationScaleListState:public DrawableContainerState {
         // AOSP int[] mThemeAttrs: theme-dependent attr ids, shallow-copied from
@@ -39,7 +40,7 @@ protected:
         int getCurrentDrawableIndexBasedOnScale();
     };
 private:
-    bool mMutated;
+    bool mMutated = false;
     std::shared_ptr<AnimationScaleListState> mAnimationScaleListState;
 private:
     AnimationScaleListDrawable(std::shared_ptr<AnimationScaleListState> state);

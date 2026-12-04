@@ -1,5 +1,7 @@
 #include <timezone.h>
 
+#include <core/timezone.h> /* framework zone engine (tzdata blob) */
+
 #include <ctime>
 
 #include <porting/cdlog.h>
@@ -46,13 +48,20 @@ TimeZone TimeZone::getTimeZone(const std::string& id) {
     if (id.empty()) return getDefault();
     const int custom = parseCustomZoneMillis(id);
     if (custom != INT_MIN) return TimeZone(id, custom);
-    LOGW("deskclock TimeZone: Olson id '%s' has no zone engine; using the local zone",
+    /* Olson id: the framework engine resolves it with full DST rules. Unknown
+     * ids come back as the GMT zone (getID() == "GMT") — keep the local-zone
+     * fallback for those instead of silently showing GMT. */
+    cdroid::TimeZone* zone = cdroid::TimeZone::getTimeZone(id);
+    if (zone && zone->getID() == id)
+        return TimeZone(id, 0, zone);
+    LOGW("deskclock TimeZone: unknown Olson id '%s' (engine gave GMT); using the local zone",
          id.c_str());
     return TimeZone(id, localZoneOffsetMillis());
 }
 
 TimeZone TimeZone::getDefault() {
-    // Empty id = the host default zone (java.util.TimeZone.getDefault).
+    if (cdroid::TimeZone* zone = cdroid::TimeZone::getDefault())
+        return TimeZone(zone->getID(), 0, zone);
     return TimeZone("", localZoneOffsetMillis());
 }
 

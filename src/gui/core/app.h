@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __APPLICATION_H__
 #define __APPLICATION_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <map>
 #include <atomic>
@@ -40,12 +41,12 @@ class ActivityOptions; // scene-transition (shared element) options, widget/acti
 class AssetManager2;   // androidfw (arscEngine return; defined in assetmanager2.h)
 // AssetManager is forward-declared at global scope in context.h.
 
-struct ActivityPendingResult { Window* caller; int requestCode; Window* target; };
+struct CDROID_PUBLIC_API ActivityPendingResult { Window* caller; int requestCode; Window* target; };
 
 // AOSP android.content.pm.ActivityInfo (micro): the fields CDROID consumes
 // from the compiled AndroidManifest.xml in the app pak — the PackageManager
 // role. Populated by App::parsePackageManifest (PackageParser micro-port).
-struct ActivityInfo {
+struct CDROID_PUBLIC_API ActivityInfo {
     std::string name;            // android:name (the REGISTER_ACTIVITY key)
     int theme = 0;               // android:theme (0 = inherit the application theme)
     int configChanges = 0;       // android:configChanges bits (Configuration::CONFIG_*)
@@ -60,7 +61,7 @@ struct ActivityInfo {
 // ActivityThread machinery, so App derives from ContextImpl (the resource
 // stack owner) and merges the Application role into the process singleton,
 // plus the main loop / window management.
-class App:public ContextImpl{
+class CDROID_PUBLIC_API App:public ContextImpl{
 private:
     bool mQuitFlag;
     int mExitCode;
@@ -93,12 +94,6 @@ private:
     mutable cdroid::Resources*      mCdroidResources = nullptr;
     void ensureCdroidResources() const;
 
-    // i18n.dat contents loaded from cdroid.pak (App::onInit) — a binary blob, hence
-    // vector<char>. Its heap buffer is the backing store for i18n::DataResource's static
-    // pointer, so it is filled ONCE and must never be modified afterwards (a reallocating
-    // write would dangle the static pointer). ~App detaches the pointer
-    // (DataResource::SetData(nullptr, 0)) before this member frees.
-    std::vector<char> mI18nData;
     // The pak registry (mResources) and the arsc theme engine (mArscTheme)
     // live on Context (the ContextImpl role); App inherits them.
     // Rebuild the live arsc theme for `resid` (setTheme's engine side).
@@ -120,6 +115,10 @@ public:
      App(int argc=0,const char*argv[]=NULL);
      ~App()override;
      static App&getInstance();
+     // Null once ~App has run (unlike getInstance, never constructs): for
+     // teardown code probing liveness/quit state without reviving the world.
+     static App*peekInstance();
+     bool isQuitting()const{ return mQuitFlag; }
      // Register application-specific command line options at static-init time
      // (before App is constructed): App's --help then lists them in their own
      // `group` beside the framework's. The application still reads the values
@@ -130,7 +129,6 @@ public:
      // executable" resource dir (own <app>.pak lives there; --data overrides).
      // App data lives under Context::getDataDir() instead.
      const std::string getDataPath()const;
-     virtual void setOpacity(unsigned char alpha);
      virtual const std::string getName()const;
      bool hasArg(const std::string&key)const;
      bool hasSwitch(const std::string&key)const;
@@ -170,6 +168,14 @@ public:
     // the per-activity dispatch/recreate. Override to react app-wide.
     virtual void onConfigurationChanged(const Configuration& newConfig){(void)newConfig;}
 
+    // AOSP Application.onTrimMemory (Application.java:288, ComponentCallbacks2):
+    // the app-level memory-pressure callback, invoked by the in-process
+    // pressure source (BudgetWatch — the system_server role lives here) after
+    // the framework caches have received the broadcast. Override to release
+    // app-owned memory by level. The default body is empty exactly like
+    // AOSP's.
+    virtual void onTrimMemory(int level){(void)level;}
+
     // --- PackageManager face (from the app pak's compiled manifest) ---
     // AOSP ApplicationInfo.theme / ActivityInfo lookups.
     int getApplicationTheme() const { return mApplicationTheme; }
@@ -190,6 +196,12 @@ public:
     // no rotation, so it is resolved once at startup): --orientation switch >
     // launcher activity's android:screenOrientation > screen shape.
     void applyOrientationConfig(const std::string& forced = std::string());
+    // UiMode into the arsc request config so values-car/values-tv/values-night
+    // /drawable-tv/... variants select (AOSP: UiModeManager owns this from
+    // device-type system properties + the night time table; CDROID has no
+    // system service layer, so like orientation it is resolved once at
+    // startup): --uiMode switch '<type>[,night]'.
+    void applyUiModeConfig(const std::string& forced = std::string());
     friend class Window;   // consumes mPendingActivityTheme in its Context ctor
 
     // --- Context implementation (the ContextImpl face) ---------------------
@@ -219,7 +231,7 @@ public:
     // arsc resolver lives in Resources::obtainStyledAttributes). The Context base
     // default routes through getTheme() instead; both land on the same theme
     // engine for App-level callers.
-    std::unique_ptr<TypedArray> obtainStyledAttributes(
+    TypedArrayPtr obtainStyledAttributes(
         const AttributeSet* attrs, const uint32_t* styleable,
         int32_t defStyleAttr = 0, int32_t defStyleRes = 0) override;
 };

@@ -17,16 +17,20 @@
  *********************************************************************************/
 #ifndef __TEXTSWITCHER_H__
 #define __TEXTSWITCHER_H__
+#include <core/cdroidefs.h>
 #include <widget/viewswitcher.h>
 
 namespace cdroid{
 
-class TextSwitcher:public ViewSwitcher{
+class CDROID_PUBLIC_API TextSwitcher:public ViewSwitcher{
 public:
     TextSwitcher(Context*ctx);   // AOSP TextSwitcher(Context)
     TextSwitcher(Context*ctx,const AttributeSet*atts);
     TextSwitcher(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
     void addView(View* child, int index, ViewGroup::LayoutParams* params)override;
+    /* Same C++ name-hiding guard as ViewSwitcher: AOSP's override never
+       hides the base addView overloads - pull them in. */
+    using ViewSwitcher::addView;
     void setText(const std::string&);
     void setCurrentText(const std::string& text);
     std::string getAccessibilityClassName()const override;

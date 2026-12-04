@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTFACTORY_H__
 #define __FRAGMENTFACTORY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentFactory. C++ has no reflection, so the
  * ClassLoader/Class.forName instantiate() is replaced by an explicit registry of
@@ -29,7 +30,7 @@ namespace cdroid{
 
 class Fragment;
 
-class FragmentFactory{
+class CDROID_PUBLIC_API FragmentFactory{
 public:
     virtual ~FragmentFactory() = default;
 

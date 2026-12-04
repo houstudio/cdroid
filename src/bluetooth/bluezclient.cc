@@ -120,7 +120,16 @@ bool BluezClient::connect() {
             LOGD("org.bluez not available (%s)",
                  err.message ? err.message : strerror(-rc));
             sd_bus_error_free(&err);
-            sd_bus_unref(bus);
+            /* flush_close_unref, NOT the bare unref that used to live here:
+             * on the embedded basu snapshot a failed-call bus keeps an event
+             * source reference that only close() releases, so the bare unref
+             * stranded one sd_bus (1,728B direct + buffers) per failed
+             * attempt - the monitor's retry loop leaked ~7KB every pass on
+             * hosts without bluetoothd (vg preferencedemo: 81 blocks /
+             * 280KB over one hour; standalone repro: bare unref 34,560B in
+             * 20 attempts vs flush_close_unref zero, RSS flat). Every other
+             * release site in this file already used flush_close_unref. */
+            sd_bus_flush_close_unref(bus);
             return false;
         }
         sd_bus_message_unref(reply);

@@ -17,15 +17,17 @@
  *********************************************************************************/
 #ifndef __TABLAYOUT_H__
 #define __TABLAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/horizontalscrollview.h>
 #include <widget/linearlayout.h>
 #include <widget/textview.h>
 #include <widget/imageview.h>
 #include <widget/viewpager.h>
 #include <animation/animator.h>
+#include <core/pools.h>
 namespace cdroid{
 
-class TabLayout:public HorizontalScrollView{
+class CDROID_PUBLIC_API TabLayout:public HorizontalScrollView{
 private:
     static constexpr int DEFAULT_HEIGHT_WITH_TEXT_ICON = 72;
     static constexpr int DEFAULT_GAP_TEXT_ICON = 8;
@@ -68,7 +70,7 @@ public:
         friend class TabLayout;
         void* mTag;
         Drawable* mIcon;
-        std::string mText;
+        std::u16string mText;   // u16: pool-native
         std::string mContentDesc;
         int  mId = View::NO_ID;
         int  mPosition = INVALID_POSITION;
@@ -93,8 +95,10 @@ public:
         Tab& setId(int id);
         int  getPosition()const;
         void setPosition(int position);
-        std::string getText()const;
-        Tab& setText(const std::string&text);
+        const std::u16string& getTextU16()const;   // internal UTF-16 face
+        std::string getText()const;   // boundary conversion
+        Tab& setText(const std::u16string&text);
+        Tab& setText(const std::string&text);   // boundary conversion
         Tab& setText(int resId);
         void select();
         Tab& setTabLabelVisibility(int mode);
@@ -188,15 +192,6 @@ private:
         AdapterChangeListener(TabLayout* tabLayout);
         void setAutoRefresh(bool autoRefresh);
     };
-    class PagerAdapterObserver:public DataSetObserver{
-    protected:
-        TabLayout*mTabLayout;
-    public:
-        PagerAdapterObserver(TabLayout*tab);
-        void onChanged()override;
-        void onInvalidated()override;
-        void clearSavedState()override;
-    };
     class SlidingTabIndicator:public LinearLayout{
     private:
         friend TabLayout;
@@ -271,6 +266,9 @@ private:
     int getDefaultHeight()const;
     int getTabMinWidth()const;
 protected:
+    // Upstream pool doors (TabLayout.java:1018/:1027).
+    Tab* createTabFromPool();
+    bool releaseFromTabPool(Tab* tab);
     static constexpr int FIXED_WRAP_GUTTER_MIN = 16; //dps
     static constexpr int MOTION_NON_ADJACENT_OFFSET = 24;
     int  mTabPaddingStart;
@@ -306,8 +304,13 @@ protected:
     OnTabSelectedListener mCurrentVpSelectedListener;
     ViewPager* mViewPager;
     std::vector<Tab*>mTabs;
+    // Restored upstream pools (TabLayout.java:204 static Tab pool = 16,
+    // :509 instance TabView pool = 12): reset() precedes every release and
+    // every acquire site re-binds, upstream's recycle contract.
+    static Pools::SynchronizedPool<Tab> sTabPool;
+    Pools::SimplePool<TabView> mTabViewPool{12};
     PagerAdapter* mPagerAdapter;
-    DataSetObserver* mPagerAdapterObserver;
+    DataSetObserver mPagerAdapterObserver;   // value; onChanged set = registered
     AdapterChangeListener* mAdapterChangeListener;
     TabLayoutOnPageChangeListener mPageChangeListener;
 
@@ -394,7 +397,7 @@ public:
     FrameLayout::LayoutParams* generateLayoutParams(const AttributeSet& attrs)const override;
 };
 
-class TabLayout::TabIndicatorInterpolator{
+class CDROID_PUBLIC_API TabLayout::TabIndicatorInterpolator{
 private:
     static constexpr int MIN_INDICATOR_WIDTH = 24;
 public:
@@ -405,14 +408,14 @@ public:
     virtual void updateIndicatorForOffset(TabLayout* tabLayout, View* startTitle, View* endTitle,float offset, Drawable* indicator);
 };
 
-class TabLayout::FadeTabIndicatorInterpolator:public TabIndicatorInterpolator {
+class CDROID_PUBLIC_API TabLayout::FadeTabIndicatorInterpolator:public TabIndicatorInterpolator {
 private:
     static constexpr float FADE_THRESHOLD = 0.5F;
 public:
     void updateIndicatorForOffset(TabLayout* tabLayout, View* startTitle, View* endTitle, float offset,Drawable* indicator) override;
 };
 
-class TabLayout::ElasticTabIndicatorInterpolator:public TabIndicatorInterpolator {
+class CDROID_PUBLIC_API TabLayout::ElasticTabIndicatorInterpolator:public TabIndicatorInterpolator {
 private:
     static float decInterp(float fraction/*0.0->1.0*/) {
         return (float)std::sin((double)fraction * M_PI / (double)2.0F);

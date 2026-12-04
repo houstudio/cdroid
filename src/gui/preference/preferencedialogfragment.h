@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_DIALOG_FRAGMENT_H__
 #define __CDROID_PREFERENCE_DIALOG_FRAGMENT_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <fragment/dialogfragment.h>
@@ -34,7 +35,7 @@ class View;
  * suffix is dropped) — abstract base class which presents a dialog associated
  * with a DialogPreference.
  */
-class PreferenceDialogFragment : public DialogFragment {
+class CDROID_PUBLIC_API PreferenceDialogFragment : public DialogFragment {
 public:
     static constexpr const char* ARG_KEY = "key";
 

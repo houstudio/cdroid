@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_PREFERENCE_H__
 #define __CDROID_PREFERENCE_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -48,7 +49,7 @@ using namespace nonstd;
  * represents an individual setting displayed to a user in the preference
  * hierarchy.
  */
-class Preference {
+class CDROID_PUBLIC_API Preference {
 public:
     /** Specify for {@link #setOrder(int)} if a specific order is not required. */
     static const int DEFAULT_ORDER = 0x7FFFFFFF;
@@ -147,9 +148,11 @@ public:
 
     void setViewId(int viewId);
 
-    void setTitle(const std::string& title);
+    void setTitle(const std::u16string& title);
+    void setTitle(const std::string& title);   // boundary conversion
     void setTitle(int titleResId);
-    std::string getTitle() const;
+    const std::u16string& getTitleU16() const;
+    std::string getTitle() const;   // boundary conversion
 
     void setIcon(Drawable* icon);
     void setIcon(int iconResId);
@@ -230,6 +233,18 @@ public:
     SharedPreferences* getSharedPreferences() const;
 
     /**
+     * Returns an Editor from the manager's SharedPreferences, or null when
+     * detached / a data store is set. (framework API, Preference.java:1256)
+     */
+    SharedPreferences::Editor* getEditor() const;
+
+    /**
+     * Whether the manager commits preference changes immediately.
+     * (framework API, Preference.java:1274)
+     */
+    bool shouldCommit() const;
+
+    /**
      * Compares preference objects based on order (if set), otherwise
      * alphabetically on the titles.
      */
@@ -238,8 +253,6 @@ public:
     bool operator==(const Preference& another) const { return this == &another; }
 
     void setOnPreferenceChangeInternalListener(const OnPreferenceChangeInternalListener& listener);
-    /** Java setOnPreferenceChangeInternalListener(null) — detaches the adapter. */
-    void setOnPreferenceChangeInternalListener(std::nullptr_t);
 
     PreferenceManager* getPreferenceManager() const;
 
@@ -374,11 +387,11 @@ private:
 
     int mOrder = DEFAULT_ORDER;
     int mViewId = 0;
-    std::string mTitle;
+    std::u16string mTitle;   // u16: pool-native, title view binds exact
     std::string mSummary;
     /** mIconResId is overridden by mIcon, if mIcon is specified. */
     int mIconResId = 0;
-    mutable Drawable* mIcon = nullptr;
+    mutable Drawable* mIcon = nullptr;   // host-owned (either setter form)
     std::string mKey;
     Intent* mIntent = nullptr;
     std::string mFragment;

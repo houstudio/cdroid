@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __PROGRESS_DIALOG_H__
 #define __PROGRESS_DIALOG_H__
+#include <core/cdroidefs.h>
 #include <app/alertdialog.h>
 namespace cdroid{
 
-class ProgressDialog:public AlertDialog{
+class CDROID_PUBLIC_API ProgressDialog:public AlertDialog{
 public:
     static constexpr int STYLE_SPINNER = 0;
     

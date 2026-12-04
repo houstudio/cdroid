@@ -650,6 +650,7 @@
         Accessibility string read when a city checkbox is checked.
         Ex. "Ann Arbor checked"
     -->
+    <string name="city_search_hint">Search cities</string>
     <string name="city_checked"><xliff:g id="city_name">%s</xliff:g> checked</string>
     <!--
         Accessibility string read when a city checkbox is unchecked.

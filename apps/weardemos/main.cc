@@ -26,8 +26,8 @@
 #include <cdroid.h>
 #include <cdlog.h>
 #include <core/activityfactory.h>
-#include <core/intent.h>
-#include <core/componentname.h>
+#include <content/intent.h>
+#include <content/componentname.h>
 #include <widget/button.h>
 #include <widgetEx/wear/wearablerecyclerview.h>
 #include <widgetEx/recyclerview/recyclerview.h>
@@ -110,6 +110,13 @@ public:
         // list measures 0x0 on the first pass — a blank white window.
         addView(demoList, LayoutParams::MATCH_PARENT, LayoutParams::MATCH_PARENT);
         mDemoList = demoList;
+    }
+
+    void onBackPressed() override {
+        // (empty on purpose) The demo list is the app's face: BACK must not
+        // close it. The per-demo windows keep the default BACK->close, which
+        // is how the user returns to this list; leaving the app is the
+        // window-manager close's job.
     }
 };
 REGISTER_ACTIVITY(MainDemoActivity);

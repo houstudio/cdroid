@@ -40,4 +40,12 @@ void Navigator::popBackStack(NavBackStackEntry* popUpTo, bool savedState){
     if(mState) mState->pop(popUpTo, savedState);
 }
 
+void Navigator::onLaunchSingleTop(NavBackStackEntry* entry){
+    // androidx Navigator.kt:165-169 re-navigates with launchSingleTop and then swaps the entry
+    // via state.onLaunchSingleTop; the CDROID port performs the state swap only (the fragment
+    // is not recreated on a singleTop re-navigation — documented deviation; the entry id is
+    // preserved so the navigator-side savedIds still match).
+    if(mState && entry) mState->onLaunchSingleTop(entry);
+}
+
 }//namespace cdroid

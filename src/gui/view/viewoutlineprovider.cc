@@ -47,9 +47,12 @@ namespace OutlineProvider{
      * This can be used to enable Views that are opaque but lacking a background cast a shadow.
      */
     const ViewOutlineProvider PADDED_BOUNDS = [](View& view, Outline& outline) {
+          // AOSP passes (paddingLeft, paddingTop, width - paddingRight,
+          // height - paddingBottom) into a (l,t,r,b) setRect; cdroid Rect is
+          // (l,t,w,h), so the trailing pair must subtract BOTH insets.
           outline.setRect(view.getPaddingLeft(),  view.getPaddingTop(),
-                   view.getWidth() - view.getPaddingRight(),
-                   view.getHeight() - view.getPaddingBottom());
+                   view.getWidth() - view.getPaddingLeft() - view.getPaddingRight(),
+                   view.getHeight() - view.getPaddingTop() - view.getPaddingBottom());
     };
 }
 }/*endof namespace*/

@@ -6,10 +6,10 @@
 //  - StaticLayout.Builder::obtain returns a pooled builder whose build()
 //    recycles it — builders are intentionally never deleted here.
 //  - getLineBounds Rect is {l,t,w,h}; AOSP right/bottom map to width/bottom().
-//  - Skipped (API gaps, recorded): testLocaleSpanAffectsHyphenation (no
-//    LocaleSpan / Paint.setTextLocale / hyphenation engine),
-//    testFallbackLineSpacing (no FontFallbackSetup harness), and the
-//    Normalizer-form variants of testRtlOffset (no java.text.Normalizer).
+//  - Skipped (API gaps, recorded): testFallbackLineSpacing (no
+//    FontFallbackSetup harness), and the Normalizer-form variants of
+//    testRtlOffset (no java.text.Normalizer). testLocaleSpanAffectsHyphenation
+//    is OPEN: LocaleSpan + setTextLocale + the hyphenation engine all landed.
 //    testLineMetrics_withLargeText skips on leading==0 (AOSP does the same;
 //    the registry default font has zero line gap).
 //  - Accessibility never ported (system policy).
@@ -20,6 +20,9 @@
 #include <text/textdirectionheuristics.h>
 #include <text/String.h>
 #include <text/textutils.h>
+#include <text/spannablestring.h>
+#include <text/style/metricaffectingspan.h>   // LocaleSpan
+#include <content/Locale.h>
 #include <core/rect.h>
 #include <core/canvas.h>
 
@@ -480,9 +483,44 @@ TEST(StaticLayoutTest, testEmojiOffset) {
 
 // --- Skipped: API gaps recorded, not fixable from the test side -----------
 
-TEST(StaticLayoutTest, SKIPPED_testLocaleSpanAffectsHyphenation) {
-    GTEST_SKIP() << "needs LocaleSpan + Paint.setTextLocale + hyphenation "
-                    "engine (not ported)";
+TEST(StaticLayoutTest, testLocaleSpanAffectsHyphenation) {
+    TextPaint paint;
+    paint.setTextLocale(Locale::US);
+    const Locale privateLocale = Locale::forLanguageTag("qaa");   // no rules
+
+    const std::u16string longWord = u"philanthropic";
+    const float wordWidth = paint.measureText(TextUtils::utf16_utf8(longWord));
+    const int paraWidth = (int)(wordWidth * 1.8f);
+    const std::u16string sentence = longWord + u" " + longWord + u" " + longWord
+            + u" " + longWord + u" " + longWord + u" " + longWord;
+
+    auto lineCount = [&](CharSequence* text) {
+        StaticLayout::Builder* b = StaticLayout::Builder::obtain(
+                text, 0, (int)sentence.length(), &paint, paraWidth);
+        b->setHyphenationFrequency(Layout::HYPHENATION_FREQUENCY_FULL);
+        b->setBreakStrategy(Layout::BREAK_STRATEGY_HIGH_QUALITY);
+        std::unique_ptr<StaticLayout> layout(b->build());   // build() recycles the builder
+        return layout->getLineCount();
+    };
+
+    String english(sentence);
+    const int numEnglishLines = lineCount(&english);
+
+    {   // A whole-paragraph LocaleSpan to a non-hyphenating locale.
+        SpannableString text(sentence);
+        text.setSpan(new LocaleSpan(privateLocale), 0, (int)sentence.length(),
+                     Spanned::SPAN_INCLUSIVE_INCLUSIVE);
+        const int numPrivateLocaleLines = lineCount(&text);
+        EXPECT_LT(numEnglishLines, numPrivateLocaleLines);
+    }
+    {   // A locale LIST starting with the non-hyphenating locale.
+        SpannableString text(sentence);
+        const LocaleList locales({privateLocale, Locale::US});
+        text.setSpan(new LocaleSpan(locales), 0, (int)sentence.length(),
+                     Spanned::SPAN_INCLUSIVE_INCLUSIVE);
+        const int numPrivateLocaleLines = lineCount(&text);
+        EXPECT_LT(numEnglishLines, numPrivateLocaleLines);
+    }
 }
 
 TEST(StaticLayoutTest, testLayoutDoesntModifyPaint) {

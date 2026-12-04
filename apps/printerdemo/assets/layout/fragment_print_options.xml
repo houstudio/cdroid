@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Print-options screen (the app's mini print dialog): preview card,
+     printer picker, copies stepper, paper/color radios, submit. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <!-- Preview -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp" android:text="@string/printopt_preview"
+            android:textSize="13sp" android:textColor="?android:attr/textColorSecondary"/>
+        <LinearLayout android:id="@+id/preview_card"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="?attr/cardBackground"
+            android:padding="10dp" android:gravity="center_horizontal">
+            <ImageView android:id="@+id/preview_image"
+                android:layout_width="200dp" android:layout_height="130dp"
+                android:scaleType="fitCenter" android:visibility="gone"
+                android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/preview_text"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="12sp" android:textColor="?android:attr/textColorPrimary"
+                android:fontFamily="monospace" android:visibility="gone"
+                android:maxLines="6" android:ellipsize="end"/>
+            <TextView android:id="@+id/preview_pdf_note"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/printopt_pdf_note" android:textSize="12sp"
+                android:textColor="?android:attr/textColorSecondary" android:visibility="gone"/>
+            <TextView android:id="@+id/preview_name"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="5dp" android:textSize="14sp" android:textStyle="bold"
+                android:textColor="?android:attr/textColorPrimary"/>
+            <TextView android:id="@+id/preview_size"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:textSize="12sp"
+                android:textColor="?android:attr/textColorSecondary"/>
+        </LinearLayout>
+
+        <!-- Printer picker -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="9dp" android:layout_marginBottom="5dp"
+            android:text="@string/printopt_printer" android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary"/>
+        <LinearLayout android:id="@+id/printer_row"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:background="?attr/cardBackground" android:padding="14dp"
+            android:clickable="true" android:focusable="true">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_print_blue" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/printer_name"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="12dp"
+                android:textSize="14sp" android:textColor="?android:attr/textColorPrimary"
+                android:singleLine="true" android:ellipsize="middle"/>
+            <ImageView android:layout_width="16dp" android:layout_height="16dp"
+                android:src="@drawable/ic_chevron" android:importantForAccessibility="no"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/printer_list"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="?attr/cardBackground"
+            android:padding="4dp" android:visibility="gone"/>
+
+        <!-- Copies -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="9dp" android:layout_marginBottom="5dp"
+            android:text="@string/printopt_copies" android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:background="?attr/cardBackground" android:padding="10dp">
+            <Button android:id="@+id/copies_minus" android:layout_width="48dp"
+                android:layout_height="wrap_content" android:text="-"/>
+            <TextView android:id="@+id/copies_value"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center" android:textSize="18sp"
+                android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"
+                android:text="1"/>
+            <Button android:id="@+id/copies_plus" android:layout_width="48dp"
+                android:layout_height="wrap_content" android:text="+"/>
+        </LinearLayout>
+
+        <!-- Paper -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="9dp" android:layout_marginBottom="5dp"
+            android:text="@string/printopt_paper" android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary"/>
+        <RadioGroup android:id="@+id/rg_paper"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:background="?attr/cardBackground"
+            android:padding="10dp">
+            <RadioButton android:id="@+id/rb_a4" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="A4" android:checked="true"/>
+            <RadioButton android:id="@+id/rb_a5" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="A5"/>
+            <RadioButton android:id="@+id/rb_b4" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="B4"/>
+            <RadioButton android:id="@+id/rb_letter" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="Letter"/>
+        </RadioGroup>
+
+        <!-- Color -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="9dp" android:layout_marginBottom="5dp"
+            android:text="@string/printopt_color" android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary"/>
+        <RadioGroup android:id="@+id/rg_color"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:background="?attr/cardBackground"
+            android:padding="10dp">
+            <RadioButton android:id="@+id/rb_colorful" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/printopt_color_color"
+                android:checked="true"/>
+            <RadioButton android:id="@+id/rb_mono" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/printopt_color_mono"/>
+        </RadioGroup>
+
+        <!-- Actions -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:orientation="horizontal">
+            <Button android:id="@+id/btn_cancel" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/printopt_cancel"/>
+            <View android:layout_width="12dp" android:layout_height="0dp"/>
+            <Button android:id="@+id/btn_print" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/printopt_print"/>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

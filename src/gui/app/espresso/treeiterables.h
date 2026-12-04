@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_TREEITERABLES_H
 #define CDROID_ESPRESSO_TREEITERABLES_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.util.TreeIterables — view-tree traversal
@@ -16,7 +17,7 @@ namespace cdroid {
 namespace espresso {
 
 /** AOSP TreeIterables.ViewAndDistance. */
-class ViewAndDistance {
+class CDROID_PUBLIC_API ViewAndDistance {
 public:
     ViewAndDistance(View* view, int distanceFromRoot)
         : mView(view), mDistanceFromRoot(distanceFromRoot) {}

@@ -3,6 +3,7 @@
 #include <porting/cdlog.h>
 #include <gui/text/inputtype.h>
 #include <widget/nestedscrollview.h>
+using namespace cdroid;
 
 class MyAdapter:public ArrayAdapter<std::string>{
    private:

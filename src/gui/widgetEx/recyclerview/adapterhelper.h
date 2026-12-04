@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __ADAPTER_HELPER_H__
 #define __ADAPTER_HELPER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <core/pools.h>
 namespace cdroid{
-class AdapterHelper{
+class CDROID_PUBLIC_API AdapterHelper{
 public:
     static constexpr int POSITION_TYPE_INVISIBLE = 0;
     static constexpr int POSITION_TYPE_NEW_OR_LAID_OUT = 1;
@@ -35,17 +36,17 @@ public:
         int positionStart;
         // holds the target position if this is a MOVE
         int itemCount;
-        Object* payload;
+        void* payload;
     public:
         UpdateOp();
-        UpdateOp(int cmd, int positionStart, int itemCount, Object* payload);
+        UpdateOp(int cmd, int positionStart, int itemCount, void* payload);
         const std::string toString()const;
     };	
     struct Callback {
         std::function<RecyclerView::ViewHolder*(int)> findViewHolder;//(int position)
         std::function<void(int,int)> offsetPositionsForRemovingInvisible;//(int positionStart, int itemCount);
         std::function<void(int,int)> offsetPositionsForRemovingLaidOutOrNewView;//(int positionStart, int itemCount);
-        std::function<void(int,int,Object*)> markViewHoldersUpdated;//(int positionStart, int itemCount, Object payloads);
+        std::function<void(int,int,void*)> markViewHoldersUpdated;//(int positionStart, int itemCount, Object payloads);
         std::function<void(UpdateOp*)> onDispatchFirstPass;//(UpdateOp updateOp);
         std::function<void(UpdateOp*)> onDispatchSecondPass;//(UpdateOp updateOp);
         std::function<void(int,int)> offsetPositionsForAdd;//(int positionStart, int itemCount);
@@ -54,7 +55,7 @@ public:
 private:
     friend GapWorker;
     friend RecyclerView;
-    int mExistingUpdateTypes;
+    int mExistingUpdateTypes = 0;  // Java field initializer; |= preserves garbage otherwise
     Pools::SimplePool<UpdateOp> mUpdateOpPool;
 private:
     void applyMove(UpdateOp* op);
@@ -82,7 +83,7 @@ protected:
     bool hasAnyUpdateTypes(int updateTypes);
     int findPositionOffset(int position);
     int findPositionOffset(int position, int firstPostponedItem);
-    bool onItemRangeChanged(int positionStart, int itemCount, Object* payload);
+    bool onItemRangeChanged(int positionStart, int itemCount, void* payload);
     bool onItemRangeInserted(int positionStart, int itemCount);
     bool onItemRangeRemoved(int positionStart, int itemCount);
     bool onItemRangeMoved(int from, int to, int itemCount);
@@ -94,7 +95,7 @@ public:
     ~AdapterHelper();
     AdapterHelper& addUpdateOp(const std::vector<UpdateOp*>&);
     int applyPendingUpdatesToPosition(int position)const;
-    UpdateOp* obtainUpdateOp(int cmd, int positionStart, int itemCount, Object* payload);
+    UpdateOp* obtainUpdateOp(int cmd, int positionStart, int itemCount, void* payload);
     void recycleUpdateOp(UpdateOp* op);
 };
 }/*endof namespace*/

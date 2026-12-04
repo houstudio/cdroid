@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_VIEWINTERACTION_H
 #define CDROID_ESPRESSO_VIEWINTERACTION_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.ViewInteraction — provides the primary
@@ -34,7 +35,7 @@ class ViewAction;
 class ViewAssertion;
 class ViewFinder;
 
-class ViewInteraction {
+class CDROID_PUBLIC_API ViewInteraction {
 public:
     ViewInteraction(UiController& uiController, std::shared_ptr<ViewFinder> viewFinder,
             FailureHandler& failureHandler, MatcherPtr<View> viewMatcher,

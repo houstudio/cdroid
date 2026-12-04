@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __PROPERTY_VALUES_HOLDER_H__
 #define __PROPERTY_VALUES_HOLDER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <functional>
@@ -36,10 +37,15 @@ namespace cdroid{
 // AOSP TypeEvaluator — canonical definition lives in keyframes.h (TypeEvaluatorFn).
 using TypeEvaluator = TypeEvaluatorFn;
 
-class PropertyValuesHolder{
+class CDROID_PUBLIC_API PropertyValuesHolder{
 public:
     friend class ValueAnimator;
     using PropertySetter = std::function<void(void*target,const std::string&prop,AnimateValue&v)>;
+    /* By-name resolution (AOSP resolves through the per-Class reflection cache,
+     * PVH.java:102 — keyed on the TARGET's runtime class). The resolver receives
+     * the animation target; the default slot virtual-dispatches the target's
+     * getProperty(). Non-View target families inject their own before setup. */
+    using PropertyResolver = std::function<const Property*(void* target, const std::string&)>;
     using PropertyGetter = std::function<AnimateValue(void*target,const std::string&prop)>;
     using OnPropertyChangedListener = std::function<void(const std::string&,void*target,float)>;
     class PropertyValues {
@@ -60,6 +66,20 @@ protected:
     int mValueType;
     std::string mPropertyName;
     const Property*mProperty;
+    PropertyResolver mResolver;   // string-form property lookup (owner-class fromName)
+    /* Name-form marker (AOSP keeps the name-form mProperty null forever and
+     * re-resolves per target Class at every setup — PVH.java:809; the port's
+     * resolved Property* rides in mProperty, so this flag keeps the holders
+     * that must re-resolve distinguishable from typed-form holders, whose
+     * Property* must never be overwritten). */
+    bool mPropertyFromName = false;
+
+public:
+    /* Owner-class property resolver for the string form (AOSP PVH.java:102's
+     * per-Class reflection cache analog — resolution keyed on the target).
+     * View-family callers ride the default slot; other target owners pass
+     * their own before setup. */
+    void setPropertyResolver(const PropertyResolver& resolver) { mResolver = resolver; }
     OnPropertyChangedListener mOnPropertyChangedListener;
     PropertyGetter mGetter;
     PropertySetter mSetter;
@@ -87,6 +107,9 @@ public:
     void setValues(const std::vector<int>&values);
     void setValues(const std::vector<float>&values);
     void setValues(const std::vector<PathParser::PathData>&values);
+    // AOSP setObjectValues (PVH.java:662): generic object values; the
+    // evaluator (if any) is handed to the keyframes right away.
+    void setObjectValues(const std::vector<AnimateValue>&values);
     void getPropertyValues(PropertyValues&values);
     const AnimateValue& getAnimatedValue()const;
 
@@ -113,6 +136,9 @@ public:
     static PropertyValuesHolder*ofObject(const std::string&propertyName,const std::vector<PathParser::PathData>&);
     // Generic ofObject for AnimateValue-typed properties (Rect/PointF/...) with a caller-supplied evaluator.
     static PropertyValuesHolder*ofObject(const Property*prop,TypeEvaluator evaluator,const std::vector<AnimateValue>&values);
+    // AOSP ofObject(propertyName, evaluator, values) (PVH.java:403): the null
+    // evaluator arrives later through setEvaluator (ValueAnimator.setEvaluator).
+    static PropertyValuesHolder*ofObject(const std::string&propertyName,TypeEvaluator evaluator,const std::vector<AnimateValue>&values);
     // Drives a PointF-typed property along a Path (sampled to N points; PointFEvaluator in between).
     static PropertyValuesHolder*ofPointF(const Property*prop,const Cairo::RefPtr<cdroid::Path>& path);
 };

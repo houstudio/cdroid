@@ -17,22 +17,22 @@
  *********************************************************************************/
 #ifndef __EDGE_EFFECT_H__
 #define __EDGE_EFFECT_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <core/context.h>
 #include <animation/interpolators.h>
 
 namespace cdroid{
 
-class EdgeEffect{
-private:
-    /*Completely disable edge effect*/
+class CDROID_PUBLIC_API EdgeEffect{
+public:
+    /* AOSP EdgeEffect TYPE constants (public: scrolling containers query the
+     * mode to apply stretch-translation vs glow-drawing — mutually exclusive). */
     static constexpr int TYPE_NONE = -1;
-
-    /*Use a color edge glow for the edge effect.*/
     static constexpr int TYPE_GLOW = 0;
-
-    /*Use a stretch for the edge effect. */
     static constexpr int TYPE_STRETCH = 1;
+
+private:
     /**
      * The velocity threshold before the spring animation is considered settled.
      * The idea here is that velocity should be less than 0.1 pixel per second.
@@ -142,11 +142,21 @@ private:
     float mBaseGlowScale;
     float mDisplacement = 0.5f;
     float mTargetDisplacement = 0.5f;
-    int mEdgeEffectType = TYPE_GLOW;
+    // AOSP EdgeEffect ctor (EdgeEffect.java:248): USE_STRETCH_EDGE_EFFECT_BY_DEFAULT
+    // is a targetSdk-S+ compat change — modern targets get TYPE_STRETCH. The glow
+    // flavor was leaking a consumable stretch distance after onAbsorb (update()
+    // derives mDistance from glow visuals in ABSORB/RECEDE), which
+    // consumeFlingInStretch then ate out of every following counter-scroll
+    // (AbsListView PositionScroller up-leg dead after a bottom-edge absorb).
+    int mEdgeEffectType = TYPE_STRETCH;
 private:
     void update();
     void updateSpring();
-    int  getCurrentEdgeEffectBehavior()const;
+public:
+    /* Access promoted: scrolling containers query the mode to decide
+     * stretch-translation vs glow-drawing (TYPE_GLOW draws arcs,
+     * TYPE_STRETCH translates content — never both). */
+    int getCurrentEdgeEffectBehavior()const;
     float calculateDistanceFromGlowValues(float scale, float alpha);
     bool isAtEquilibrium()const;
     float dampStretchVector(float normalizedVec)const;

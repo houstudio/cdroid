@@ -106,6 +106,9 @@ void DragEvent::recycle() {
             gRecyclerUsed++;
             mNext = gRecyclerTop;
             gRecyclerTop = this;
+        } else {
+            // AOSP's GC reclaims the instance the freelist cannot take back.
+            delete this;
         }
     }
 }

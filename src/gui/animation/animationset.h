@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ANIMATIONSET_H__
 #define __ANIMATIONSET_H__
+#include <core/cdroidefs.h>
 #include <animation/animation.h>
 
 namespace cdroid{
 
-class AnimationSet:public Animation{
+class CDROID_PUBLIC_API AnimationSet:public Animation{
 private:
     int mFlags = 0;
     bool mDirty;

@@ -24,15 +24,17 @@
 #include <algorithm>
 #include <cmath>
 
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <widgetEx/constraintlayout/constraintlayout.h>
 #include <widgetEx/constraintlayout/core/widgets/constraintwidget.h>
 
-DECLARE_WIDGET2(Layer, "androidx.constraintlayout.widget.Layer");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Layer, "androidx.constraintlayout.widget.Layer");
 
 Layer::Layer(Context* ctx,const AttributeSet* attrs):Layer(ctx,attrs,0){}
 

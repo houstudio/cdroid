@@ -240,10 +240,12 @@
  "fr-YT": "français",
  "gl": "galego",
  "gu": "ગુજરાતી",
+ "iw": "עברית",
  "hi": "हिन्दी",
  "hr": "hrvatski",
  "hr-BA": "hrvatski",
  "hu": "magyar",
+ "hy": "հայերեն",
  "it": "italiano",
  "it-CH": "italiano",
  "ja": "日本語",
@@ -343,5 +345,6 @@
  "zh-Hans-SG": "简体中文",
  "zh-Hant": "中文",
  "zh-Hant-HK": "繁體中文",
- "zh-Hant-MO": "中文"
+ "zh-Hant-MO": "中文",
+ "zh-TW": "中文"
 }

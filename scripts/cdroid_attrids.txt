@@ -68,6 +68,7 @@
 0x0101103d contentPaddingTop
 0x0101103e contentPaddingRight
 0x0101103f contentPaddingBottom
+0x01011040 keyHintLabel
 0x010d007a isPreferenceVisible
 0x010d0011 allowDividerAbove
 0x010d0013 allowDividerBelow

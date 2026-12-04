@@ -15,13 +15,14 @@
  */
 #ifndef __XY_VALUE_SERIES_H__
 #define __XY_VALUE_SERIES_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/model/xyseries.h>
 namespace cdroid{
 /**
  * An extension of the XY series which adds a third dimension. It is used for XY
  * charts like bubble.
  */
-class XYValueSeries :public XYSeries {
+class CDROID_PUBLIC_API XYValueSeries :public XYSeries {
 private:
     /** A list to contain the series values. */
     std::vector<double> mValue;

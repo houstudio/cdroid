@@ -15,10 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <view/viewgroup.h>
 #include <widget/absseekbar.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <math.h>
 #include <cdtypes.h>
@@ -41,29 +43,49 @@ AbsSeekBar::AbsSeekBar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr):
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::SeekBar, defStyleAttr);
     
 
-setThumb(ta->getDrawable(R::styleable::SeekBar_thumb));
-setTickMark(ta->getDrawable(R::styleable::SeekBar_tickMark));
-{ auto csl = ta->getColorStateList(R::styleable::SeekBar_thumbTint);
-  if(csl) mThumbTintList = csl; }
-{ auto csl = ta->getColorStateList(R::styleable::SeekBar_tickMarkTint);
-  if(csl) mTickMarkTintList = csl; }
-const int thumbOffset = ta->getDimensionPixelOffset(R::styleable::SeekBar_thumbOffset,getThumbOffset());
-setThumbOffset(thumbOffset);
+    setThumb(ta->getDrawable(R::styleable::SeekBar_thumb));
+    setTickMark(ta->getDrawable(R::styleable::SeekBar_tickMark));
+    // android-36:130-153 — tint LIST and MODE attrs each set their has-flag;
+    // the mode enum rides Drawable.parseTintMode. The old code loaded the
+    // lists without the flags and never parsed the modes, so XML tints were
+    // silently dead on inflated SeekBars.
+    if (ta->hasValue(R::styleable::SeekBar_thumbTint)) {
+        mThumbTintList = ta->getColorStateList(R::styleable::SeekBar_thumbTint);
+        mHasThumbTint = true;
+    }
+    if (ta->hasValue(R::styleable::SeekBar_thumbTintMode)) {
+        mThumbTintMode = Drawable::parseTintMode(
+                ta->getInt(R::styleable::SeekBar_thumbTintMode, -1),
+                (PorterDuff::Mode) mThumbTintMode);
+        mHasThumbTintMode = true;
+    }
+    if (ta->hasValue(R::styleable::SeekBar_tickMarkTint)) {
+        mTickMarkTintList = ta->getColorStateList(R::styleable::SeekBar_tickMarkTint);
+        mHasTickMarkTint = true;
+    }
+    if (ta->hasValue(R::styleable::SeekBar_tickMarkTintMode)) {
+        mTickMarkTintMode = Drawable::parseTintMode(
+                ta->getInt(R::styleable::SeekBar_tickMarkTintMode, -1),
+                (PorterDuff::Mode) mTickMarkTintMode);
+        mHasTickMarkTintMode = true;
+    }
+    const int thumbOffset = ta->getDimensionPixelOffset(R::styleable::SeekBar_thumbOffset,getThumbOffset());
+    setThumbOffset(thumbOffset);
 
-const bool useDisabledAlpha = pAttrs ? pAttrs->getAttributeBooleanValue(std::string(), "useDisabledAlpha", true) : false;
-// disabledAlpha is not in the SeekBar styleable (only ToggleButton's), so
-// read it via the AttributeSet bridge for both modes.
-mDisabledAlpha = useDisabledAlpha && pAttrs ? pAttrs->getAttributeFloatValue(std::string(), "disabledAlpha", 0.5f) : 1.f;
-mSplitTrack = ta->getBoolean(R::styleable::SeekBar_splitTrack,false);
-mThumbExclusionMaxSize = ctx->getDimension(R::dimen::seekbar_thumb_exclusion_max_size);
+    const bool useDisabledAlpha = pAttrs ? pAttrs->getAttributeBooleanValue(std::string(), "useDisabledAlpha", true) : false;
+    // disabledAlpha is not in the SeekBar styleable (only ToggleButton's), so
+    // read it via the AttributeSet bridge for both modes.
+    mDisabledAlpha = useDisabledAlpha && pAttrs ? pAttrs->getAttributeFloatValue(std::string(), "disabledAlpha", 0.5f) : 1.f;
+    mSplitTrack = ta->getBoolean(R::styleable::SeekBar_splitTrack,false);
+    mThumbExclusionMaxSize = ctx->getDimension(R::dimen::seekbar_thumb_exclusion_max_size);
 
-applyThumbTint();
-applyTickMarkTint();
+    applyThumbTint();
+    applyTickMarkTint();
 
 }
 
 void AbsSeekBar::initSeekBar(){
-    mKeyProgressIncrement = 5;
+    mKeyProgressIncrement = 1;   // AOSP field default (AbsSeekBar.java: mKeyProgressIncrement = 1)
     mSplitTrack = false;
     mThumb = nullptr;
     mThumbOffset= 0;
@@ -86,7 +108,9 @@ void AbsSeekBar::initSeekBar(){
 
 AbsSeekBar::~AbsSeekBar(){
     delete mThumb;
-    delete mTickMark;
+    // mTickMark is BORROWED (setTickMark's contract) — the caller, who
+    // created it, frees it; deleting here broke the AOSP set(null);set(same)
+    // re-attach sequence (review d5 B1).
 }
 
 void AbsSeekBar::setMin(int min) {
@@ -211,6 +235,58 @@ void AbsSeekBar::applyTickMarkTint(){
     }
 }
 
+// android-36 AbsSeekBar tint accessors (thumb + tickMark). Mode int is the
+// port's PorterDuff::Mode int; AOSP: a null mode clears the drawable's
+// mode, the has-mode flag is set unconditionally (:309-312).
+void AbsSeekBar::setThumbTintList(const cdroid::RefPtr<ColorStateList>& tint){
+    mThumbTintList = tint;
+    mHasThumbTint = true;
+    applyThumbTint();
+}
+
+const cdroid::RefPtr<ColorStateList> AbsSeekBar::getThumbTintList()const{
+    return mThumbTintList;
+}
+
+void AbsSeekBar::setThumbTintMode(int mode){
+    mThumbTintMode = mode;
+    mHasThumbTintMode = true;
+    applyThumbTint();
+}
+
+int AbsSeekBar::getThumbTintMode()const{
+    return mThumbTintMode;
+}
+
+void AbsSeekBar::setTickMarkTintList(const cdroid::RefPtr<ColorStateList>& tint){
+    mTickMarkTintList = tint;
+    mHasTickMarkTint = true;
+    applyTickMarkTint();
+}
+
+const cdroid::RefPtr<ColorStateList> AbsSeekBar::getTickMarkTintList()const{
+    return mTickMarkTintList;
+}
+
+void AbsSeekBar::setTickMarkTintMode(int mode){
+    mTickMarkTintMode = mode;
+    mHasTickMarkTintMode = true;
+    applyTickMarkTint();
+}
+
+int AbsSeekBar::getTickMarkTintMode()const{
+    return mTickMarkTintMode;
+}
+
+void AbsSeekBar::setSplitTrack(bool splitTrack){
+    mSplitTrack = splitTrack;
+    invalidate(true);
+}
+
+bool AbsSeekBar::getSplitTrack()const{
+    return mSplitTrack;
+}
+
 void AbsSeekBar::setKeyProgressIncrement(int increment){
     mKeyProgressIncrement=increment;
 }
@@ -246,7 +322,11 @@ void AbsSeekBar::setThumb(Drawable*thumb){
             requestLayout();
         }
     }
-    delete mThumb;
+    /* Identity-guarded (survey latent-UAF): setThumb(getThumb()) must not
+     * free the thumb it is about to re-install. */
+    if (mThumb != thumb) {
+        delete mThumb;
+    }
     mThumb = thumb;
     applyThumbTint();
     invalidate();
@@ -268,7 +348,7 @@ void AbsSeekBar::applyThumbTint(){
 
         if (mHasThumbTint)mThumb->setTintList(mThumbTintList);
 
-        //if (mHasThumbTintMode) mThumb->setTintMode(mThumbTintMode);
+        if (mHasThumbTintMode) mThumb->setTintMode(mThumbTintMode);
 
         // The drawable (or one of its children) may not have been
         // stateful before applying the tint, so let's try again.
@@ -284,8 +364,20 @@ Drawable*AbsSeekBar::getThumb()const{
 }
 
 void AbsSeekBar::setTickMark(Drawable* tickMark){
-    if (mTickMark != nullptr) mTickMark->setCallback(nullptr);
-
+    /* BORROWED, exactly AOSP: the caller owns the tick mark in both
+     * directions — android-36 AbsSeekBar never frees it, and the official
+     * CTS sequence set(d); set(null); set(d) (AbsSeekBarTest.java:403-404)
+     * only survives when set(null) leaves the object alive for the re-set.
+     * The earlier takeover experiment (swap-delete + dtor-delete) crashed
+     * precisely there (review d5 B1). What the bar DOES owe a detached
+     * drawable is callback hygiene (M1): stop its schedule/callbacks so a
+     * later-freed drawable is not invoked by the Choreographer
+     * (progressbar.cc:768 unschedules its replaced drawables for the same
+     * reason). */
+    if (mTickMark != nullptr && mTickMark != tickMark) {
+        mTickMark->setCallback(nullptr);
+        unscheduleDrawable(*mTickMark);
+    }
     mTickMark = tickMark;
 
     if (tickMark != nullptr) {

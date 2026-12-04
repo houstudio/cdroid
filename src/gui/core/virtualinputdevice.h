@@ -1,7 +1,9 @@
 //#include <input/Input.h>
+#include <core/cdroidefs.h>
 #include <map>
 #include <bitset>
 #include <chrono>
+#include <cmath>
 namespace cdroid {
 
 constexpr size_t MAX_POINTERS = 16;
@@ -26,7 +28,7 @@ enum class UinputAction {
     ftl_last = CANCEL,
 };
 
-class VirtualInputDevice {
+class CDROID_PUBLIC_API VirtualInputDevice {
 public:
     VirtualInputDevice(int32_t fd);
     virtual ~VirtualInputDevice();
@@ -41,7 +43,7 @@ protected:
                          std::chrono::nanoseconds eventTime);
 };
 
-class VirtualKeyboard : public VirtualInputDevice {
+class CDROID_PUBLIC_API VirtualKeyboard : public VirtualInputDevice {
 public:
     static const std::map<int, int> KEY_CODE_MAPPING;
     // Expose to share with VirtualDpad.
@@ -52,7 +54,7 @@ public:
                        std::chrono::nanoseconds eventTime);
 };
 
-class VirtualDpad : public VirtualInputDevice {
+class CDROID_PUBLIC_API VirtualDpad : public VirtualInputDevice {
 public:
     static const std::map<int, int> DPAD_KEY_CODE_MAPPING;
     VirtualDpad(int32_t fd);
@@ -61,7 +63,7 @@ public:
                            std::chrono::nanoseconds eventTime);
 };
 
-class VirtualMouse : public VirtualInputDevice {
+class CDROID_PUBLIC_API VirtualMouse : public VirtualInputDevice {
 public:
     // Expose to share with VirtualStylus.
     static const std::map<int, UinputAction> BUTTON_ACTION_MAPPING;
@@ -80,7 +82,7 @@ private:
     int32_t mAccumulatedHighResScrollY;
 };
 
-class VirtualTouchscreen : public VirtualInputDevice {
+class CDROID_PUBLIC_API VirtualTouchscreen : public VirtualInputDevice {
 public:
     // Expose to share with VirtualStylus.
     static const std::map<int, UinputAction> TOUCH_ACTION_MAPPING;
@@ -104,7 +106,7 @@ private:
     bool handleTouchUp(int32_t pointerId, std::chrono::nanoseconds eventTime);
 };
 
-class VirtualStylus : public VirtualInputDevice {
+class CDROID_PUBLIC_API VirtualStylus : public VirtualInputDevice {
 public:
     VirtualStylus(int32_t fd);
     ~VirtualStylus() override;
@@ -123,7 +125,7 @@ private:
     bool handleStylusUp(uint16_t tool, std::chrono::nanoseconds eventTime);
 };
 
-class VirtualRotaryEncoder : public VirtualInputDevice {
+class CDROID_PUBLIC_API VirtualRotaryEncoder : public VirtualInputDevice {
 public:
     VirtualRotaryEncoder(int32_t fd);
     virtual ~VirtualRotaryEncoder() override;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DIALOGFRAGMENTNAVIGATOR_H__
 #define __DIALOGFRAGMENTNAVIGATOR_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.fragment.DialogFragmentNavigator. A Navigator that
  * shows DialogFragments — each destination's className is a DialogFragment shown via
@@ -37,8 +38,10 @@ class FragmentManager;
 class DialogFragment;
 class Context;
 
-class DialogFragmentNavigator : public Navigator{
+class CDROID_PUBLIC_API DialogFragmentNavigator : public Navigator{
 public:
+    // androidx @Navigator.Name("dialog") — the class-keyed getNavigator<T>() face.
+    static constexpr const char* kNavigatorName = "dialog";
     class Destination : public NavDestination{
     public:
         explicit Destination(DialogFragmentNavigator* owner) : NavDestination((Navigator*)owner){}

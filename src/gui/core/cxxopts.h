@@ -26,6 +26,7 @@ THE SOFTWARE.
 
 #ifndef CXXOPTS_HPP_INCLUDED
 #define CXXOPTS_HPP_INCLUDED
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <cstdlib>
@@ -160,7 +161,7 @@ toLocalString(std::string s)
 CXXOPTS_DIAGNOSTIC_PUSH
 CXXOPTS_IGNORE_WARNING("-Wnon-virtual-dtor")
 // This will be ignored under other compilers like LLVM clang.
-class UnicodeStringIterator
+class CDROID_PUBLIC_API UnicodeStringIterator
 {
   public:
 
@@ -366,7 +367,7 @@ CXXOPTS_IGNORE_WARNING("-Wnon-virtual-dtor")
 
 // some older versions of GCC warn under this warning
 CXXOPTS_IGNORE_WARNING("-Weffc++")
-class Value : public std::enable_shared_from_this<Value>
+class CDROID_PUBLIC_API Value : public std::enable_shared_from_this<Value>
 {
   public:
 
@@ -593,13 +594,13 @@ namespace values {
 
 namespace parser_tool {
 
-struct IntegerDesc
+struct CDROID_PUBLIC_API IntegerDesc
 {
   std::string negative = "";
   std::string base     = "";
   std::string value    = "";
 };
-struct ArguDesc {
+struct CDROID_PUBLIC_API ArguDesc {
   std::string arg_name  = "";
   bool        grouping  = false;
   bool        set_value = false;
@@ -1408,7 +1409,7 @@ first_or_empty(const OptionNames& long_names)
   return long_names.empty() ? empty : long_names.front();
 }
 
-class OptionDetails
+class CDROID_PUBLIC_API OptionDetails
 {
   public:
   OptionDetails
@@ -1500,7 +1501,7 @@ class OptionDetails
   std::size_t m_hash{};
 };
 
-struct HelpOptionDetails
+struct CDROID_PUBLIC_API HelpOptionDetails
 {
   std::string s;
   OptionNames l;
@@ -1514,14 +1515,14 @@ struct HelpOptionDetails
   bool is_boolean;
 };
 
-struct HelpGroupDetails
+struct CDROID_PUBLIC_API HelpGroupDetails
 {
   std::string name{};
   std::string description{};
   std::vector<HelpOptionDetails> options{};
 };
 
-class OptionValue
+class CDROID_PUBLIC_API OptionValue
 {
   public:
   void
@@ -1632,7 +1633,7 @@ CXXOPTS_DIAGNOSTIC_POP
   bool m_default = false;
 };
 
-class KeyValue
+class CDROID_PUBLIC_API KeyValue
 {
   public:
   KeyValue(std::string key_, std::string value_) noexcept
@@ -1672,7 +1673,7 @@ class KeyValue
 using ParsedHashMap = std::unordered_map<std::size_t, OptionValue>;
 using NameHashMap = std::unordered_map<std::string, std::size_t>;
 
-class ParseResult
+class CDROID_PUBLIC_API ParseResult
 {
   public:
   class Iterator
@@ -1890,7 +1891,7 @@ CXXOPTS_DIAGNOSTIC_POP
   std::vector<std::string> m_unmatched{};
 };
 
-struct Option
+struct CDROID_PUBLIC_API Option
 {
   Option
   (
@@ -1916,7 +1917,7 @@ using OptionMap = std::unordered_map<std::string, std::shared_ptr<OptionDetails>
 using PositionalList = std::vector<std::string>;
 using PositionalListIterator = PositionalList::const_iterator;
 
-class OptionParser
+class CDROID_PUBLIC_API OptionParser
 {
   public:
   OptionParser(const OptionMap& options, const PositionalList& positional, bool allow_unrecognised)
@@ -1974,7 +1975,7 @@ class OptionParser
   NameHashMap m_keys{};
 };
 
-class Options
+class CDROID_PUBLIC_API Options
 {
   public:
 
@@ -2150,7 +2151,7 @@ class Options
   std::map<std::string, HelpGroupDetails> m_help{};
 };
 
-class OptionAdder
+class CDROID_PUBLIC_API OptionAdder
 {
   public:
 

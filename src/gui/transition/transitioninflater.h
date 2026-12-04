@@ -9,6 +9,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITIONINFLATER_H__
 #define __CDROID_TRANSITION_TRANSITIONINFLATER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 
@@ -28,7 +29,7 @@ class Scene;
  * Inflates scenes and transitions from XML resource files.
  * Ported from android-36 android.transition.TransitionInflater.
  */
-class TransitionInflater {
+class CDROID_PUBLIC_API TransitionInflater {
   public:
     static TransitionInflater* from(Context* context);
 

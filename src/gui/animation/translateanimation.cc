@@ -3,6 +3,7 @@
 #include <cdlog.h>
 #include <content/typedarray.h>
 #include <content/typedvalue.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -85,7 +86,11 @@ void TranslateAnimation::applyTransformation(float interpolatedTime, Transformat
     if (mFromYDelta != mToYDelta) {
         dy = mFromYDelta + ((mToYDelta - mFromYDelta) * interpolatedTime);
     }
-    t.getMatrix().translate(dx, dy);
+    // android-36 TranslateAnimation.applyTransformation:
+    // matrix.setTranslate(dx, dy) — SET, not pre-concat.
+    Matrix m = Cairo::identity_matrix();
+    m.translate(dx, dy);
+    t.getMatrix() = m;
     LOGV("x:%.2f(%.2f,%.2f) y:%.2f(%.2f,%.2f) interpolatedTime=%.4f",dx,mFromXDelta,mToXDelta,dy,mFromYDelta,mToYDelta,interpolatedTime);
 }
 
@@ -133,6 +138,17 @@ void TranslateYAnimation::applyTransformation(float interpolatedTime, Transforma
     float dy = mFromYDelta + ((mToYDelta - mFromYDelta) * interpolatedTime);
     m.translate(/*mTmpValues[Matrix.MTRANS_X]*/m.x0, dy);
     LOGV("time= %f y=%.f",interpolatedTime,dy);
+}
+
+TranslateXAnimation* TranslateXAnimation::clone() const {
+    // Slice guard — see the header note; the compiler-generated copy
+    // constructor carries the full TranslateAnimation state.
+    return new TranslateXAnimation(*this);
+}
+
+TranslateYAnimation* TranslateYAnimation::clone() const {
+    // Same slice guard as TranslateXAnimation::clone.
+    return new TranslateYAnimation(*this);
 }
 
 }

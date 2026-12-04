@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_DIALOG_PREFERENCE_H__
 #define __CDROID_DIALOG_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/preference.h>
 
@@ -29,7 +30,7 @@ class Drawable;
  * that are dialog-based. When clicked, these preferences will open a dialog
  * showing the actual preference controls.
  */
-class DialogPreference : public Preference {
+class CDROID_PUBLIC_API DialogPreference : public Preference {
 public:
     /**
      * Interface for PreferenceFragments to implement to allow
@@ -55,6 +56,7 @@ public:
     void setDialogMessage(int dialogMessageResId);
     std::string getDialogMessage() const;
 
+    ~DialogPreference() override;   // frees the resId-loaded dialog icon
     void setDialogIcon(Drawable* dialogIcon);
     void setDialogIcon(int dialogIconRes);
     Drawable* getDialogIcon() const;
@@ -78,7 +80,7 @@ protected:
 private:
     std::string mDialogTitle;
     std::string mDialogMessage;
-    Drawable* mDialogIcon = nullptr;
+    Drawable* mDialogIcon = nullptr;   // host-owned (either setter form)
     std::string mPositiveButtonText;
     std::string mNegativeButtonText;
     int mDialogLayoutResId = 0;

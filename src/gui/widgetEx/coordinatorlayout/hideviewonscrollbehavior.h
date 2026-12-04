@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __HIDEVIEW_ONSCROLL_BEHAVIOR_H__
 #define __HIDEVIEW_ONSCROLL_BEHAVIOR_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/coordinatorlayout/coordinatorlayout.h>
 #include <widgetEx/coordinatorlayout/hideviewonscrolldelegate.h>
 namespace cdroid{
-class HideViewOnScrollBehavior:public CoordinatorLayout::Behavior {
+class CDROID_PUBLIC_API HideViewOnScrollBehavior:public CoordinatorLayout::Behavior {
 public:
      /** The sheet slides out from the right edge of the screen. */
     static constexpr int EDGE_RIGHT = 0;

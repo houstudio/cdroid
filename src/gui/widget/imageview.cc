@@ -15,12 +15,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/imageview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <core/uri.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <text/textutils.h>
 #include <porting/cdlog.h>
 #include <fstream>
@@ -72,6 +74,11 @@ ImageView::ImageView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
 }
 
 void ImageView::initImageView(){
+    // By default, ImageView is not important for autofill (android-36:267):
+    // an explicit developer setting wins, AUTO flips to NO.
+    if (getImportantForAutofill() == View::IMPORTANT_FOR_AUTOFILL_AUTO) {
+        setImportantForAutofill(View::IMPORTANT_FOR_AUTOFILL_NO);
+    }
     mColorMod = false;
     mHasColorFilter = false;
     mHasDrawableTint= false;
@@ -408,7 +415,7 @@ int ImageView::getMaxWidth()const{
 }
 
 int ImageView::getMaxHeight()const{
-    return mMaxWidth;
+    return mMaxHeight;
 }
 
 Drawable*ImageView::getDrawable(){
@@ -463,6 +470,14 @@ int ImageView::getBaseline(){
 
 bool ImageView::verifyDrawable(Drawable* dr)const{
     return mDrawable == dr || View::verifyDrawable(dr);
+}
+
+bool ImageView::isDefaultFocusHighlightNeeded(const Drawable* background,
+        const Drawable* foreground)const{
+    // android-36 ImageView.java:1735-1739.
+    const bool lackFocusState = mDrawable == nullptr || !mDrawable->isStateful()
+            || !mDrawable->hasFocusStateSpecified();
+    return View::isDefaultFocusHighlightNeeded(background, foreground) && lackFocusState;
 }
 
 void ImageView::jumpDrawablesToCurrentState(){
@@ -802,7 +817,13 @@ const cdroid::RefPtr<ColorFilter> ImageView::getColorFilter() const{
 }
 
 void ImageView::setImageAlpha(int alpha){
-    mAlpha = alpha & 0xFF;
+    alpha &= 0xFF;
+    if (alpha != mAlpha) {
+        mAlpha = alpha;
+        mHasAlpha = true;
+        applyAlpha();
+        invalidate();
+    }
 }
 
 int  ImageView::getImageAlpha()const{
@@ -898,14 +919,29 @@ void ImageView::applyImageTint() {
     }
 }
 
-void ImageView::applyColorMod(){
-    if (mDrawable != nullptr && mColorMod) {
+// android-36 splits the old applyColorMod: the filter path and the alpha
+// path are independent — setColorFilter must not push alpha (it clobbered
+// the drawable's own alpha with mAlpha*viewScale, and setImageAlpha never
+// propagated at all).
+void ImageView::applyColorFilter(){
+    if (mDrawable != nullptr && mHasColorFilter) {
         mDrawable = mDrawable->mutate();
-        if (mHasColorFilter) {
-            mDrawable->setColorFilter(mColorFilter);
-        }
-        //mDrawable->setXfermode(mXfermode);
+        mDrawable->setColorFilter(mColorFilter);
+    }
+}
+
+void ImageView::applyAlpha(){
+    if (mDrawable != nullptr && mHasAlpha) {
+        mDrawable = mDrawable->mutate();
         mDrawable->setAlpha(mAlpha * mViewAlphaScale >> 8);
+    }
+}
+
+void ImageView::applyColorMod(){
+    if (mColorMod) {
+        applyColorFilter();
+        applyAlpha();
+        //mDrawable->setXfermode(mXfermode);
     }
 }
 
@@ -965,7 +1001,10 @@ void ImageView::updateDrawable(Drawable*d){
         mDrawableWidth = d->getIntrinsicWidth();
         mDrawableHeight = d->getIntrinsicHeight();
         applyImageTint();
-        applyColorMod();
+        // android-36:1080-1081 applies the pair unconditionally — the old
+        // mColorMod gate dropped setImageAlpha's state on a drawable swap.
+        applyColorFilter();
+        applyAlpha();
         configureBounds();
     } else {
         mDrawableWidth = mDrawableHeight = -1;
@@ -985,16 +1024,11 @@ void ImageView::setImageBitmap(const RefPtr<ImageSurface>&bitmap){
 }
 
 void ImageView::setImageState(const std::vector<int>&state, bool merge){
+    mState = state;
+    mMergeState = merge;
     if (mDrawable ) {
-        int w = mDrawable->getIntrinsicWidth();
-        if (w < 0) w = mDrawableWidth;
-        int h = mDrawable->getIntrinsicHeight();
-        if (h < 0) h = mDrawableHeight;
-        if (w != mDrawableWidth || h != mDrawableHeight) {
-            mDrawableWidth = w;
-            mDrawableHeight= h;
-            requestLayout();
-        }
+        refreshDrawableState();
+        resizeFromDrawable();   // android-36:783 calls the method
     }
 }
 
@@ -1087,6 +1121,8 @@ void ImageView::onDraw(Canvas& canvas) {
 
 }
 
+namespace cdroid {
 std::string ImageView::getAccessibilityClassName()const{  // AOSP ImageView.getAccessibilityClassName
     return "ImageView";
 }
+}/*endof namespace*/

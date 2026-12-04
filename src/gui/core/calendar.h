@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CALENDAR_H__
 #define __CALENDAR_H__
+#include <core/cdroidefs.h>
 #include <time.h>
 #include <stdint.h>
 #include <memory>
@@ -24,8 +25,9 @@
 namespace cdroid{
 
 class Locale;
+class TimeZone;
 
-class Calendar{
+class CDROID_PUBLIC_API Calendar{
 public:
     virtual ~Calendar() = default;
     enum{
@@ -124,7 +126,9 @@ private:
      */
     int stamp[FIELD_COUNT];
     bool lenient = true;
-    int zone = 0;/*time zone in seconds*/
+    /* The calendar's zone: borrowed, process-lifetime pointer from the
+     * TimeZone registry (AOSP stores a TimeZone reference here). */
+    TimeZone* zone = nullptr;
     bool sharedZone = false;
     int  firstDayOfWeek = SUNDAY;
     int  minimalDaysInFirstWeek = 1;
@@ -175,8 +179,8 @@ public:
     void setTime(int64_t millisecond);
     /*return the current time as UTC milliseconds from the epoch*/
     int64_t getTime() const;
-    void setTimeZone(int zone);
-    int getTimeZone()const;
+    void setTimeZone(const TimeZone& value);
+    const TimeZone& getTimeZone()const;
     void set(int year, int month, int date);
     void set(int year, int month, int date, int hourOfDay, int minute,int second=0,int millis=0);
     void clear(int field);
@@ -195,13 +199,14 @@ public:
     static int getDaysInYear(int year);
     static std::unique_ptr<Calendar> getInstance();
     // AOSP picks the calendar type by locale (BuddhistCalendar for th,
-    // JapaneseImperialCalendar for the ja-JP-JP variant). CDROID's calendar
-    // libc has a single Gregorian implementation, so this forwards; the
-    // locale still travels with callers that format per-locale.
+    // JapaneseImperialCalendar for the ja-JP-JP variant); CDROID's calendar
+    // libc has a single Gregorian implementation, so the locale instead feeds
+    // the week definition (firstDayOfWeek/minimalDaysInFirstWeek) through the
+    // libcore LocaleData port.
     static std::unique_ptr<Calendar> getInstance(const Locale& locale);
-    static std::unique_ptr<Calendar> getInstance(int zoneOffsetSeconds);
+    static std::unique_ptr<Calendar> getInstance(const TimeZone& zone);
     static std::unique_ptr<Calendar> getInstance(int64_t instantMillis);
-    static std::unique_ptr<Calendar> getInstance(int64_t instantMillis, int zoneOffsetSeconds);
+    static std::unique_ptr<Calendar> getInstance(int64_t instantMillis, const TimeZone& zone);
     virtual void add(int field, int amount);
     virtual void roll(int field, bool up);
     virtual void roll(int field, int amount);
@@ -216,6 +221,10 @@ public:
     void setFirstDayOfWeek(int);
     int getMinimalDaysInFirstWeek() const;
     void setMinimalDaysInFirstWeek(int value);
+    /* AOSP week-date accessors (GregorianCalendar overrides; the single
+       Gregorian impl computes week fields in computeWeekFields). */
+    int getWeekYear();
+    int getWeeksInWeekYear();
     int get(int);
     int get(int) const;
     int64_t getTimeInMillis();

@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __STAGGERED_GRIDLAYOUT_MANAGER_H__
 #define __STAGGERED_GRIDLAYOUT_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <core/bitset.h>
 namespace cdroid{
 class OrientationHelper;
 
-class StaggeredGridLayoutManager:public RecyclerView::LayoutManager{
+class CDROID_PUBLIC_API StaggeredGridLayoutManager:public RecyclerView::LayoutManager{
 private:
     static constexpr float MAX_SCROLL_FACTOR = 1.f / 3.f;
 public:
@@ -189,7 +190,7 @@ public:
     void onItemsAdded(RecyclerView& recyclerView, int positionStart, int itemCount)override;
     void onItemsChanged(RecyclerView& recyclerView)override;
     void onItemsMoved(RecyclerView& recyclerView, int from, int to, int itemCount)override;
-    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,Object* payload)override;
+    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,void* payload)override;
     bool canScrollVertically()const override;
     bool canScrollHorizontally()const override;
     int scrollHorizontallyBy(int dx, RecyclerView::Recycler& recycler, RecyclerView::State& state)override;
@@ -209,7 +210,7 @@ public:
 };/*StaggeredGridLayoutManager*/
 
 // Package scoped to access from tests.
-class StaggeredGridLayoutManager::Span {
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::Span {
     static constexpr int INVALID_LINE =INT_MIN;// Integer.MIN_VALUE;
     std::vector<View*> mViews;// = new ArrayList<>();
     int mCachedStart = INVALID_LINE;
@@ -261,7 +262,7 @@ public:
     View* getFocusableViewAfter(int referenceChildPosition, int layoutDir);
 };
 
-class StaggeredGridLayoutManager::LazySpanLookup {
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::LazySpanLookup {
 public:
     class FullSpanItem;
 private:
@@ -285,6 +286,9 @@ protected:
     void offsetForRemoval(int positionStart, int itemCount);
     void offsetForAddition(int positionStart, int itemCount);
 public:
+    // Owns the FullSpanItem* entries it holds (upstream leans on GC); every
+    // erase path frees the entry, and so does the destructor.
+    ~LazySpanLookup();
     void addFullSpanItem(FullSpanItem* fullSpanItem);
     FullSpanItem* getFullSpanItem(int position);
 
@@ -310,7 +314,7 @@ public:
 };
 
 
-class StaggeredGridLayoutManager::SavedState:public Parcelable {
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::SavedState:public Parcelable {
 protected:
     int mAnchorPosition;
     int mVisibleAnchorPosition; // Replacement for span info when spans are invalidated
@@ -329,12 +333,16 @@ protected:
 public:
     SavedState();
     SavedState(Parcel& in);
+    // Deep copy: the copy owns its own FullSpanItem set (the source keeps
+    // owning its own) - the cross-structure assignments must never share
+    // pointers in a no-GC build.
     SavedState(SavedState& other);
+    ~SavedState()override;
     int describeContents();//override;
     void writeToParcel(Parcel& dest, int flags)override;
 };
 
-class StaggeredGridLayoutManager::AnchorInfo {
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::AnchorInfo {
 
     int mPosition;
     int mOffset;
@@ -354,7 +362,7 @@ protected:
     void assignCoordinateFromPadding(int addedDistance);
 };
 
-class StaggeredGridLayoutManager::BitSet{
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::BitSet{
 private:
     static constexpr int ADDRESS_BITS_PER_WORD = 5;
     static constexpr int BITS_PER_WORD = 1<<ADDRESS_BITS_PER_WORD;

@@ -18,11 +18,12 @@
 
 #ifndef __CALENDAR_VIEW_MATERIAL_DELEGATE_H__
 #define __CALENDAR_VIEW_MATERIAL_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <widget/calendarview.h>
 #include <widget/daypickerview.h>
 namespace cdroid{
 
-class CalendarViewMaterialDelegate:public CalendarView::AbstractCalendarViewDelegate {
+class CDROID_PUBLIC_API CalendarViewMaterialDelegate:public CalendarView::AbstractCalendarViewDelegate {
 private:
     DayPickerView* mDayPickerView;
     CalendarView::OnDateChangeListener mOnDateChangeListener;

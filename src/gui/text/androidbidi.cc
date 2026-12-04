@@ -104,7 +104,17 @@ const Directions* AndroidBidi::directions(int dir,const std::vector<uint8_t>& le
         return &Layout::DIRS_ALL_LEFT_TO_RIGHT;
     }
 
-    std::vector<int> ld(runCount * 2);
+    // AOSP grows one int[] for the runs; <= MAX_INLINE_RUNS*2 ints (the common
+    // mixed line) build on the stack and land in Directions' inline buffer —
+    // no heap allocation — larger sets keep the vector path.
+    const int intCount = runCount * 2;
+    const bool inlineRuns = runCount <= Directions::MAX_INLINE_RUNS;
+    // Zero-init like the vector it replaces: the fill below starts at n=1 —
+    // ld[0] (first pair's start, always 0 per AOSP) is never written.
+    int stackRuns[Directions::MAX_INLINE_RUNS * 2] = {};
+    std::vector<int> heapRuns;
+    if (!inlineRuns) heapRuns.resize(intCount);
+    int* const ld = inlineRuns ? stackRuns : heapRuns.data();
     int maxLevel = minLevel;
     int levelBits = minLevel << Layout::RUN_LEVEL_SHIFT;
     {
@@ -156,10 +166,10 @@ const Directions* AndroidBidi::directions(int dir,const std::vector<uint8_t>& le
     }
     if (swap) {
         for (int level = maxLevel - 1; level >= minLevel; --level) {
-            for (int i = 0; i < ld.size(); i += 2) {
+            for (int i = 0; i < intCount; i += 2) {
                 if (levels[ld[i]] >= level) {
                     int e = i + 2;
-                    while (e < ld.size() && levels[ld[e]] >= level) {
+                    while (e < intCount && levels[ld[e]] >= level) {
                         e += 2;
                     }
                     for (int low = i, hi = e - 2; low < hi; low += 2, hi -= 2) {
@@ -171,6 +181,7 @@ const Directions* AndroidBidi::directions(int dir,const std::vector<uint8_t>& le
             }
         }
     }
-    return new Directions(ld);
+    return inlineRuns ? new Directions(stackRuns, intCount)
+                      : new Directions(std::move(heapRuns));
 }
 }

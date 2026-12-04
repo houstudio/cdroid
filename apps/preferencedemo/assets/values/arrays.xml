@@ -148,17 +148,4 @@
         <item>ko-KR</item>
     </string-array>
 
-    <string-array name="prefdemo_timezone_entries">
-        <item>GMT+08:00 Beijing</item>
-        <item>GMT+09:00 Tokyo</item>
-        <item>GMT+00:00 London</item>
-        <item>GMT-08:00 Pacific</item>
-    </string-array>
-    <string-array name="prefdemo_timezone_values">
-        <item>gmt8</item>
-        <item>gmt9</item>
-        <item>gmt0</item>
-        <item>gmt-8</item>
-    </string-array>
-
 </resources>

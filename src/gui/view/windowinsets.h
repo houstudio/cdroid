@@ -1,9 +1,10 @@
 #ifndef __WINDOW_INSETS_H__
 #define __WINDOW_INSETS_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 namespace cdroid{
 class DisplayCutout;
-class WindowInsets {
+class CDROID_PUBLIC_API WindowInsets {
 public:
     class Type;
     class Side;
@@ -76,7 +77,7 @@ public:
     bool isSystemWindowInsetsConsumed() const;
 };
 
-class WindowInsets::Type{
+class CDROID_PUBLIC_API WindowInsets::Type{
     static constexpr int FIRST = 1 << 0;
     static constexpr int STATUS_BARS = FIRST;
     static constexpr int NAVIGATION_BARS = 1 << 1;
@@ -121,7 +122,7 @@ public:
     }
 };
 
-class WindowInsets::Side {
+class CDROID_PUBLIC_API WindowInsets::Side {
 public:
     static constexpr int LEFT = 1 << 0;
     static constexpr int TOP = 1 << 1;

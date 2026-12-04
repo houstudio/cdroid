@@ -15,11 +15,13 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/animatedstatelistdrawable.h>
 #include <drawable/animatedrotatedrawable.h>
 #include <drawable/animatedimagedrawable.h>
 #include <drawable/animatedvectordrawable.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <cdlog.h>
 
@@ -557,4 +559,9 @@ void AnimatedStateListDrawable::AnimatedVectorDrawableTransition::stop(){
     mAvd->stop();
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimatedStateListDrawable, "animated-selector")
+
 }//endof namespace
+

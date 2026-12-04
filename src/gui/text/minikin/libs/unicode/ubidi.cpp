@@ -1068,7 +1068,16 @@ U_CAPI int32_t U_EXPORT2 ubidi_getVisualIndex(UBiDi* pBiDi, int32_t logicalIndex
     }
     std::vector<int32_t> order;
     reorderVisual(pBiDi->levels, pBiDi->length, order);
-    return order[logicalIndex];
+    // order[visual] = logical (same as ubidi_getLogicalIndex below). The VISUAL
+    // index of a logical position is the INVERSE map (ICU ubidiln.cpp:875 walks
+    // the runs to find which visual slot holds logicalIndex). The old body
+    // returned order[logicalIndex] — identical to getLogicalIndex, wrong for
+    // every mixed-direction text (pure LTR/RTL hid it: the map is its own
+    // inverse there).
+    for (int32_t i = 0; i < pBiDi->length; i++) {
+        if (order[i] == logicalIndex) return i;
+    }
+    return -1;
 }
 
 U_CAPI int32_t U_EXPORT2 ubidi_getLogicalIndex(UBiDi* pBiDi, int32_t visualIndex, UErrorCode* pErrorCode) {

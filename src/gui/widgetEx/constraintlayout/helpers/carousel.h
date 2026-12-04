@@ -28,6 +28,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_HELPERS_CAROUSEL_H
 #define CDROID_CONSTRAINTLAYOUT_HELPERS_CAROUSEL_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <memory>
@@ -41,7 +42,7 @@ namespace cdroid {
 class MotionLayout;
 class View;
 
-class Carousel : public MotionHelper {
+class CDROID_PUBLIC_API Carousel : public MotionHelper {
   public:
     static constexpr int TOUCH_UP_IMMEDIATE_STOP = 1;
     static constexpr int TOUCH_UP_CARRY_ON = 2;

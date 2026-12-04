@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_TAP_H
 #define CDROID_ESPRESSO_TAP_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.Tap — executes different click types
@@ -13,7 +14,7 @@
 namespace cdroid {
 namespace espresso {
 
-class Tap {
+class CDROID_PUBLIC_API Tap {
 public:
     static TapperPtr SINGLE();
     static TapperPtr LONG();

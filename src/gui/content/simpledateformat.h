@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_SIMPLEDATEFORMAT_H__
 #define __CDROID_SIMPLEDATEFORMAT_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <memory>
@@ -37,16 +38,15 @@ namespace cdroid{
    Locale data comes from the vendored i18n engine through DateFormatSymbols;
    that wiring lives inside the library and never leaks past these headers.
 
-   Time zones: TimeZone is not ported; the calendar carries a raw UTC offset
-   in seconds. 'z' therefore always formats as the GMT-offset fallback
-   ("GMT+08:00") — the i18n engine has no zone display names — while 'Z'
-   (RFC 822) and 'X' (ISO 8601) match AOSP exactly. 'Y' (week year) behaves
-   as 'y': the Calendar libc exposes no week-date getters.
+   Time zones: 'z' formats zone display names through the TimeZone engine
+   (blob tzdata; custom "GMT+8" ids fall back to the GMT-offset spelling),
+   'Z' (RFC 822) and 'X' (ISO 8601) match AOSP exactly, and 'Y' (week year)
+   reads Calendar::getWeekYear().
 
    Not ported (no counterpart in CDROID): AttributedCharacterIterator
    attributes / FieldPosition tracking (formatToCharacterIterator) and
    NumberFormat injection (setNumberFormat). */
-class SimpleDateFormat : public DateFormat{
+class CDROID_PUBLIC_API SimpleDateFormat : public DateFormat{
 public:
     /* AOSP SimpleDateFormat(): default SHORT date+time pattern and symbols
        for the default FORMAT locale. */
@@ -72,6 +72,11 @@ public:
     void format(int64_t dateMillis, std::string& toAppendTo) override;
     /* AOSP format(Object) -> String convenience (input = epoch millis). */
     std::string format(int64_t dateMillis);
+    /* u16 door for pool-native widget tick paths (TextClock et al.): the
+       compiled-pattern engine is utf8-native, so this converts exactly once
+       at the i18n boundary instead of the caller re-transcoding the utf8
+       return value setText-side. */
+    std::u16string formatU16(int64_t dateMillis);
 
     /* AOSP parse(String, ParsePosition): epoch millis, or 0 on failure with
        pos.setErrorIndex() at the failure point (pos index unchanged). */
@@ -84,6 +89,10 @@ public:
     std::string toPattern() const;
     std::string toLocalizedPattern() const;
 
+    /* The constructor locale: drives 'z' zone display names (AOSP keeps
+       `locale` for exactly this). */
+    Locale mLocale;
+
     /* AOSP getDateFormatSymbols returns a defensive clone of the symbol
        tables; this value type returns a copy. */
     DateFormatSymbols getDateFormatSymbols() const;
@@ -93,8 +102,8 @@ public:
     Calendar& getCalendar() const override;
     void setLenient(bool lenient) override;
     bool isLenient() const override;
-    void setTimeZone(int offsetSeconds) override;
-    int getTimeZone() const override;
+    void setTimeZone(const TimeZone& zone) override;
+    const TimeZone& getTimeZone() const override;
     bool operator==(const DateFormat& that) const override;
 
     void set2DigitYearStart(int64_t startDateMillis);

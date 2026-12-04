@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ENGLISH_INPUT_METHOD_H__
 #define __ENGLISH_INPUT_METHOD_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <core/inputmethod.h>
@@ -30,7 +31,7 @@ namespace cdroid{
  * a candidate commits the whole word. The same pattern (a word list + prefix
  * search) can be reused for other Western-script keyboards, each with its own
  * word file and keyboard layout. */
-class EnglishInputMethod:public InputMethod{
+class CDROID_PUBLIC_API EnglishInputMethod:public InputMethod{
 public:
    EnglishInputMethod();
    /* Load a word-list file (one word per line) to override the built-in list.

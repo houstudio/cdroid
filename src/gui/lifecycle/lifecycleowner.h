@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LIFECYCLEOWNER_H__
 #define __LIFECYCLEOWNER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.LifecycleOwner.
  *********************************************************************************/
@@ -24,7 +25,7 @@
 namespace cdroid{
 namespace lifecycle{
 
-class LifecycleOwner{
+class CDROID_PUBLIC_API LifecycleOwner{
 public:
     virtual ~LifecycleOwner() = default;
     virtual Lifecycle& getLifecycle() = 0;

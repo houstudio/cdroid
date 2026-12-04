@@ -143,7 +143,11 @@ bool ItemAnimator::animateChange(RecyclerView::ViewHolder& oldHolder,
 
     const int64_t changeDuration = getChangeDuration();
     auto* prePayloadInfo = dynamic_cast<PayloadItemHolderInfo*>(&preLayoutInfo);
-    std::vector<Object*>* payloads = prePayloadInfo ? &prePayloadInfo->payloads : nullptr;
+    /* Interior pointer of an arena-owned ItemHolderInfo (RecyclerView's
+     * mItemHolderInfoArena): must be consumed synchronously, which both
+     * OnAnimateChangeListener implementations do — a listener that stored it
+     * would dangle once the arena clears at the next dispatchLayoutStep1. */
+    std::vector<void*>* payloads = prePayloadInfo ? &prePayloadInfo->payloads : nullptr;
 
     if (newHolder != nullptr && &oldHolder == newHolder) {
         OnAnimateChangeListener* listener = dynamic_cast<OnAnimateChangeListener*>(newHolder);
@@ -263,11 +267,11 @@ void ItemAnimator::runPendingAnimations() {
     // Required order: removes, then changes & moves simultaneously, then additions. There are
     // redundant edges because changes or moves may be empty, causing the removes to incorrectly
     // play immediately.
-    pendingAnimatorSet->play(removeAnimatorSet)->before(changeAnimatorSet);
-    pendingAnimatorSet->play(removeAnimatorSet)->before(moveAnimatorSet);
-    pendingAnimatorSet->play(changeAnimatorSet)->with(moveAnimatorSet);
-    pendingAnimatorSet->play(addAnimatorSet)->after(changeAnimatorSet);
-    pendingAnimatorSet->play(addAnimatorSet)->after(moveAnimatorSet);
+    pendingAnimatorSet->play(removeAnimatorSet).before(changeAnimatorSet);
+    pendingAnimatorSet->play(removeAnimatorSet).before(moveAnimatorSet);
+    pendingAnimatorSet->play(changeAnimatorSet).with(moveAnimatorSet);
+    pendingAnimatorSet->play(addAnimatorSet).after(changeAnimatorSet);
+    pendingAnimatorSet->play(addAnimatorSet).after(moveAnimatorSet);
     pendingAnimatorSet->start();
     mPendingSets.push_back(pendingAnimatorSet);
 }
@@ -313,7 +317,7 @@ void ItemAnimator::dispatchFinishedWhenDone() {
 
 RecyclerView::ItemAnimator::ItemHolderInfo* ItemAnimator::recordPreLayoutInformation(
         RecyclerView::State& state, RecyclerView::ViewHolder& viewHolder,
-        int changeFlags, std::vector<Object*>& payloads) {
+        int changeFlags, std::vector<void*>& payloads) {
     ItemHolderInfo* itemHolderInfo = SimpleItemAnimator::recordPreLayoutInformation(
             state, viewHolder, changeFlags, payloads);
     if (auto* info = dynamic_cast<PayloadItemHolderInfo*>(itemHolderInfo)) {
@@ -327,7 +331,7 @@ RecyclerView::ItemAnimator::ItemHolderInfo* ItemAnimator::obtainHolderInfo() {
 }
 
 bool ItemAnimator::canReuseUpdatedViewHolder(RecyclerView::ViewHolder& viewHolder,
-                                             std::vector<Object*>& payloads) {
+                                             std::vector<void*>& payloads) {
     const bool defaultReusePolicy =
             RecyclerView::ItemAnimator::canReuseUpdatedViewHolder(viewHolder, payloads);
     // Whenever we have a payload, this is an in-place animation.

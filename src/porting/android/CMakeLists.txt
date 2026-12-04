@@ -42,7 +42,8 @@ endif()
 include_directories(../common ../include ${PIXMAN_INCLUDE_DIRS})
 
 add_library(tvhal SHARED ${ANDROID_SRCS})
-target_link_libraries(tvhal ${ANDROID_LIBS})
+# input_linux.cc (in ANDROID_SRCS) needs pthread (bionic stub — harmless).
+target_link_libraries(tvhal ${ANDROID_LIBS} pthread)
 
 include_directories(./
     ../common ../include

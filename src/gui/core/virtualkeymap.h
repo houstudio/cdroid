@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __VIRTUAL_KEYMAP_H__
 #define __VIRTUAL_KEYMAP_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <memory>
 namespace cdroid {
 class Tokenizer;
 /* Describes a virtual key. */
-struct VirtualKeyDefinition {
+struct CDROID_PUBLIC_API VirtualKeyDefinition {
     int32_t scanCode;
 
     // configured position data, specified in display coords
@@ -39,7 +40,7 @@ struct VirtualKeyDefinition {
  *
  * This object is immutable after it has been loaded.
  */
-class VirtualKeyMap {
+class CDROID_PUBLIC_API VirtualKeyMap {
 public:
     ~VirtualKeyMap();
     static std::unique_ptr<VirtualKeyMap> fromStream(std::istream& filename);

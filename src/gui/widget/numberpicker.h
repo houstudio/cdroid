@@ -17,15 +17,20 @@
  *********************************************************************************/
 #ifndef __NUMBERPICKER_H__
 #define __NUMBERPICKER_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 #include <widget/imagebutton.h>
 #include <widget/edittext.h>
 #include <widget/scroller.h>
 #include <core/sparsearray.h>
+#include <text/method/numberkeylistener.h>
+#include <memory>
+#include <text/inputtype.h>
+#include <utils/StrongPointer.h>   // sp<Typeface> mTypeface
 
 namespace cdroid{
 
-class NumberPicker:public LinearLayout{
+class CDROID_PUBLIC_API NumberPicker:public LinearLayout{
 public:
     static constexpr int ASCENDING = 0;
     static constexpr int DESCENDING = 1;
@@ -76,7 +81,7 @@ private:
     int mInputTextGapWidth;
     int mInputTextGapHeight;
     int mTextAlign;
-    Typeface *mTypeface;
+    sp<Typeface> mTypeface;   // AOSP strong ref: setTypeface(f) keeps the face alive (Paint.h:76 seam note)
     std::vector<std::string> mDisplayedValues;
     std::vector<Drawable*> mDisplayedDrawables;
     int mDisplayedDrawableCount;
@@ -91,7 +96,7 @@ private:
     OnScrollListener mOnScrollListener;
     std::vector<int>mSelectorIndices;
     long mLongPressUpdateInterval;
-    std::unordered_map<int,std::string> mSelectorIndexToStringCache;
+    std::unordered_map<int,std::u16string> mSelectorIndexToStringCache; // u16: pool-native, per-flip zero transcode
     int mSelectorElementSize;
     int mInitialScrollOffset=INT_MIN;
     int mCurrentScrollOffset;
@@ -113,6 +118,10 @@ private:
     bool mScrollerEnabled;
     bool mIncrementVirtualButtonPressed;
     bool mDecrementVirtualButtonPressed;
+    // Press-wash color (theme colorControlHighlight), resolved once per press
+    // start — onDraw used to re-run obtainStyledAttributes every frame while
+    // a virtual +/- button was held.
+    int mVirtualButtonPressedHighlight = 0;
     bool mHideWheelUntilFocused; 
     bool mWrapSelectorWheelPreferred;
     bool mUpdateInputTextInFling;
@@ -139,13 +148,40 @@ private:
     Cairo::RefPtr<Cairo::LinearGradient>mPat;
     PressedStateHelper* mPressedStateHelper;
 private:
+    /* AOSP NumberPicker.InputTextFilter (NumberPicker.java:2222-2262): the
+       input EditText's filter — numeric mode caps typing at mMaxValue (and
+       at the max value's digit length), displayed-values mode prefix-matches
+       entries (typing 'a'/'p' selects AM/PM). */
+    class InputTextFilter : public NumberKeyListener {
+    public:
+        InputTextFilter() = default;
+        explicit InputTextFilter(NumberPicker* owner) : mOwner(owner) {}
+        int getInputType() const override { return InputType::TYPE_CLASS_TEXT; }
+    protected:
+        std::u16string getAcceptedChars() const override;
+    public:
+        CharSequence* filter(CharSequence* source, int start, int end,
+                Spanned* dest, int dstart, int dend) override;
+    public:
+        /* Java's inner class carries an implicit outer reference; C++ needs
+           the explicit back-pointer. Wired in the NumberPicker ctor (the
+           enclosing class cannot touch a nested-class private member). */
+        NumberPicker* mOwner = nullptr;
+    };
+    InputTextFilter mInputTextFilter;   // borrowed by the Editable (never freed by it)
+    /* The input's focus listener is guarded through the BASE View liveness
+     * handle (getAliveFlag): a focus loss fired while the child tree detaches
+     * during ~NumberPicker must not run validateInputTextView on the dying
+     * picker. The dtor flips the base token first (the member wheel this
+     * used to be postdated getAliveFlag by six weeks). */
+private:
     void initView();
     float getMaxTextSize()const;
     void setWidthAndHeight();
     bool isHorizontalMode()const;
     void drawHorizontalDividers(Canvas& canvas);
     void drawVerticalDividers(Canvas& canvas);
-    void drawText(const std::string& text,const Rect&,int gravity,Canvas& canvas);
+    void drawText(const std::u16string& text,const Rect&,int gravity,Canvas& canvas,int baselineY=-1);
     int makeMeasureSpec(int measureSpec, int maxSize);
     int resolveSizeAndStateRespectingMinSize(int minSize, int measuredSize, int measureSpec);
     void initializeSelectorWheelIndices();
@@ -161,6 +197,7 @@ private:
     void incrementSelectorIndices(std::vector<int>&);
     void decrementSelectorIndices(std::vector<int>&);
     void ensureCachedScrollSelectorValue(int selectorIndex);
+    void resolveVirtualButtonPressedHighlight();
     std::string formatNumber(int value);
     void validateInputTextView(View* v);
     bool updateInputTextView();
@@ -177,6 +214,9 @@ private:
     void updateWrapSelectorWheel();
     void ensureScrollWheelAdjusted();
 protected:
+    // AOSP NumberPicker.java:1612 — super + removeAllCallbacks(): the delayed
+    // wheel commands must not outlive the picker's detach.
+    void onDetachedFromWindow()override;
     void onLayout(bool changed, int left, int top, int right, int bottom)override;
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
     int computeHorizontalScrollOffset()override;
@@ -217,6 +257,12 @@ public:
     static Formatter getTwoDigitFormatter();
 
     EditText*getSelectedText()const;
+    /* AOSP NumberPicker.java:1567 (@hide @TestApi): the CTS selection-display
+     * assertions read the selector-wheel cache, NOT the input text — the
+     * digit-only InputTextFilter strips any formatter text down to digits, so
+     * mInputText can never carry "entry N" (AOSP's own behavior; the cache is
+     * synced by every set* call per the framework comment). */
+    std::string getDisplayedValueForCurrentSelection()const;
     Drawable* getDivider()const;
     void setDivider(Drawable*d);
     void setSelectionDivider(Drawable*d);
@@ -258,10 +304,10 @@ public:
     int  getTextSize()const;
     void setSelectedTypeface(Typeface* typeface);
     void setSelectedTypeface(const std::string& string, int style);
-    Typeface* getSelectedTypeface()const;
+    sp<Typeface> getSelectedTypeface()const;
     void setTypeface(Typeface* typeface);
     void setTypeface(const std::string& string, int style);
-    Typeface* getTypeface()const;
+    sp<Typeface> getTypeface()const;
     void smoothScrollToPosition(int position);
     void smoothScroll(bool increment, int steps);
 
@@ -271,7 +317,7 @@ public:
 
 };
 
-class NumberPicker::PressedStateHelper:public ViewRunnable{
+class CDROID_PUBLIC_API NumberPicker::PressedStateHelper:public ViewRunnable{
 public:
     static constexpr int BUTTON_INCREMENT = 1;
     static constexpr int BUTTON_DECREMENT = 2;
@@ -289,7 +335,7 @@ public:
     void run()override;
 };
 
-class NumberPicker::ChangeCurrentByOneFromLongPressCommand:public ViewRunnable{
+class CDROID_PUBLIC_API NumberPicker::ChangeCurrentByOneFromLongPressCommand:public ViewRunnable{
 private:
     bool mIncrement;
 public:
@@ -300,7 +346,7 @@ public:
     void run()override;
 };
 
-class NumberPicker::BeginSoftInputOnLongPressCommand:public ViewRunnable {
+class CDROID_PUBLIC_API NumberPicker::BeginSoftInputOnLongPressCommand:public ViewRunnable {
 public:
     BeginSoftInputOnLongPressCommand(View*v):ViewRunnable(v){}
     void run() override{
@@ -308,7 +354,7 @@ public:
     }
 };
 
-class NumberPicker::AccessibilityNodeProviderImpl:public AccessibilityNodeProvider {
+class CDROID_PUBLIC_API NumberPicker::AccessibilityNodeProviderImpl:public AccessibilityNodeProvider {
 private:
 	static constexpr int UNDEFINED = INT_MIN;
     static constexpr int VIRTUAL_VIEW_ID_INCREMENT = 1;

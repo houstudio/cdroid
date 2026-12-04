@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/gridlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/space.h>
 #include <porting/cdlog.h>
@@ -26,6 +28,22 @@
 
 namespace cdroid{
 using namespace cdroid::internal;
+
+// PackedMap dedupes keys by VALUE (Java's HashMap.equals semantics). This
+// ordering makes shared_ptr<Spec> keys compare through the pointee for the
+// std::map inside PackedMap::createIndex (found via ADL at instantiation):
+// spec() creates a fresh object per call site, so pointer identity would hand
+// every child its own Bounds and break cross-cell accumulation — baseline
+// rows would lay out top-aligned (CTS GridLayoutTest#testAlignment).
+// Defined here, before the first PackedMap<shared_ptr<Spec>,...>
+// instantiation in this TU — GridLayout has no subclasses outside it.
+static bool operator<(const std::shared_ptr<GridLayout::Spec>& a,
+                      const std::shared_ptr<GridLayout::Spec>& b) {
+    if (a == b) return false;
+    if (!a) return true;   // null sorts first, matching shared_ptr order
+    if (!b) return false;
+    return *a < *b;
+}
 
 DECLARE_WIDGET2(GridLayout, "android.widget.GridLayout");
 

@@ -22,11 +22,12 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_RECTANGLE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_RECTANGLE_H
+#include <core/cdroidefs.h>
 
 namespace cdroid {
 
 /** Simple rect class */
-class Rectangle {
+class CDROID_PUBLIC_API Rectangle {
   public:
     int x = 0;
     int y = 0;

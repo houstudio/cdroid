@@ -28,6 +28,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_LAYOUT_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_LAYOUT_H
+#include <core/cdroidefs.h>
 
 #include <climits>
 #include <memory>
@@ -45,7 +46,7 @@ class ConstraintHelper;
 class ConstraintLayoutStates;
 class SharedValues;
 
-class ConstraintLayout : public ViewGroup, private BasicMeasure::Measurer {
+class CDROID_PUBLIC_API ConstraintLayout : public ViewGroup, private BasicMeasure::Measurer {
   public:
     class LayoutParams : public ViewGroup::MarginLayoutParams {
       public:

@@ -13,12 +13,15 @@
 #include <core/rect.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 
 #include <transition/circularpropagation.h>
 #include <transition/translationanimationcreator.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(Explode, "android.transition.Explode");
+
 using namespace cdroid::internal;
 
 namespace {

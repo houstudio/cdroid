@@ -2,7 +2,11 @@
 #define __WIFI_MANAGER_H__
 
 #include <atomic>
+#include <chrono>
 #include <functional>
+#include <condition_variable>
+#include <deque>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -24,6 +28,8 @@
 
 namespace cdroid {
 
+class Handler;   /* main-Looper default EventDispatcher binding (see .cc) */
+
 class DhcpServer;
 
 /**
@@ -33,16 +39,29 @@ class DhcpServer;
  * integration — Context#getSystemService(WIFI_SERVICE) — lands when this
  * library graduates into src/gui/net/wifi).
  *
- * Synchronous methods issue ctrl_iface requests on the caller thread;
- * events arrive on the SupplicantClient monitor thread unless a dispatcher
- * was installed (see SupplicantClient::setDispatcher).
+ * Synchronous getters issue ctrl_iface requests on the caller thread;
+ * supplicant/hostapd event handling runs on their monitor threads. Every
+ * app-facing listener notification is dispatched through the EventDispatcher
+ * (the Executor analog of AOSP WifiManager's executor-taking callbacks);
+ * it defaults to the cdroid main Looper when the process has one (AOSP's
+ * "callbacks on the app main thread" default) and falls back to inline
+ * delivery for headless consumers until they install their own.
  *
- * Radio enable/disable (rfkill / interface control) needs a platform hook
- * that does not exist yet: setWifiEnabled is supplicant-client scoped, see
- * the TODO inside.
+ * The ActionListener operations (connect/forget/disable/save) follow the
+ * AOSP shape: they return immediately, the blocking ctrl work runs
+ * off-thread, and the listener fires through the dispatcher.
+ *
+ * setWifiEnabled drives the interface itself (rtnetlink IFF_UP — the Linux
+ * platform path behind AOSP's WifiService->netd call); the wpa_supplicant
+ * daemon lifecycle stays with the platform integrator.
  */
 class WifiManager : private NetworkEventMonitor::Events {
 public:
+#ifdef __ANDROID__
+    /* the JNI backend drives the same private event/state paths the
+     * supplicant monitors do (the TextView/Editor precedent) */
+    friend class WifiJniBackend;
+#endif
     /* Broadcast intents, kept as constants for the future broadcast system. */
     static constexpr const char* WIFI_STATE_CHANGED_ACTION =
             "android.net.wifi.WIFI_STATE_CHANGED";
@@ -100,8 +119,8 @@ public:
      * Port of WifiManager.SoftApCallback (@SystemApi, android-36) —
      * EventSet + std::function slots (identity in EventSet, unset slots
      * are no-ops). The Executor marshaling folds into the shared
-     * dispatcher seam: callbacks arrive on the hostapd monitor thread
-     * unless a dispatcher is installed.
+     * dispatcher seam (setEventDispatcher): callbacks arrive on the
+     * hostapd monitor thread unless a dispatcher is installed.
      */
     class SoftApCallback : public EventSet {
     public:
@@ -137,8 +156,20 @@ public:
      * event pump. Idempotent; returns false when the daemon is unreachable
      * (monitor keeps retrying in the background). */
     bool initialize(const std::string& ctrlPath = SupplicantClient::defaultCtrlPath());
-    /* Transport seam: the cdroid integration installs a main-looper
-     * dispatcher here before any listener is registered. */
+    /* Threading seam: when installed, every listener notification (wifi/
+     * scan/network/RSSI/AP state, SoftAp callbacks) is dispatched through
+     * it — the Executor analog of AOSP's executor-taking WifiManager
+     * callbacks (and of the broadcast era, where SCAN_RESULTS_AVAILABLE_
+     * ACTION reached apps as a main-thread onReceive). The cdroid
+     * integration installs a main-looper dispatcher before any listener is
+     * registered; without one, notifications run inline on the calling
+     * thread (headless module tests). Snapshots are taken at dispatch
+     * time, so an unregister that ran first is never overridden. */
+    using EventDispatcher = std::function<void(std::function<void()>)>;
+    void setEventDispatcher(const EventDispatcher& dispatcher);
+    /* internal: bind the main-Looper default dispatcher (see the .cc) */
+    void installDefaultDispatcherIfNeeded();
+    /* Transport handle for module-phase benches (hwsim). */
     SupplicantClient& getSupplicantClient() { return mClient; }
 
     /* --- Wi-Fi state ------------------------------------------------------ */
@@ -235,8 +266,8 @@ public:
 
     static const MacAddress ALL_ZEROS_MAC_ADDRESS;
 
-    int getWifiApState();
-    bool isWifiApEnabled();
+    int getWifiApState()const;
+    bool isWifiApEnabled()const;
     /* Stored configuration, or the framework default (random SSID +
      * WPA2_PSK passphrase, WifiApConfigStore shape) when none was set.
      * Persistence across restarts is TODO(porting). */
@@ -301,6 +332,21 @@ private:
     void onSupplicantDisconnected();
     void onSupplicantReconnected();
 
+#ifndef __ANDROID__
+    /* The WifiService half of AOSP's supplicant split (init declares the
+     * service, WifiService requests the start): launch wpa_supplicant when
+     * the control socket is absent but the wireless interface exists.
+     * Called from setWifiEnabled(true) only — the read path never spawns. */
+    bool launchSupplicantIfNeeded(const std::string& iface);
+
+    /* WifiConfigManager half: the durable store is the source of truth and
+     * programs the LIVE daemon (ADD/SET/ENABLE_NETWORK) at initialize()
+     * when the daemon knows no networks — boards whose boot starts
+     * wpa_supplicant with a read-only empty /etc conf never see saved
+     * networks otherwise. Never clobbers a configured daemon. */
+    void syncConfiguredNetworksFromStore();
+#endif
+
     /* HostapdClient event slot — monitor thread (or dispatcher). */
     void onHostapdEvent(const HostapdClient::HostapdEvent& event);
     void onHostapdDisconnected();
@@ -316,13 +362,25 @@ private:
     void refreshAndDispatchNetworkState();
 
     bool requestOk(const std::string& cmd);
+    /* The ONE transport seam: wpa_ctrl request on Linux, the JNI
+     * translator (WifiJniBackend) on Android — callers stay verbatim. */
+    std::string transportRequest(const std::string& cmd);
+    /* scan-generation + RSSI event entries (supplicant monitor thread on
+     * Linux, WifiBridge callbacks on Android — same bodies) */
+    void onScanResultsReady();
+    void onRssiPolled(int rssi);
     std::string interfaceName() const;
     int addOrUpdateNetwork(const WifiConfiguration& config);
     void setWifiStateAndNotify(int newState);
+    /* Dispatch entry for every listener notification: through the
+     * installed EventDispatcher when present (the body — including the
+     * listener snapshot — runs on the dispatch thread, so a removal that
+     * ran first always wins), inline on the caller otherwise. */
+    void runOnEventThread(std::function<void()> notification);
     /* Copy-then-dispatch tails shared by the event branches: snapshot the
-     * state under its lock, snapshot the listener copies, then call out.
-     * (CallbackBase copies are invoked on writable copies — operator()
-     * is non-const.) */
+     * state under its lock, snapshot the listener copies, then call out
+     * (via runOnEventThread — CallbackBase copies are invoked on writable
+     * copies, operator() is non-const). */
     void notifyWifiStateListeners(int state);
     void notifyScanResultsListeners();
     void notifyNetworkStateListeners();
@@ -348,6 +406,8 @@ private:
     void ensureSoftApStoreLoaded();
     void setWifiApStateAndNotify(int newState);
     void notifyWifiApStateListeners(int state);
+    /* SoftApCallback#onStateChanged fan-out (rides the AP-state transitions). */
+    void notifySoftApStateChanged(int state, int failureCode);
     /* WifiApConfigStore-style default: "AndroidAP_" + 4 random digits,
      * random WPA2 passphrase (stored on first use). */
     SoftApConfiguration defaultSoftApConfiguration();
@@ -378,11 +438,26 @@ private:
     /* start DHCP when the live state is already COMPLETED (the connect
      * event predates the process — auto-reconnected supplicant) */
     void seedDhcpFromCurrentState();
+    /* INTERFACES round trip -> mIfaceName (shared by the first-connect and
+     * already-connected initialize paths; see the .cc for why the fast path
+     * needs it too). */
+    void resolveInterfaceName(const std::string& ctrlPath);
     struct WifiDhcpSession {
         std::thread thread;
         std::atomic<bool> stop{false};
     };
+    /* Active slot: occupied only while a session thread RUNS. A finished
+     * thread retires itself (pointer-compare swap below) so a later
+     * CONNECTED can start a fresh attempt; the objects wait here for the
+     * single deletion point. */
     WifiDhcpSession* mDhcpSession = nullptr;
+    std::vector<WifiDhcpSession*> mRetiredDhcpSessions;
+    /* Serializes every join/delete of a session object across
+     * stopDhcpAndRelease and sweepRetiredDhcpSessions (concurrent join on
+     * one std::thread is UB; see the .cc). Never held with mStateMutex. */
+    std::mutex mDhcpJoinMutex;
+    /* Join+delete every retired session (the only place they are freed). */
+    void sweepRetiredDhcpSessions();
     DhcpClient::Lease mLease;
 
     SupplicantClient mClient;
@@ -408,6 +483,39 @@ private:
     std::vector<WifiConfiguration> mConfiguredNetworksCache;
     bool mConfigsDirty = true;
 
+    /* --- empty-scan watchdog (AIC half-dead radio recovery) -----------------
+     * Field-proven on SSD2351/AIC8800 (1102): after a network switch or
+     * radio stress the driver half-dies — SCAN_RESULTS empty at BOTH the
+     * supplicant and the nl80211 level while Wi-Fi is enabled, and an
+     * interface down/up bounce cures it in seconds. The watchdog arms in
+     * getScanResults() after two consecutive fully-empty reads and runs an
+     * ASYNC chain (re-ignite SCAN, then bounce + re-scan) that never blocks
+     * the caller. A connected station with a usable RSSI only ever gets the
+     * cheap re-ignite — never a bounce that would break a working link. */
+    int mEmptyScanStreak = 0;                     /* mStateMutex */
+    std::thread mScanRecoveryWorker;              /* single slot, latched below */
+    std::atomic<bool> mScanRecoveryInFlight{false};
+    std::atomic<bool> mScanRecoveryStop{false};   /* set by the destructor */
+    std::chrono::steady_clock::time_point mLastRadioBounce{};   /* mStateMutex */
+    void maybeRecoverFromEmptyScan();
+    void runScanRecoveryChain();
+
+    /* Optional dispatch seam (setEventDispatcher): installed from the app
+     * thread, snapshotted from the monitor/poll/timer threads. */
+    std::mutex mDispatcherMutex;
+#ifndef __ANDROID__
+    std::unique_ptr<Handler> mDispatchHandler;   /* persistent: see .cc */
+    bool mDispatchLooperBound = false;
+#endif
+    /* FIFO worker behind the async ActionListener ops (pure std: both
+     * platforms) */
+    std::thread mAsyncWorker;
+    std::mutex mAsyncQueueMutex;
+    std::condition_variable mAsyncQueueCond;
+    std::deque<std::function<void()>> mAsyncQueue;
+    bool mAsyncStop = false;
+    void runAsyncOperation(std::function<void()> body);
+    EventDispatcher mEventDispatcher;
     std::mutex mListenersMutex;
     std::vector<WifiStateListener> mWifiStateListeners;
     std::vector<ScanResultsListener> mScanResultsListeners;

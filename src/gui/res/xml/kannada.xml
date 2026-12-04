@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kannada letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_kannada.xml + rowkeys_kannada1..3 (android-12.0_mid_rkr13 tree,
+     the 2014-era flat layout: plain keySpec + moreKeys keys, no
+     alphabetManualShifted switch pages and no keystyle_devanagari
+     includes, unlike hindi) into CDROID's single-file Keyboard XML,
+     following hindi.xml. Each key's moreKeys already carry the alternates
+     (independent vowels, Kannada digits, %), so they ride popupCharacters
+     directly in source order after the ASCII digit hint (AOSP
+     additionalMoreKeys). Combining-mark keys (vowel signs, anusvara,
+     virama) use the framework's leading-space label trick: keyLabel " X"
+     with android:codes carrying the bare mark codepoint. Kannada digit
+     hints ೧..೦ ride row 1 popups beside the ASCII digit. Multi-codepoint
+     moreKeys (conjuncts ್ರ on ಋ, ಕ್ಷ on ಷ, ಜ್ಞ on ಯ) cannot ride the
+     one-codepoint-per-key mini keyboard and are dropped, composable from
+     their parts (virama ್ is a key on row 2). AOSP's row 3 is ten
+     9.091%p keys + delete fillRight with NO shift key (this script has
+     no case; ported verbatim like tamil/telugu/bengali). AOSP's keyLabelFlags
+     (fontNormal|autoXScale) are LatinIME label-size flags with no
+     framework counterpart. All characters are numeric entities so every
+     codepoint is auditable against the AOSP source. Geometry: rows 1,2
+     eleven 9.091%p keys, row 3 ten 9.091%p keys + delete 9.09%p
+     (10*9.091+9.09 = 100.0%), row 4 the IME chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.091%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0CCC ೌ KANNADA VOWEL SIGN AU; moreKeys ಔ LETTER AU, ೧ DIGIT ONE, %. -->
+        <Key android:codes="3276" android:keyLabel=" &#x0CCC;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0C94;&#x0CE7;%" android:keyEdgeFlags="left"/>
+        <!-- U+0CC8 ೈ KANNADA VOWEL SIGN AI; moreKeys ಐ LETTER AI, ೨ DIGIT TWO, %. -->
+        <Key android:codes="3272" android:keyLabel=" &#x0CC8;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0C90;&#x0CE8;%"/>
+        <!-- U+0CBE ಾ KANNADA VOWEL SIGN AA; moreKeys ಆ LETTER AA, ೩ DIGIT THREE, %. -->
+        <Key android:codes="3262" android:keyLabel=" &#x0CBE;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0C86;&#x0CE9;%"/>
+        <!-- U+0CC0 ೀ KANNADA VOWEL SIGN II; moreKeys ಈ LETTER II, ೪ DIGIT FOUR, %. -->
+        <Key android:codes="3264" android:keyLabel=" &#x0CC0;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x0C88;&#x0CEA;%"/>
+        <!-- U+0CC2 ೂ KANNADA VOWEL SIGN UU; moreKeys ಊ LETTER UU, ೫ DIGIT FIVE, %. -->
+        <Key android:codes="3266" android:keyLabel=" &#x0CC2;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x0C8A;&#x0CEB;%"/>
+        <!-- U+0CAC ಬ KANNADA LETTER BA; moreKeys ಭ LETTER BHA, ೬ DIGIT SIX, %. -->
+        <Key android:codes="3244" android:keyLabel="&#x0CAC;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x0CAD;&#x0CEC;%"/>
+        <!-- U+0CB9 ಹ KANNADA LETTER HA; moreKeys ಙ LETTER NGA, ೭ DIGIT SEVEN, %. -->
+        <Key android:codes="3257" android:keyLabel="&#x0CB9;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x0C99;&#x0CED;%"/>
+        <!-- U+0C97 ಗ KANNADA LETTER GA; moreKeys ಘ LETTER GHA, ೮ DIGIT EIGHT, %. -->
+        <Key android:codes="3223" android:keyLabel="&#x0C97;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x0C98;&#x0CEE;%"/>
+        <!-- U+0CA6 ದ KANNADA LETTER DA; moreKeys ಧ LETTER DHA, ೯ DIGIT NINE, %. -->
+        <Key android:codes="3238" android:keyLabel="&#x0CA6;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x0CA7;&#x0CEF;%"/>
+        <!-- U+0C9C ಜ KANNADA LETTER JA; moreKeys ಝ LETTER JHA, ೦ DIGIT ZERO, %. -->
+        <Key android:codes="3228" android:keyLabel="&#x0C9C;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x0C9D;&#x0CE6;%"/>
+        <!-- U+0CA1 ಡ KANNADA LETTER DDA; moreKeys ಢ LETTER DDHA. -->
+        <Key android:codes="3233" android:keyLabel="&#x0CA1;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0CA2;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0CCB ೋ KANNADA VOWEL SIGN OO; moreKeys ಓ LETTER OO. -->
+        <Key android:codes="3275" android:keyLabel=" &#x0CCB;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C93;" android:keyEdgeFlags="left"/>
+        <!-- U+0CC7 ೇ KANNADA VOWEL SIGN EE; moreKeys ಏ LETTER EE. -->
+        <Key android:codes="3271" android:keyLabel=" &#x0CC7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C8F;"/>
+        <!-- U+0CCD ್ KANNADA SIGN VIRAMA; moreKeys ಅ LETTER A. -->
+        <Key android:codes="3277" android:keyLabel=" &#x0CCD;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C85;"/>
+        <!-- U+0CBF ಿ KANNADA VOWEL SIGN I; moreKeys ಇ LETTER I. -->
+        <Key android:codes="3263" android:keyLabel=" &#x0CBF;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C87;"/>
+        <!-- U+0CC1 ು KANNADA VOWEL SIGN U; moreKeys ಉ LETTER U. -->
+        <Key android:codes="3265" android:keyLabel=" &#x0CC1;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C89;"/>
+        <!-- U+0CAA ಪ KANNADA LETTER PA; moreKeys ಫ LETTER PHA. -->
+        <Key android:codes="3242" android:keyLabel="&#x0CAA;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0CAB;"/>
+        <!-- U+0CB0 ರ KANNADA LETTER RA; moreKeys ಱ LETTER RRA, ೃ VOWEL SIGN VOCALIC R. -->
+        <Key android:codes="3248" android:keyLabel="&#x0CB0;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0CB1;&#x0CC3;"/>
+        <!-- U+0C95 ಕ KANNADA LETTER KA; moreKeys ಖ LETTER KHA. -->
+        <Key android:codes="3221" android:keyLabel="&#x0C95;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C96;"/>
+        <!-- U+0CA4 ತ KANNADA LETTER TA; moreKeys ಥ LETTER THA. -->
+        <Key android:codes="3236" android:keyLabel="&#x0CA4;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0CA5;"/>
+        <!-- U+0C9A ಚ KANNADA LETTER CA; moreKeys ಛ LETTER CHA. -->
+        <Key android:codes="3226" android:keyLabel="&#x0C9A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C9B;"/>
+        <!-- U+0C9F ಟ KANNADA LETTER TTA; moreKeys ಠ LETTER TTHA. -->
+        <Key android:codes="3231" android:keyLabel="&#x0C9F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0CA0;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0CC6 ೆ KANNADA VOWEL SIGN E; moreKeys ಒ LETTER O. -->
+        <Key android:codes="3270" android:keyLabel=" &#x0CC6;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C92;" android:keyEdgeFlags="left"/>
+        <!-- U+0C82 ಂ KANNADA SIGN ANUSVARA; moreKeys ಎ LETTER E. -->
+        <Key android:codes="3202" android:keyLabel=" &#x0C82;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C8E;"/>
+        <!-- U+0CAE ಮ KANNADA LETTER MA; no moreKeys. -->
+        <Key android:codes="3246" android:keyLabel="&#x0CAE;"/>
+        <!-- U+0CA8 ನ KANNADA LETTER NA; moreKeys ಣ LETTER NNA. -->
+        <Key android:codes="3240" android:keyLabel="&#x0CA8;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0CA3;"/>
+        <!-- U+0CB5 ವ KANNADA LETTER VA; no moreKeys. -->
+        <Key android:codes="3253" android:keyLabel="&#x0CB5;"/>
+        <!-- U+0CB2 ಲ KANNADA LETTER LA; moreKeys ಳ LETTER LLA. -->
+        <Key android:codes="3250" android:keyLabel="&#x0CB2;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0CB3;"/>
+        <!-- U+0CB8 ಸ KANNADA LETTER SA; moreKeys ಶ LETTER SHA. -->
+        <Key android:codes="3256" android:keyLabel="&#x0CB8;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0CB6;"/>
+        <!-- U+0C8B ಋ KANNADA LETTER VOCALIC R; moreKeys ್ರ (VIRAMA+RA,
+             2 codepoints, dropped; composable from ್ + ರ). -->
+        <Key android:codes="3211" android:keyLabel="&#x0C8B;"/>
+        <!-- U+0CB7 ಷ KANNADA LETTER SSA; moreKeys ಕ್ಷ (KA+VIRAMA+SSA,
+             3 codepoints, dropped; composable from ಕ + ್ + ಷ). -->
+        <Key android:codes="3255" android:keyLabel="&#x0CB7;"/>
+        <!-- U+0CAF ಯ KANNADA LETTER YA; moreKeys ಜ್ಞ (JA+VIRAMA+NYA,
+             3 codepoints, dropped; composable from ಜ + ್ + ಞ on ಙ). -->
+        <Key android:codes="3247" android:keyLabel="&#x0CAF;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="9.09%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

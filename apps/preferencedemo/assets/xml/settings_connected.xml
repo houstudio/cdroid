@@ -2,11 +2,11 @@
 <!-- Port of AOSP 12 Settings res/xml/connected_devices.xml. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="connected_devices_screen"
-    android:title="Connected devices">
+    android:title="@string/connected_devices_dashboard_title">
 
     <SwitchPreference
         android:key="bluetooth_enabled"
-        android:title="Bluetooth"
+        android:title="@string/bluetooth"
         android:summaryOn="On"
         android:summaryOff="Off"
         android:defaultValue="false" />
@@ -35,28 +35,28 @@
     <!-- AOSP FooterPreference: the adapter MAC. -->
     <Preference
         android:key="bluetooth_footer"
-        android:title="…"
+        android:title="@string/prefdemo_"
         android:selectable="false" />
 
-    <PreferenceCategory android:title="NFC">
+    <PreferenceCategory android:title="@string/nfc_quick_toggle_title">
 
         <SwitchPreference
             android:key="nfc_enabled"
-            android:title="Use NFC"
+            android:title="@string/nfc_main_switch_title"
             android:defaultValue="true" />
 
         <Preference
             android:key="nfc_payment"
         android:widgetLayout="@layout/prefdemo_chevron"
-            android:title="Tap &amp; pay"
+            android:title="@string/prefdemo_tap_amp_pay"
             android:dependency="nfc_enabled" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Media output">
+    <PreferenceCategory android:title="@string/prefdemo_media_output">
 
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="cast_screen" android:title="Cast" />
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="printing" android:title="Printing" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="cast_screen" android:title="@string/wifi_display_settings_title" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="printing" android:title="@string/print_settings" />
 
     </PreferenceCategory>
 

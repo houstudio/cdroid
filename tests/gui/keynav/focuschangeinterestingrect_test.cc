@@ -60,7 +60,7 @@ protected:
         App& app = App::getInstance();
         InternalSelectionView* column = new InternalSelectionView(&app, 5, label);
         column->setLayoutParams(new LinearLayout::LayoutParams(
-                0 /* width */, ViewGroup::LayoutParams::MATCH_PARENT, 1));
+                0 /* width */, ViewGroup::LayoutParams::MATCH_PARENT, 1.0f));
         column->setPadding(10, 10, 10, 10);
         mLayout->addView(column);
         return column;

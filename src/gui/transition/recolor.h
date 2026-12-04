@@ -5,6 +5,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_RECOLOR_H__
 #define __CDROID_TRANSITION_RECOLOR_H__
+#include <core/cdroidefs.h>
 
 #include <transition/transition.h>
 
@@ -17,7 +18,7 @@ class AttributeSet;
  * Tracks changes to the background color (when a ColorDrawable) and the text color of
  * TextViews and animates them. Ported from android-36 android.transition.Recolor (@hide).
  */
-class Recolor: public Transition {
+class CDROID_PUBLIC_API Recolor: public Transition {
   public:
     Recolor() = default;
     Recolor(Context* context, AttributeSet* attrs): Transition(context, attrs) {}

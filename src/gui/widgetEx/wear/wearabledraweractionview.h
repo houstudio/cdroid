@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_DRAWER_ACTION_VIEW_H__
 #define __WEARABLE_DRAWER_ACTION_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/wearabledrawerview.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <menu/menuitem.h>
@@ -31,7 +32,7 @@ class ImageView;
  *  (app:actionMenu XML attribute or {@link #getMenu} plus MenuInflater). The full Menu and
  *  MenuItem APIs are not implemented; see WearableActionDrawerMenu.
  *  androidx.wear.widget.drawer.WearableActionDrawerView.java (lines 79-480). */
-class WearableActionDrawerView: public WearableDrawerView{
+class CDROID_PUBLIC_API WearableActionDrawerView: public WearableDrawerView{
 private:
     static constexpr const char* TAG = "WearableActionDrawer";
 

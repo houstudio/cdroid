@@ -56,10 +56,12 @@ class StraightPathMotion: public PathMotion {
 };
 } // anonymous namespace
 
-// android: STRAIGHT_PATH_MOTION = new PathMotion(){...}. Singleton accessor.
-PathMotion* Transition::straightPathMotion() {
-    static StraightPathMotion instance;
-    return &instance;
+// android: STRAIGHT_PATH_MOTION = new PathMotion(){...}. Singleton accessor — shared_ptr
+// form: mPathMotion is an owned field (android relies on GC for the setPathMotion
+// payload; the raw pointer leaked on both replace and ~Transition).
+std::shared_ptr<PathMotion> Transition::straightPathMotionShared() {
+    static std::shared_ptr<PathMotion> instance = std::make_shared<StraightPathMotion>();
+    return instance;
 }
 
 // Out-of-class definitions for ODR-used static constexpr members. In C++14 (unlike
@@ -80,11 +82,11 @@ Transition::AnimationInfo::AnimationInfo(View* v, const std::string& n, Transiti
 
 // ---- construction ----
 Transition::Transition() {
-    mPathMotion = straightPathMotion();
+    mPathMotion = straightPathMotionShared();
 }
 
 Transition::Transition(Context* context, AttributeSet* attrs) {
-    mPathMotion = straightPathMotion();
+    mPathMotion = straightPathMotionShared();
     auto a = context->obtainStyledAttributes(attrs, internal::R::styleable::AndroidTransition);
     const int64_t duration = a->getInt(internal::R::styleable::AndroidTransition_duration, -1);
     if (duration >= 0) {
@@ -104,17 +106,96 @@ Transition::Transition(Context* context, AttributeSet* attrs) {
     }
 }
 
+namespace {
+// AOSP Transition.setEpicenter(Rect): the fixed-rect flavor of the epicenter
+// callback (the shared-element transition derives it from the first exiting
+// shared view's on-screen bounds, androidx Compat21 :77-90).
+class FixedRectEpicenterCallback : public Transition::EpicenterCallback {
+public:
+    explicit FixedRectEpicenterCallback(const Rect& r) : mRect(r) {}
+    Rect onGetEpicenter(Transition&) override { return mRect; }
+private:
+    Rect mRect;
+};
+} // namespace
+
 Transition::~Transition() {
+    // Free only OUR fixed-rect holder (setEpicenter); a callback set via
+    // setEpicenterCallback is caller-owned per the existing convention.
+    if (dynamic_cast<FixedRectEpicenterCallback*>(mEpicenterCallback) != nullptr) {
+        delete mEpicenterCallback;
+        mEpicenterCallback = nullptr;
+    }
     delete mStartValuesList;
     delete mEndValuesList;
-    // Own the animators created in createAnimators (java GC reclaims them; CDROID must not).
-    // By ~Transition all of them have ended (the clone is drained only after end()), so they
-    // are no longer in runningAnimators/mCurrentAnimators — safe to delete here.
-    for (Animator* a : mOwnedAnimators) {
-        delete a;
+    // The animators createAnimators spawned ride sp<Animator> slots now
+    // (see the header note) — the vector releases them here, no loop. By
+    // ~Transition they have all ended (the clone is drained only after
+    // end()), so nothing is registered with the running-animators ledger.
+    // mListeners (when materialized) holds TransitionListener by value (EventSet +
+    // CallbackBase); the unique_ptr frees the vector, the vector frees them.
+}
+
+namespace {
+// Deep copy of one lazy list slot (null stays null).
+template<typename T>
+std::unique_ptr<std::vector<T>> deepCopyList(const std::unique_ptr<std::vector<T>>& src) {
+    return src ? std::unique_ptr<std::vector<T>>(new std::vector<T>(*src)) : nullptr;
+}
+} // namespace
+
+Transition::Transition(const Transition& other) : Transition() {
+    copyFieldsFrom(other);
+}
+
+Transition& Transition::operator=(const Transition& other) {
+    if (this != &other) {
+        copyFieldsFrom(other);
     }
-    // mListeners holds TransitionListener by value (EventSet + CallbackBase), so the
-    // vector destructor frees them — no manual listener cleanup.
+    return *this;
+}
+
+void Transition::copyFieldsFrom(const Transition& other) {
+    // Memberwise copy matching the pre-lazy implicit copy constructor: shallow on
+    // the raw pointers (the original keeps owning them; the subclass clone() calls
+    // copyCloneFields immediately after to clear the copy's engine state) and deep
+    // on the lazy lists — listeners ride the copy on purpose (AOSP super.clone()
+    // carries them; see the copyCloneFields comment).
+    mName = other.mName;
+    mStartDelay = other.mStartDelay;
+    mDuration = other.mDuration;
+    mInterpolator = other.mInterpolator;
+    mTargetIds = other.mTargetIds;
+    mTargets = other.mTargets;
+    mStartValues = other.mStartValues;
+    mEndValues = other.mEndValues;
+    mParent = other.mParent;
+    mMatchOrder = other.mMatchOrder;
+    mStartValuesList = other.mStartValuesList;
+    mEndValuesList = other.mEndValuesList;
+    mSceneRoot = other.mSceneRoot;
+    mCanRemoveViews = other.mCanRemoveViews;
+    mCurrentAnimators = other.mCurrentAnimators;
+    mNumInstances = other.mNumInstances;
+    mPaused = other.mPaused;
+    mEnded = other.mEnded;
+    mDeleteWhenEnded = other.mDeleteWhenEnded;
+    mAnimators = other.mAnimators;
+    mOwnedAnimators = other.mOwnedAnimators;
+    mPropagation = other.mPropagation;
+    mEpicenterCallback = other.mEpicenterCallback;
+    mNameOverrides = other.mNameOverrides;
+    mPathMotion = other.mPathMotion;
+    mTargetNames = deepCopyList(other.mTargetNames);
+    mTargetTypes = deepCopyList(other.mTargetTypes);
+    mTargetIdExcludes = deepCopyList(other.mTargetIdExcludes);
+    mTargetExcludes = deepCopyList(other.mTargetExcludes);
+    mTargetTypeExcludes = deepCopyList(other.mTargetTypeExcludes);
+    mTargetNameExcludes = deepCopyList(other.mTargetNameExcludes);
+    mTargetIdChildExcludes = deepCopyList(other.mTargetIdChildExcludes);
+    mTargetChildExcludes = deepCopyList(other.mTargetChildExcludes);
+    mTargetTypeChildExcludes = deepCopyList(other.mTargetTypeChildExcludes);
+    mListeners = deepCopyList(other.mListeners);
 }
 
 std::vector<int> Transition::parseMatchOrder(const std::string& matchOrderString) {
@@ -433,41 +514,41 @@ bool Transition::isValidTarget(View* target) const {
         return false;
     }
     int targetId = target->getId();
-    if (!mTargetIdExcludes.empty() && contains(mTargetIdExcludes, targetId)) {
+    if (contains(mTargetIdExcludes, targetId)) {
         return false;
     }
-    if (!mTargetExcludes.empty() && contains(mTargetExcludes, target)) {
+    if (contains(mTargetExcludes, target)) {
         return false;
     }
-    if (!mTargetTypeExcludes.empty()) {
+    if (mTargetTypeExcludes) {
         const std::type_index tid = std::type_index(typeid(*target));
-        for (const std::type_index& type : mTargetTypeExcludes) {
+        for (const std::type_index& type : *mTargetTypeExcludes) {
             if (type == tid) { // android: type.isInstance(target) — exact match (subclass limitation)
                 return false;
             }
         }
     }
-    if (!mTargetNameExcludes.empty()) {
+    if (mTargetNameExcludes) {
         const std::string& tn = target->getTransitionName();
-        if (!tn.empty() && contains(mTargetNameExcludes, tn)) {
+        if (!tn.empty() && contains(*mTargetNameExcludes, tn)) {
             return false;
         }
     }
-    if (mTargetIds.empty() && mTargets.empty() && mTargetTypes.empty() && mTargetNames.empty()) {
+    if (mTargetIds.empty() && mTargets.empty() && !mTargetTypes && !mTargetNames) {
         return true;
     }
     if (contains(mTargetIds, targetId) || contains(mTargets, target)) {
         return true;
     }
-    if (!mTargetNames.empty()) {
+    if (mTargetNames) {
         const std::string& tn = target->getTransitionName();
-        if (!tn.empty() && contains(mTargetNames, tn)) {
+        if (!tn.empty() && contains(*mTargetNames, tn)) {
             return true;
         }
     }
-    if (!mTargetTypes.empty()) {
+    if (mTargetTypes) {
         const std::type_index tid = std::type_index(typeid(*target));
-        for (const std::type_index& type : mTargetTypes) {
+        for (const std::type_index& type : *mTargetTypes) {
             if (type == tid) { // android: type.isInstance(target) — exact match (subclass limitation)
                 return true;
             }
@@ -525,7 +606,7 @@ void Transition::runAnimator(Animator* animator) {
 void Transition::captureValues(ViewGroup* sceneRoot, bool start) {
     clearValues(start);
     if ((!mTargetIds.empty() || !mTargets.empty())
-            && mTargetNames.empty() && mTargetTypes.empty()) {
+            && !mTargetNames && !mTargetTypes) {
         for (int id : mTargetIds) {
             View* view = sceneRoot->findViewById(id);
             if (view != nullptr) {
@@ -636,20 +717,49 @@ void Transition::clearValues(bool start) {
     }
 }
 
+void Transition::scrubDeadViews() {
+    // Every captured view lives in viewValues (addViewValues); the id/itemId/name maps hold
+    // the same pointers. Cull dead entries from viewValues first, then drop the matching raw
+    // pointers from the other three maps so no consumer walks them.
+    auto scrubMaps = [](TransitionValuesMaps& maps) {
+        std::vector<View*> dead;
+        for (int i = maps.viewValues.size() - 1; i >= 0; i--) {
+            const TransitionValuesPtr& values = maps.viewValues.valueAt(i);
+            if (values && !values->isViewAlive()) {
+                dead.push_back(maps.viewValues.keyAt(i));
+                maps.viewValues.removeAt(i);
+            }
+        }
+        for (View* v : dead) {
+            for (int i = maps.idValues.size() - 1; i >= 0; i--) {
+                if (maps.idValues.valueAt(i) == v) maps.idValues.removeAt(i);
+            }
+            for (int i = maps.itemIdValues.size() - 1; i >= 0; i--) {
+                if (maps.itemIdValues.valueAt(i) == v) maps.itemIdValues.removeAt(i);
+            }
+            for (int i = maps.nameValues.size() - 1; i >= 0; i--) {
+                if (maps.nameValues.valueAt(i) == v) maps.nameValues.removeAt(i);
+            }
+        }
+    };
+    scrubMaps(mStartValues);
+    scrubMaps(mEndValues);
+}
+
 void Transition::captureHierarchy(View* view, bool start) {
     if (view == nullptr) {
         return;
     }
     int id = view->getId();
-    if (!mTargetIdExcludes.empty() && contains(mTargetIdExcludes, id)) {
+    if (contains(mTargetIdExcludes, id)) {
         return;
     }
-    if (!mTargetExcludes.empty() && contains(mTargetExcludes, view)) {
+    if (contains(mTargetExcludes, view)) {
         return;
     }
-    if (!mTargetTypeExcludes.empty()) {
+    if (mTargetTypeExcludes) {
         const std::type_index tid = std::type_index(typeid(*view));
-        for (const std::type_index& type : mTargetTypeExcludes) {
+        for (const std::type_index& type : *mTargetTypeExcludes) {
             if (type == tid) { // android: isInstance — exact match
                 return;
             }
@@ -669,15 +779,15 @@ void Transition::captureHierarchy(View* view, bool start) {
     ViewGroup* parent = dynamic_cast<ViewGroup*>(view);
     if (parent != nullptr) {
         // Don't traverse child hierarchy if there are any child-excludes on this view
-        if (!mTargetIdChildExcludes.empty() && contains(mTargetIdChildExcludes, id)) {
+        if (contains(mTargetIdChildExcludes, id)) {
             return;
         }
-        if (!mTargetChildExcludes.empty() && contains(mTargetChildExcludes, view)) {
+        if (contains(mTargetChildExcludes, view)) {
             return;
         }
-        if (!mTargetTypeChildExcludes.empty()) {
+        if (mTargetTypeChildExcludes) {
             const std::type_index tid = std::type_index(typeid(*view));
-            for (const std::type_index& type : mTargetTypeChildExcludes) {
+            for (const std::type_index& type : *mTargetTypeChildExcludes) {
                 if (type == tid) { // android: isInstance — exact match
                     return;
                 }
@@ -739,8 +849,8 @@ void Transition::pause(View* sceneRoot) {
                 }
             }
         }
-        if (!mListeners.empty()) {
-            std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+        if (mListeners) {
+            std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
             int numListeners = (int)tmpListeners.size();
             for (int i = 0; i < numListeners; ++i) {
                 tmpListeners[i].onTransitionPause(*this);
@@ -763,8 +873,8 @@ void Transition::resume(View* sceneRoot) {
                     anim->resume();
                 }
             }
-            if (!mListeners.empty()) {
-                std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+            if (mListeners) {
+                std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
                 int numListeners = (int)tmpListeners.size();
                 for (int i = 0; i < numListeners; ++i) {
                     tmpListeners[i].onTransitionResume(*this);
@@ -776,6 +886,10 @@ void Transition::resume(View* sceneRoot) {
 }
 
 void Transition::playTransition(ViewGroup* sceneRoot) {
+    // No-GC seam: views captured at beginDelayedTransition time may have been destroyed by
+    // their owners by now (fragment replace, adapter churn) — AOSP's GC pins them. Cull the
+    // dead entries before ANY consumer walks the maps (matching runs first below).
+    scrubDeadViews();
     mStartValuesList = new std::vector<TransitionValuesPtr>();
     mEndValuesList = new std::vector<TransitionValuesPtr>();
     matchStartAndEnd(mStartValues, mEndValues);
@@ -897,8 +1011,8 @@ void Transition::animate(Animator* animator) {
 
 void Transition::start() {
     if (mNumInstances == 0) {
-        if (!mListeners.empty()) {
-            std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+        if (mListeners) {
+            std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
             int numListeners = (int)tmpListeners.size();
             for (int i = 0; i < numListeners; ++i) {
                 tmpListeners[i].onTransitionStart(*this);
@@ -918,8 +1032,11 @@ static std::vector<SelfDeleteEntry>& pendingSelfDelete();
 void Transition::end() {
     --mNumInstances;
     if (mNumInstances == 0) {
-        if (!mListeners.empty()) {
-            std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+        // No-GC seam: views can die while the animators run — cull before the transient-state
+        // reset below dereferences the itemIdValues entries.
+        scrubDeadViews();
+        if (mListeners) {
+            std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
             int numListeners = (int)tmpListeners.size();
             for (int i = 0; i < numListeners; ++i) {
                 tmpListeners[i].onTransitionEnd(*this);
@@ -1014,8 +1131,8 @@ void Transition::cancel() {
         Animator* animator = mCurrentAnimators[i];
         animator->cancel();
     }
-    if (!mListeners.empty()) {
-        std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+    if (mListeners) {
+        std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
         int numListeners = (int)tmpListeners.size();
         for (int i = 0; i < numListeners; ++i) {
             tmpListeners[i].onTransitionCancel(*this);
@@ -1024,14 +1141,26 @@ void Transition::cancel() {
 }
 
 Transition& Transition::addListener(const TransitionListener& listener) {
-    mListeners.push_back(listener);
+    // Same-identity dedup (single-entry remove; 11-05 creep class).
+    if (!mListeners) {
+        mListeners.reset(new std::vector<TransitionListener>());
+    } else if (std::find(mListeners->begin(), mListeners->end(), listener) != mListeners->end()) {
+        return *this;
+    }
+    mListeners->push_back(listener);
     return *this;
 }
 
 Transition& Transition::removeListener(const TransitionListener& listener) {
-    auto it = std::find(mListeners.begin(), mListeners.end(), listener);
-    if (it != mListeners.end()) {
-        mListeners.erase(it);
+    if (mListeners) {
+        auto it = std::find(mListeners->begin(), mListeners->end(), listener);
+        if (it != mListeners->end()) {
+            mListeners->erase(it);
+            // Animator.java:281-282 shape: a list emptied by removal goes back to null.
+            if (mListeners->empty()) {
+                mListeners.reset();
+            }
+        }
     }
     return *this;
 }
@@ -1041,7 +1170,19 @@ void Transition::setDeleteWhenEnded(bool b) {
 }
 
 // ---- epicenter / path motion / propagation ----
+void Transition::setEpicenter(const Rect& epicenter) {
+    // Only free OUR fixed-rect holder — a callback set via setEpicenterCallback
+    // is caller-owned (the existing raw-pointer convention).
+    if (dynamic_cast<FixedRectEpicenterCallback*>(mEpicenterCallback) != nullptr) {
+        delete mEpicenterCallback;
+    }
+    mEpicenterCallback = new FixedRectEpicenterCallback(epicenter);
+}
+
 void Transition::setEpicenterCallback(EpicenterCallback* epicenterCallback) {
+    if (dynamic_cast<FixedRectEpicenterCallback*>(mEpicenterCallback) != nullptr) {
+        delete mEpicenterCallback;   // replacing our own holder; borrowed ones pass through
+    }
     mEpicenterCallback = epicenterCallback;
 }
 Transition::EpicenterCallback* Transition::getEpicenterCallback() const {
@@ -1056,10 +1197,18 @@ Rect Transition::getEpicenter() const {
     return mEpicenterCallback->onGetEpicenter(*const_cast<Transition*>(this));
 }
 void Transition::setPathMotion(PathMotion* pathMotion) {
-    mPathMotion = (pathMotion == nullptr) ? straightPathMotion() : pathMotion;
+    // Adopts the caller's motion (deletes on replace/teardown); nullptr restores the
+    // shared straight-line singleton.
+    mPathMotion = (pathMotion == nullptr) ? straightPathMotionShared()
+                                          : std::shared_ptr<PathMotion>(pathMotion);
+}
+void Transition::setPathMotion(const std::shared_ptr<PathMotion>& pathMotion) {
+    // Shared ownership (TransitionSet forwarding to children; AOSP forwards the same object
+    // and lets GC share it — the raw-pointer setter would give each child its own owner).
+    mPathMotion = pathMotion ? pathMotion : straightPathMotionShared();
 }
 PathMotion* Transition::getPathMotion() const {
-    return mPathMotion;
+    return mPathMotion.get();
 }
 void Transition::setPropagation(std::shared_ptr<TransitionPropagation> transitionPropagation) {
     mPropagation = transitionPropagation;
@@ -1114,12 +1263,18 @@ Transition& Transition::addTarget(int targetId) {
 }
 Transition& Transition::addTarget(const std::string& targetName) {
     if (!targetName.empty()) {
-        mTargetNames.push_back(targetName);
+        if (!mTargetNames) {
+            mTargetNames.reset(new std::vector<std::string>());
+        }
+        mTargetNames->push_back(targetName);
     }
     return *this;
 }
 Transition& Transition::addTarget(const std::type_index& targetType) {
-    mTargetTypes.push_back(targetType);
+    if (!mTargetTypes) {
+        mTargetTypes.reset(new std::vector<std::type_index>());
+    }
+    mTargetTypes->push_back(targetType);
     return *this;
 }
 Transition& Transition::addTarget(View* target) {
@@ -1134,15 +1289,23 @@ Transition& Transition::removeTarget(int targetId) {
     return *this;
 }
 Transition& Transition::removeTarget(const std::string& targetName) {
-    if (!targetName.empty()) {
-        auto it = std::find(mTargetNames.begin(), mTargetNames.end(), targetName);
-        if (it != mTargetNames.end()) mTargetNames.erase(it);
+    if (!targetName.empty() && mTargetNames) {
+        auto it = std::find(mTargetNames->begin(), mTargetNames->end(), targetName);
+        if (it != mTargetNames->end()) {
+            mTargetNames->erase(it);
+            if (mTargetNames->empty()) mTargetNames.reset(); // ArrayListManager.remove: empty -> null
+        }
     }
     return *this;
 }
 Transition& Transition::removeTarget(const std::type_index& targetType) {
-    auto it = std::find(mTargetTypes.begin(), mTargetTypes.end(), targetType);
-    if (it != mTargetTypes.end()) mTargetTypes.erase(it);
+    if (mTargetTypes) {
+        auto it = std::find(mTargetTypes->begin(), mTargetTypes->end(), targetType);
+        if (it != mTargetTypes->end()) {
+            mTargetTypes->erase(it);
+            if (mTargetTypes->empty()) mTargetTypes.reset(); // ArrayListManager.remove: empty -> null
+        }
+    }
     return *this;
 }
 Transition& Transition::removeTarget(View* target) {
@@ -1193,17 +1356,28 @@ const std::vector<View*>& Transition::getTargets() const {
     return mTargets;
 }
 const std::vector<std::string>& Transition::getTargetNames() const {
-    return mTargetNames;
+    // AOSP returns null when never targeted; C++ face: the shared empty list.
+    static const std::vector<std::string> kEmpty;
+    return mTargetNames ? *mTargetNames : kEmpty;
 }
 const std::vector<std::type_index>& Transition::getTargetTypes() const {
-    return mTargetTypes;
+    static const std::vector<std::type_index> kEmpty;
+    return mTargetTypes ? *mTargetTypes : kEmpty;
 }
 const std::vector<std::string>& Transition::getTargetViewNames() const {
-    return mTargetNames;
+    static const std::vector<std::string> kEmpty;
+    return mTargetNames ? *mTargetNames : kEmpty;
 }
 
 // ---- name / toString / clone ----
 std::string Transition::getName() const {
+    // androidx initializes mName = getClass().getName() in the constructor — it is NEVER
+    // empty, and the running-animator overlap check (:392) relies on two different
+    // transition classes never comparing equal. An unset mName here made every anonymous
+    // transition compare equal ("empty == empty") and cancel a sibling class's animators.
+    // No reflection in C++: derive a stable per-dynamic-type identity lazily (typeid through
+    // the vtable resolves the most-derived type even from a base reference).
+    if (mName.empty()) return typeid(*this).name();
     return mName;
 }
 
@@ -1248,12 +1422,16 @@ void Transition::copyCloneFields(Transition* clone) const {
     clone->mEndValues = TransitionValuesMaps();
     clone->mStartValuesList = nullptr;
     clone->mEndValuesList = nullptr;
-    // Clone must NOT inherit the original's listeners. mListeners was copied by the copy-ctor
-    // (new Derived(*this)) — android's super.clone() shallow-copies it too, but that's a side
-    // effect, not intent: a caller of clone() cannot know what listeners the original accumulated,
-    // and inheriting them makes clone.end()/cancel() fire callbacks the caller never asked for.
-    // Clear what the copy-ctor copied.
-    clone->mListeners.clear();
+    // android's clone() CARRIES the original's listeners (super.clone() shallow-copies
+    // them and Transition.clone() never clears) — apps add a listener before go()/
+    // beginDelayedTransition() and expect it on the clone the engine actually runs. Keep
+    // what the copy-ctor copied. (The engine's own per-clone addListener calls compose.)
+
+    // The epicenter callback does NOT ride the copy: a shallow-carried pointer would
+    // double-free at the two dtors when it is our owned FixedRectEpicenterCallback, and
+    // AOSP's carry semantics lean on GC. The running clone derives its own epicenter
+    // (the shared-element machinery sets it explicitly on what it runs).
+    clone->mEpicenterCallback = nullptr;
 }
 
 Transition* Transition::clone() const {

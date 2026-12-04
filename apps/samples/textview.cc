@@ -5,7 +5,12 @@
 #include<porting/cdlog.h>
 #include<text/html.h>
 #include<text/spannablestringbuilder.h>
+#include<text/inputtype.h>
+#include<content/Locale.h>
+#include<content/LocaleList.h>
+#include<widget/edittext.h>
 #include<core/app.h>
+using namespace cdroid;
 struct TestString{
     const char*text;
     bool singleline;
@@ -233,7 +238,7 @@ int main(int argc,const char*argv[]){
     Runnable run;
     run=[tv,&level,&w,&run](){
        Drawable*dr=tv->getBackground();
-       dr->setLevel(level);
+       if(dr) dr->setLevel(level);   // rows above leave the background unset
        level=(level+1000)%10000;
        w->postDelayed(run,200);
     };
@@ -244,6 +249,62 @@ int main(int argc,const char*argv[]){
             tv->setEllipsize(TextUtils::TruncateAt::MARQUEE);
             tv->setSelected(true);
             },1000);
+
+    // ---- Locale API leg (TextView locale wave): explicit textLocale
+    // shaping, locale-preferred minimum line height, and IME-hint-locale
+    // KeyListener resolution (setImeHintLocales drives changeListenerLocaleTo;
+    // typing exercises each listener's accepted set).
+    {
+        TextView* tv = new TextView(&app);
+        tv->setText("ar locale: مرحبا 0123456789");
+        tv->setTextLocale(Locale::forLanguageTag("ar"));
+        tv->setTextColor(0xFFFFFFFF);
+        layout->addView(tv);
+
+        tv = new TextView(&app);
+        tv->setText("ja locale: こんにちは世界 0123456789");
+        tv->setTextLocale(Locale::forLanguageTag("ja"));
+        tv->setTextColor(0xFFFFFFFF);
+        layout->addView(tv);
+
+        // Same text, right row keeps the locale-preferred minimum line
+        // height (FLAG_FIX_LINE_HEIGHT_FOR_LOCALE) — rows differ when the
+        // locale's preferred metrics exceed the default minimum.
+        TextView* plain = new TextView(&app);
+        plain->setText("min-height A/B: 0123456789");
+        plain->setTextLocale(Locale::forLanguageTag("ar"));
+        plain->setTextColor(0xFFAAAAFF);
+        layout->addView(plain);
+        TextView* preferred = new TextView(&app);
+        preferred->setText("min-height A/B: 0123456789");
+        preferred->setTextLocale(Locale::forLanguageTag("ar"));
+        preferred->setLocalePreferredLineHeightForMinimumUsed(true);
+        preferred->setTextColor(0xFFAAFFAA);
+        layout->addView(preferred);
+
+        EditText* et = new EditText(&app);
+        et->setHint("date listener, en-US hint locale");
+        et->setInputType(InputType::TYPE_CLASS_DATETIME | InputType::TYPE_DATETIME_VARIATION_DATE);
+        et->setImeHintLocales(LocaleList::forLanguageTags("en-US"));
+        layout->addView(et);
+
+        et = new EditText(&app);
+        et->setHint("time listener, ar hint locale");
+        et->setInputType(InputType::TYPE_CLASS_DATETIME | InputType::TYPE_DATETIME_VARIATION_TIME);
+        et->setImeHintLocales(LocaleList::forLanguageTags("ar"));
+        layout->addView(et);
+
+        et = new EditText(&app);
+        et->setHint("digits listener, ar hint locale (٠-٩)");
+        // hint locale BEFORE inputType: exercises setInputType's NUMBER branch
+        // resolving the locale-aware DigitsKeyListener directly (the
+        // hint-after-type order rides changeListenerLocaleTo instead).
+        et->setImeHintLocales(LocaleList::forLanguageTags("ar"));
+        et->setInputType(InputType::TYPE_CLASS_NUMBER | InputType::TYPE_NUMBER_FLAG_SIGNED
+                         | InputType::TYPE_NUMBER_FLAG_DECIMAL);
+        layout->addView(et);
+    }
+
     w->addView(sv);
     w->requestLayout();//addView by code must call requestLayout ,auto call only used by Window::inflate.
     auto spannedstr=Html::fromHtml("",0,nullptr,nullptr);

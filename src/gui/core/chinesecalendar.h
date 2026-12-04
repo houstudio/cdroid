@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __CHINESE_CALENDAR_H__
 #define __CHINESE_CALENDAR_H__
+#include <core/cdroidefs.h>
 
 #include <core/gregoriancalendar.h>
 
 namespace cdroid {
 
-class ChineseCalendar : public GregorianCalendar {
+class CDROID_PUBLIC_API ChineseCalendar : public GregorianCalendar {
 public:
     ChineseCalendar();
     ChineseCalendar(int lunarYear, int lunarMonth, int lunarDay, bool leapMonth = false);

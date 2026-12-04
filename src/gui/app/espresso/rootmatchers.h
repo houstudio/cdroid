@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ROOTMATCHERS_H
 #define CDROID_ESPRESSO_ROOTMATCHERS_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.RootMatchers — a collection of matchers for
@@ -33,7 +34,7 @@ using RootMatcherPtr = MatcherPtr<Root>;
  */
 bool viewHasWindowFocus(View* view);
 
-class RootMatchers {
+class CDROID_PUBLIC_API RootMatchers {
 public:
     /**
      * Matches roots (usually windows) which can receive input and can be

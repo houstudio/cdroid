@@ -1,5 +1,6 @@
 #ifndef __ACHART_GRAPHICAL_VIEW_H__
 #define __ACHART_GRAPHICAL_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <widget/achart/chart/xychart.h>
 #include <widget/achart/chart/roundchart.h>
@@ -10,7 +11,7 @@ namespace cdroid{
 /**
  * The view that encapsulates the graphical chart.
  */
-class GraphicalView :public View {
+class CDROID_PUBLIC_API GraphicalView :public View {
 public:
     class ChartListener:public EventSet{
     public:

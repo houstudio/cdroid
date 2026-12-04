@@ -865,7 +865,7 @@ please see styles_device_defaults.xml.
         <item name="popupExitTransition">@transition/popup_window_exit</item>
         <item name="dropDownVerticalOffset">0dip</item>
         <item name="dropDownHorizontalOffset">0dip</item>
-        <item name="overlapAnchor">true</item>
+        <item name="overlapAnchor">false</item>
         <item name="dropDownWidth">wrap_content</item>
         <item name="popupPromptView">@layout/simple_dropdown_hint</item>
         <item name="gravity">start|center_vertical</item>
@@ -954,12 +954,12 @@ please see styles_device_defaults.xml.
     <style name="Widget.Material.PopupMenu" parent="Widget.Material.ListPopupWindow"/>
 
     <style name="Widget.Material.PopupMenu.Overflow">
-        <item name="overlapAnchor">true</item>
+        <item name="overlapAnchor">false</item>
         <item name="dropDownHorizontalOffset">-4dip</item>
     </style>
 
     <style name="Widget.Material.ContextPopupMenu" parent="Widget.Material.ListPopupWindow">
-        <item name="overlapAnchor">true</item>
+        <item name="overlapAnchor">false</item>
     </style>
 
     <style name="Widget.Material.ActionButton">
@@ -1194,18 +1194,8 @@ please see styles_device_defaults.xml.
     <style name="Widget.Material.Light.ScrollView" parent="Widget.Material.ScrollView"/>
     <style name="Widget.Material.Light.HorizontalScrollView" parent="Widget.Material.HorizontalScrollView"/>
     <style name="Widget.Material.Light.Spinner" parent="Widget.Material.Spinner" />
-    <style name="Widget.Material.Light.Spinner.DropDown" parent="Widget.Material.Spinner.DropDown">
-        <!-- The slim-res trim left the parent empty (no popupBackground at
-             all), which fell back to the raw popup window's dark surface.
-             Material Light dropdown card: light surface + amber selector. -->
-        <item name="spinnerMode">dropdown</item>
-        <item name="popupBackground">@drawable/spinner_dropdown_background_material_light</item>
-        <item name="dropDownSelector">@drawable/list_selector_background</item>
-    </style>
-
-    <style name="Widget.Material.Light.DropDownItem.Spinner" parent="Widget.DropDownItem.Spinner">
-        <item name="textColor">#DE000000</item>
-    </style>
+    <style name="Widget.Material.Light.Spinner.DropDown" parent="Widget.Material.Spinner.DropDown"/>
+    <style name="Widget.Material.Light.DropDownItem.Spinner" parent="Widget.Material.DropDownItem.Spinner"/>
     <style name="Widget.Material.Light.Spinner.DropDown.ActionBar" parent="Widget.Material.Spinner.DropDown.ActionBar"/>
     <style name="Widget.Material.Light.Spinner.Underlined" parent="Widget.Material.Spinner.Underlined" />
     <style name="Widget.Material.Light.TabWidget" parent="Widget.Material.TabWidget"/>

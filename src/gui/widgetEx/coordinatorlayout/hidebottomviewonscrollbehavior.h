@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __HIDE_BOTTOMVIEW_ONSCROLL_BEHAVIOR_H__
 #define __HIDE_BOTTOMVIEW_ONSCROLL_BEHAVIOR_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/coordinatorlayout/coordinatorlayout.h>
 namespace cdroid{
-class HideBottomViewOnScrollBehavior:public CoordinatorLayout::Behavior{
+class CDROID_PUBLIC_API HideBottomViewOnScrollBehavior:public CoordinatorLayout::Behavior{
 public:
     static constexpr int STATE_SCROLLED_DOWN = 1;
     static constexpr int STATE_SCROLLED_UP = 2;

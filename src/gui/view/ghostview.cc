@@ -56,7 +56,7 @@ void GhostView::onDetachedFromWindow(){
 
 void GhostView::calculateMatrix(View* view, ViewGroup* host, Cairo::Matrix& matrix){
     ViewGroup* parent = view->getParent();
-    matrix = Cairo::Matrix(); // reset → identity
+    matrix = Cairo::identity_matrix();   // default-ctor is uninitialized
     parent->transformMatrixToGlobal(matrix);
     // android preTranslate(-scrollX,-scrollY); cairo translate is post-multiply — approximate.
     matrix.translate(-parent->getScrollX(), -parent->getScrollY());

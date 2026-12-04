@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <menu/listmenuitemview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <menu/menuitemimpl.h>
 #include <widget/textview.h>
@@ -88,7 +89,9 @@ void ListMenuItemView::initialize(MenuItemImpl* itemData, int menuType) {
     setTitle(itemData->getTitleForItemView(this));
     setCheckable(itemData->isCheckable());
     setShortcut(itemData->shouldShowShortcut(), itemData->getShortcut());
-    //setIcon(itemData->getIcon());
+    setIcon(itemData->getIcon());   // AOSP ListMenuItemView.initialize; the
+    //   borrow->ConstantState-copy contract inside setIcon keeps the
+    //   MenuItemImpl's ownership intact (195bc9d15; see setIcon below)
     setEnabled(itemData->isEnabled());
     setSubMenuArrowVisible(itemData->hasSubMenu());
     setContentDescription(itemData->getContentDescription());
@@ -194,6 +197,16 @@ void ListMenuItemView::setSubMenuArrowVisible(bool hasSubmenu) {
 }
 
 void ListMenuItemView::setShortcut(bool showShortcut, int shortcutKey) {
+    /* initialize() runs before the adapter binds itemData on some paths
+     * (measureIndividualMenuWidth -> getView -> initialize); a null
+     * mItemData here reads address 0x0 (vg: invalid read 8B, every
+     * overflow-menu open). */
+    /* Second null (11-05, neighbor sampfull leg died here): layout variants
+     * without the shortcut slot leave findViewById null — AOSP's setShortcut
+     * guards the same way (ListMenuItemView.java setShortcut: "shortcutView
+     * can be null"). A virtual call on it jumps to 0x0. */
+    if ((mItemData == nullptr)||(mShortcutView == nullptr)) return;
+    if (mShortcutView == nullptr) return;
     const int newVisibility = (showShortcut && mItemData->shouldShowShortcut())
             ? VISIBLE : GONE;
 

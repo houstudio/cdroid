@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __LINEAR_SMOOTH_SCROLLER_H__
 #define __LINEAR_SMOOTH_SCROLLER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class LinearSmoothScroller:public RecyclerView::SmoothScroller {
+class CDROID_PUBLIC_API LinearSmoothScroller:public RecyclerView::SmoothScroller {
 private:
     static constexpr float MILLISECONDS_PER_INCH = 25.f;
     static constexpr int TARGET_SEEK_SCROLL_DISTANCE_PX = 10000;
@@ -40,8 +41,6 @@ protected:
     bool mTargetVectorUsable;
 private:
     float getSpeedPerPixel();
-protected:
-    float calculateSpeedPerPixel(const DisplayMetrics& displayMetrics) const;
 public:
     LinearSmoothScroller(Context* context);
     ~LinearSmoothScroller()override;

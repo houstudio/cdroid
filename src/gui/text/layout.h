@@ -1,5 +1,6 @@
 #ifndef __ANDROID_TEXT_LAYOUT_H__
 #define __ANDROID_TEXT_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <utility>
 #include <cfloat>
@@ -17,7 +18,7 @@
 namespace cdroid{
 class Directions;
 class TabStops;
-class Layout {
+class CDROID_PUBLIC_API Layout {
 public:
     static constexpr int DIR_LEFT_TO_RIGHT = 1;
     static constexpr int DIR_RIGHT_TO_LEFT = -1;
@@ -463,6 +464,8 @@ private:
             bool getStart);
     CharSequence* mText;
     mutable TextPaint mWorkPaint;
+    // Cursor-aim scratch for primaryIsTrailingPreviousAllLineOffsets (per tap); grow-only.
+    mutable std::vector<uint8_t> mCursorLevelScratch;
     int mWidth;
     int mEllipsizedWidth;
     Alignment mAlignment = Alignment::ALIGN_NORMAL;
@@ -489,30 +492,61 @@ protected:
     TextPaint* mPaint;
 };
 
-class Directions {
+class CDROID_PUBLIC_API Directions {
 public:
-    std::vector<int> mDirections;
+    // Java int[] member (Layout.java mDirections, @VisibleForTesting(PACKAGE)).
+    // Mixed-direction lines usually have <= 4 runs; those ints stay inline so
+    // the common line pays no heap buffer, larger run sets spill to the vector.
+    static constexpr int MAX_INLINE_RUNS = 4;
+    std::vector<int> mDirections;   // storage while mInlineCount == 0
+    uint32_t mInlineCount = 0;      // inline int count; 0 means vector storage
+    int mInline[MAX_INLINE_RUNS * 2] = {};
+    // Read-side view over whichever storage is live; mirrors the Java
+    // mDirections.length / mDirections[i] member-access shape.
+    struct Runs {
+        const int* data;
+        int count;
+        int size() const { return count; }
+        int operator[](int i) const { return data[i]; }
+    };
+    Runs runs() const {
+        return mInlineCount ? Runs{mInline, (int)mInlineCount}
+                            : Runs{mDirections.data(), (int)mDirections.size()};
+    }
     Directions(const std::vector<int>& dirs) {
         mDirections = dirs;
     }
+    // Move door: androidbidi hands a freshly grown local straight in (AOSP
+    // Directions(int[]) aliases the caller's array) — one allocation instead
+    // of build-local + member copy. A user-declared move ctor deletes the
+    // implicit copy ctor, so keep it (=default: memberwise copy of vector plus
+    // the inline array is the deep clone dynamiclayout.cc:21 relies on).
+    Directions(std::vector<int>&& dirs) : mDirections(std::move(dirs)) {}
+    // Small-run door: <= MAX_INLINE_RUNS*2 ints are copied into the inline
+    // buffer, keeping the common mixed line heap-buffer free. explicit: the
+    // (const int*, int) pair must not capture braced {0, mask} singleton inits.
+    explicit Directions(const int* dirs, int intCount) : mInlineCount(intCount) {
+        for (int i = 0; i < intCount; ++i) mInline[i] = dirs[i];
+    }
+    Directions(const Directions&) = default;
     int getRunCount() const{
-        return mDirections.size() / 2;
+        return runs().size() / 2;
     }
     int getRunStart(int runIndex) const{
-        return mDirections[runIndex * 2];
+        return runs()[runIndex * 2];
     }
     int getRunLength(int runIndex) const{
-        return mDirections[runIndex * 2 + 1] & Layout::RUN_LENGTH_MASK;
+        return runs()[runIndex * 2 + 1] & Layout::RUN_LENGTH_MASK;
     }
     int getRunLevel(int runIndex) const{
-        return (mDirections[runIndex * 2 + 1] >> Layout::RUN_LEVEL_SHIFT) & Layout::RUN_LEVEL_MASK;
+        return (runs()[runIndex * 2 + 1] >> Layout::RUN_LEVEL_SHIFT) & Layout::RUN_LEVEL_MASK;
     }
     bool isRunRtl(int runIndex) const{
-        return (mDirections[runIndex * 2 + 1] & Layout::RUN_RTL_FLAG) != 0;
+        return (runs()[runIndex * 2 + 1] & Layout::RUN_RTL_FLAG) != 0;
     }
 };
 
-class TabStops {
+class CDROID_PUBLIC_API TabStops {
     std::vector<float> mStops;
     int mNumStops;
     float mIncrement;

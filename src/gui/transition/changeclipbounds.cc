@@ -26,6 +26,8 @@
 #include <view/viewgroup.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeClipBounds, "android.transition.ChangeClipBounds");
+
 
 const std::vector<std::string> ChangeClipBounds::sTransitionProperties = {PROPNAME_CLIP};
 

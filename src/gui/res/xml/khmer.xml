@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Khmer letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_khmer.xml + rowkeys_khmer1..4 (android-16.0.0_r1) into CDROID's
+     single-file Keyboard XML, following thai.xml. Five rows of twelve
+     8.33%p keys. Khmer's default page row 1 IS the digit row (Khmer
+     digits ១..០ U+17E1..U+17E0 as keySpecs, ASCII digit hints, Khmer
+     fractional LEK ATTAK symbols ៱..៰ U+17F1..U+17F0 as popups).
+     Each rowkeys_khmer* file is a two-page switch (default +
+     alphabetManualShifted); LatinIME swaps whole layout ELEMENTS on
+     shift, which the framework Keyboard (one static layout) cannot
+     do. The flatten keeps the default page as the keyboard and
+     carries every shifted-page character as a long-press popup on
+     the default key AT THE SAME ROW SLOT. Multi-codepoint shift
+     sequences (ាំ ោះ េះ ុះ, vowel+NIKAHIT/REAHMUK combos) cannot
+     ride the one-codepoint-per-popup-key mini keyboard and are
+     dropped (composable from their parts; ំ U+17C6 stays reachable
+     on ម's popup). ុំ (U+17BB U+17C6) on the default page is a
+     two-codepoint keyOutputText key (onText path). Composing-mark
+     keys keep AOSP-framework's leading-space label trick (" ុ":
+     space is the preceding base that makes the mark drawable) with
+     android:codes carrying the bare mark codepoint. All Khmer
+     characters are numeric entities so every codepoint is auditable
+     against the AOSP source. ZWJ/ZWNJ (invisible, unlabelable) are
+     dropped; AOSP's keyLabelFlags are LatinIME label-size flags
+     with no framework counterpart. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="8.33%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+17E1 ១ KHMER DIGIT ONE, shift pair !. -->
+        <Key android:codes="6113" android:keyLabel="&#x17E1;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x17F1;!" android:keyEdgeFlags="left"/>
+        <!-- U+17E2 ២ KHMER DIGIT TWO, shift pair ៗ (U+17D7 LEK TOO). -->
+        <Key android:codes="6114" android:keyLabel="&#x17E2;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x17F2;&#x17D7;"/>
+        <!-- U+17E3 ៣ KHMER DIGIT THREE, shift pair ". -->
+        <Key android:codes="6115" android:keyLabel="&#x17E3;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x17F3;&quot;"/>
+        <!-- U+17E4 ៤ KHMER DIGIT FOUR, shift pair ៛ (U+17DB RIEL)
+             with its own $ and &#x20AC; € popups. -->
+        <Key android:codes="6116" android:keyLabel="&#x17E4;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x17F4;&#x17DB;$&#x20AC;"/>
+        <!-- U+17E5 ៥ KHMER DIGIT FIVE, shift pair %. -->
+        <Key android:codes="6117" android:keyLabel="&#x17E5;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x17F5;%"/>
+        <!-- U+17E6 ៦ KHMER DIGIT SIX, shift pair ៍ (U+17CD TOANDAKHIAT)
+             with its own ៙ (U+17D9 PHNAEK MUAN). -->
+        <Key android:codes="6118" android:keyLabel="&#x17E6;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x17F6;&#x17CD;&#x17D9;"/>
+        <!-- U+17E7 ៧ KHMER DIGIT SEVEN, shift pair ័ (U+17D0 SAMYOK
+             SANNYA) with its own ៚ (U+17DA KOOMUUT). -->
+        <Key android:codes="6119" android:keyLabel="&#x17E7;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x17F7;&#x17D0;&#x17DA;"/>
+        <!-- U+17E8 ៨ KHMER DIGIT EIGHT, shift pair ៏ (U+17CF AHSDA)
+             with its own *. -->
+        <Key android:codes="6120" android:keyLabel="&#x17E8;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x17F8;&#x17CF;*"/>
+        <!-- U+17E9 ៩ KHMER DIGIT NINE, shift pair ( with { and
+             &#x00AB; « popups. -->
+        <Key android:codes="6121" android:keyLabel="&#x17E9;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x17F9;({&#x00AB;"/>
+        <!-- U+17E0 ០ KHMER DIGIT ZERO, shift pair ) with } and
+             &#x00BB; » popups. -->
+        <Key android:codes="6112" android:keyLabel="&#x17E0;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x17F0;)}&#x00BB;"/>
+        <!-- U+17A5 ឥ KHMER INDEPENDENT VOWEL QI, own ឦ
+             (U+17A6 QII), shift pair ៌ (U+17CC ROBAT) with ×. -->
+        <Key android:codes="6053" android:keyLabel="&#x17A5;"
+                android:keyHintLabel="&#x17A6;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17A6;&#x17CC;&#x00D7;"/>
+        <!-- U+17B2 ឲ KHMER INDEPENDENT VOWEL QOO TYPE TWO, own ឱ
+             (U+17B1 QOO TYPE ONE), shift pair ៎ (U+17CE KAKABAT). -->
+        <Key android:codes="6066" android:keyLabel="&#x17B2;"
+                android:keyHintLabel="&#x17B1;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17B1;&#x17CE;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+1786 ឆ KHMER LETTER CHA, shift pair ឈ (U+1788 CHO) with
+             ៜ (U+17DC AVAKRAHASANYA). -->
+        <Key android:codes="6022" android:keyLabel="&#x1786;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1788;&#x17DC;" android:keyEdgeFlags="left"/>
+        <!-- U+17B9 ឹ KHMER VOWEL SIGN Y (leading-space label per AOSP),
+             shift pair ឺ (U+17BA YY) with ៝ (U+17DD ATTHACAN). -->
+        <Key android:codes="6073" android:keyLabel=" &#x17B9;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17BA;&#x17DD;"/>
+        <!-- U+17C1 េ KHMER VOWEL SIGN E (leading-space label),
+             shift pair ែ (U+17C2 AE). -->
+        <Key android:codes="6081" android:keyLabel=" &#x17C1;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17C2;"/>
+        <!-- U+179A រ KHMER LETTER RO, shift pair ឬ (U+17AC RYY) with
+             ឫ (U+17AB RY). -->
+        <Key android:codes="6042" android:keyLabel="&#x179A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17AC;&#x17AB;"/>
+        <!-- U+178F ត KHMER LETTER TA, shift pair ទ (U+1791 TO). -->
+        <Key android:codes="6031" android:keyLabel="&#x178F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1791;"/>
+        <!-- U+1799 យ KHMER LETTER YO, shift pair ួ (U+17BD UA). -->
+        <Key android:codes="6041" android:keyLabel="&#x1799;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17BD;"/>
+        <!-- U+17BB ុ KHMER VOWEL SIGN U (leading-space label),
+             shift pair ូ (U+17BC UU). -->
+        <Key android:codes="6075" android:keyLabel=" &#x17BB;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17BC;"/>
+        <!-- U+17B7 ិ KHMER VOWEL SIGN I (leading-space label),
+             shift pair ី (U+17B8 II). -->
+        <Key android:codes="6071" android:keyLabel=" &#x17B7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17B8;"/>
+        <!-- U+17C4 ោ KHMER VOWEL SIGN OO (leading-space label),
+             shift pair ៅ (U+17C5 AU). -->
+        <Key android:codes="6084" android:keyLabel=" &#x17C4;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17C5;"/>
+        <!-- U+1795 ផ KHMER LETTER PHA, shift pair ភ (U+1797 PHO). -->
+        <Key android:codes="6037" android:keyLabel="&#x1795;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1797;"/>
+        <!-- U+17C0 ៀ KHMER VOWEL SIGN IE (leading-space label),
+             shift pair ឿ (U+17BF YA). -->
+        <Key android:codes="6080" android:keyLabel=" &#x17C0;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17BF;"/>
+        <!-- U+17AA ឪ KHMER INDEPENDENT VOWEL QUUV, own ឧ ឱ ឳ ឩ ឭ-equivalents
+             (U+17A7 QU, U+17B1 QOO1, U+17B3 QAU, U+17A9 QUU, U+17A8 QUK),
+             shift pair ឰ (U+17B0 QAI). -->
+        <Key android:codes="6058" android:keyLabel="&#x17AA;"
+                android:keyHintLabel="&#x17A7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17A7;&#x17B1;&#x17B3;&#x17A9;&#x17A8;&#x17B0;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+17B6 ា KHMER VOWEL SIGN AA (spacing); shift pair ាំ is a
+             two-codepoint sequence (AA+NIKAHIT) that cannot ride a
+             popup key — type ា then ំ (ំ is ម's shift popup). -->
+        <Key android:codes="6070" android:keyLabel="&#x17B6;"
+                android:keyEdgeFlags="left"/>
+        <!-- U+179F ស KHMER LETTER SA, shift pair ៃ (U+17C3 AI). -->
+        <Key android:codes="6047" android:keyLabel="&#x179F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17C3;"/>
+        <!-- U+178A ដ KHMER LETTER DA, shift pair ឌ (U+178C DO). -->
+        <Key android:codes="6026" android:keyLabel="&#x178A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x178C;"/>
+        <!-- U+1790 ថ KHMER LETTER THA, shift pair ធ (U+1792 THO). -->
+        <Key android:codes="6032" android:keyLabel="&#x1790;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1792;"/>
+        <!-- U+1784 ង KHMER LETTER NGO, shift pair អ (U+17A2 QA). -->
+        <Key android:codes="6020" android:keyLabel="&#x1784;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17A2;"/>
+        <!-- U+17A0 ហ KHMER LETTER HA, shift pair ះ (U+17C7 REAHMUK)
+             with ៈ (U+17C8 YUUKALEAPINTU). -->
+        <Key android:codes="6048" android:keyLabel="&#x17A0;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17C7;&#x17C8;"/>
+        <!-- U+17D2 ្ KHMER SIGN COENG (leading-space label), shift pair
+             ញ (U+1789 NYO). -->
+        <Key android:codes="6098" android:keyLabel=" &#x17D2;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1789;"/>
+        <!-- U+1780 ក KHMER LETTER KA, shift pair គ (U+1782 KO) with
+             ឝ (U+179D SHA). -->
+        <Key android:codes="6016" android:keyLabel="&#x1780;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1782;&#x179D;"/>
+        <!-- U+179B ល KHMER LETTER LO, shift pair ឡ (U+17A1 LA). -->
+        <Key android:codes="6043" android:keyLabel="&#x179B;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17A1;"/>
+        <!-- U+17BE ើ KHMER VOWEL SIGN OE (leading-space label); shift
+             pair ោះ (OO+REAHMUK) is two-codepoint, dropped. -->
+        <Key android:codes="6078" android:keyLabel=" &#x17BE;"/>
+        <!-- U+17CB ់ KHMER SIGN BANTOC (leading-space label), shift pair
+             ៉ (U+17C9 MUUSIKATOAN). -->
+        <Key android:codes="6091" android:keyLabel=" &#x17CB;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17C9;"/>
+        <!-- U+17AE ឮ KHMER INDEPENDENT VOWEL LYY, own ឭ (U+17AD LY)
+             and ឰ (U+17B0 QAI), shift pair ឯ (U+17AF QE). -->
+        <Key android:codes="6062" android:keyLabel="&#x17AE;"
+                android:keyHintLabel="&#x17AD;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17AD;&#x17B0;&#x17AF;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:isModifier="true" android:isSticky="true"
+                android:keyEdgeFlags="left"/>
+        <!-- U+178B ឋ KHMER LETTER TTHA, shift pair ឍ (U+178D TTHO). -->
+        <Key android:codes="6027" android:keyLabel="&#x178B;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x178D;"/>
+        <!-- U+1781 ខ KHMER LETTER KHA, shift pair ឃ (U+1783 KHO). -->
+        <Key android:codes="6017" android:keyLabel="&#x1781;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1783;"/>
+        <!-- U+1785 ច KHMER LETTER CA, shift pair ជ (U+1787 CO). -->
+        <Key android:codes="6021" android:keyLabel="&#x1785;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1787;"/>
+        <!-- U+179C វ KHMER LETTER VO; shift pair េះ (E+REAHMUK) is
+             two-codepoint, dropped. -->
+        <Key android:codes="6044" android:keyLabel="&#x179C;"/>
+        <!-- U+1794 ប KHMER LETTER BA, shift pair ព (U+1796 PO) with
+             ឞ (U+179E SSO). -->
+        <Key android:codes="6036" android:keyLabel="&#x1794;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x1796;&#x179E;"/>
+        <!-- U+1793 ន KHMER LETTER NO, shift pair ណ (U+178E NNO). -->
+        <Key android:codes="6035" android:keyLabel="&#x1793;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x178E;"/>
+        <!-- U+1798 ម KHMER LETTER MO, shift pair ំ (U+17C6 NIKAHIT). -->
+        <Key android:codes="6040" android:keyLabel="&#x1798;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17C6;"/>
+        <!-- U+17BB/U+17C6 "ុំ" VOWEL SIGN U + NIKAHIT: two-codepoint
+             key, committed whole via keyOutputText (onText path);
+             leading-space label for the combining ុ. -->
+        <Key android:codes="6075" android:keyLabel=" &#x17BB;&#x17C6;"
+                android:keyOutputText="&#x17BB;&#x17C6;"/>
+        <!-- U+17D4 ។ KHMER SIGN KHAN, shift pair ៕ (U+17D5 BARIYOOSAN). -->
+        <Key android:codes="6100" android:keyLabel="&#x17D4;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x17D5;"/>
+        <!-- U+17CA ៊ KHMER SIGN TRIISAP, shift pair ?. -->
+        <Key android:codes="6090" android:keyLabel="&#x17CA;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="?"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyEdgeFlags="right" android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

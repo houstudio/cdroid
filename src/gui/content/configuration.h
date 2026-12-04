@@ -1,5 +1,6 @@
 #ifndef __CONFIGURTATION_H__
 #define __CONFIGURTATION_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <core/parcel.h>
@@ -18,7 +19,7 @@ class XmlPullParser;   // readXmlAttrs (declared, definition disabled below)
  * with {@link android.app.Activity#getResources}:</p>
  * <pre>Configuration config = getResources().getConfiguration();</pre>
  */
-class Configuration final{
+class CDROID_PUBLIC_API Configuration final{
 private:
     /** AOSP private LocaleList mLocaleList — the authoritative locale state.
      *  Mutable so the const getLocales() can run the legacy-field fix-up
@@ -36,6 +37,12 @@ public:
      * to the base density scaling.
      */
     float fontScale;
+    // android-36 Configuration.java:396/:409 — the bold-text accessibility
+    // weight adjustment; Integer.MAX_VALUE (not 0) is the "unset" sentinel,
+    // and 0 explicitly means "no adjustment" (a distinct, reachable state).
+    static constexpr int FONT_WEIGHT_ADJUSTMENT_UNDEFINED =
+            (int)0x7fffffff;   // Integer.MAX_VALUE
+    int fontWeightAdjustment = FONT_WEIGHT_ADJUSTMENT_UNDEFINED;
 
     /**
      * IMSI MCC (Mobile Country Code), corresponding to
@@ -666,6 +673,14 @@ public:
     static constexpr int NATIVE_CONFIG_LAYOUTDIR = 0x4000;
     /** @hide Native-specific bit mask for COLOR_MODE config ; DO NOT USE UNLESS YOU ARE SURE.*/
     static constexpr int NATIVE_CONFIG_COLOR_MODE = 0x10000;
+    /** @hide Native-specific bit mask for FONT_SCALE config; DO NOT USE UNLESS YOU ARE SURE. */
+    static constexpr int NATIVE_CONFIG_FONT_SCALE = 0x40000000;
+
+    /** @hide AOSP ActivityInfo.activityInfoConfigNativeToJava: arsc typeSpec
+     * flags (NATIVE_CONFIG_*, ACONFIGURATION values) → the Java-side CONFIG_*
+     * bits. The resource layer must run TypedValue.changingConfigurations
+     * through this before handing it out. */
+    static int nativeConfigToJavaConfig(int nativeConfig);
 
     /**
      * <p>Construct an invalid Configuration. This state is only suitable for constructing a

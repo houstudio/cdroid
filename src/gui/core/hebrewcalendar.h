@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __HEBREW_CALENDAR_H__
 #define __HEBREW_CALENDAR_H__
+#include <core/cdroidefs.h>
 
 #include <core/calendar.h>
 
 namespace cdroid {
 
-class HebrewCalendar : public Calendar {
+class CDROID_PUBLIC_API HebrewCalendar : public Calendar {
 public:
     HebrewCalendar();
     HebrewCalendar(int year, int month, int date);

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATED_STATELIST_DRAWABLE_H__
 #define __ANIMATED_STATELIST_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/statelistdrawable.h>
 #include <drawable/animationdrawable.h>
 #include <animation/interpolators.h>
@@ -25,7 +26,7 @@
 namespace cdroid{
 
 class AnimatedVectorDrawable;
-class AnimatedStateListDrawable:public StateListDrawable{
+class CDROID_PUBLIC_API AnimatedStateListDrawable:public StateListDrawable{
 private:
     static constexpr const char* ELEMENT_TRANSITION = "transition";
     static constexpr const char* ELEMENT_ITEM = "item";
@@ -44,7 +45,7 @@ private:
     int mTransitionToIndex = -1;
     /** Index away from which we are transitioning. */
     int mTransitionFromIndex = -1;
-    bool mMutated;
+    bool mMutated = false;
 private:
     bool selectTransition(int toIndex);
     AnimatedStateListDrawable(std::shared_ptr<AnimatedStateListState> state, Resources* res);
@@ -70,7 +71,7 @@ public:
     void inflate(Resources& r,XmlPullParser&parser,const AttributeSet&atts,const Resources::Theme* theme)override;
 };
 
-class AnimatedStateListDrawable::AnimatedStateListState:public StateListState{
+class CDROID_PUBLIC_API AnimatedStateListDrawable::AnimatedStateListState:public StateListState{
 private:
     static constexpr int64_t REVERSED_BIT = 0x100000000l;
     static constexpr int64_t REVERSIBLE_FLAG_BIT = 0x200000000l;
@@ -92,7 +93,7 @@ public:
     static int64_t generateTransitionKey(int fromId, int toId);
 };
 
-class AnimatedStateListDrawable::FrameInterpolator:public TimeInterpolator {
+class CDROID_PUBLIC_API AnimatedStateListDrawable::FrameInterpolator:public TimeInterpolator {
 private:
     std::vector<int> mFrameTimes;
     int mFrames;
@@ -104,7 +105,7 @@ public:
     float getInterpolation(float input)const override;
 };
 
-class AnimatedStateListDrawable::Transition {
+class CDROID_PUBLIC_API AnimatedStateListDrawable::Transition {
 protected:
     Drawable*mDrawable;
 public:
@@ -115,14 +116,14 @@ public:
     virtual bool canReverse();
 };
 
-class AnimatedStateListDrawable::AnimatableTransition:public Transition {
+class CDROID_PUBLIC_API AnimatedStateListDrawable::AnimatableTransition:public Transition {
 public:
     AnimatableTransition(Drawable* a);
     void start()override;
     void stop()override;
 };
 
-class AnimatedStateListDrawable::AnimationDrawableTransition:public Transition {
+class CDROID_PUBLIC_API AnimatedStateListDrawable::AnimationDrawableTransition:public Transition {
 private:
     const Property*mProperty;
     ObjectAnimator* mAnim;
@@ -139,7 +140,7 @@ public:
     void stop()override;
 };
 
-class AnimatedStateListDrawable::AnimatedVectorDrawableTransition:public Transition {
+class CDROID_PUBLIC_API AnimatedStateListDrawable::AnimatedVectorDrawableTransition:public Transition {
 private:
     AnimatedVectorDrawable* mAvd;
     // mReversed is indicating the current transition's direction.

@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tibetan letter layout. AOSP LatinIME has no Tibetan keyboard (android-16
+     census: no rows_tibetan), so this is a CDROID-native layout following the
+     traditional Wylie order, the same source of truth the Dzongkha standard
+     keyboard uses: the 30 root consonants fill three rows in articulation
+     order (ka..a-a), the four vowel signs live on the chrome row, tsheg (the
+     inter-syllabic word separator, the highest-frequency Tibetan punctuation)
+     and shad get dedicated keys beside space.
+     Vowel-sign keys use the khmer/hindi bare-mark convention: android:codes
+     carries the combining mark alone (U+0F72/74/7A/7C) so it stacks onto the
+     preceding consonant via HarfBuzz, while keyLabel shows the a-carrier
+     composite (U+0F68 + mark) so the mark renders on a visible base.
+     Stacked clusters are typed as consonant + subjoined letter: every
+     consonant key carries its SUBJOINED counterpart (U+0F90.. series, the
+     +0x50 mapping with the reserved-slot gaps) as a long-press popup —
+     ka + subjoined-ka = ཀྐ, ga + subjoined-ra = གྲ etc. Row 1 keys add the
+     ASCII digit hint with the Tibetan digit (U+0F20..) beside it, matching
+     the hindi.xml additionalMoreKeys pattern. Long vowels (ii/uu/ee/oo),
+     the aa sign and the nga-ro marks ride the vowel keys' popups; tsheg
+     bstar and nyis shad ride the punctuation keys'. All characters are
+     numeric entities so every codepoint is auditable (check_kbd_xmls.py).
+     Geometry: rows 1-2 eleven 9.091%p keys, row 3 shift 10.8%p + eight
+     9.8%p keys + delete 10.8%p, row 4 the IME chrome row with the vowel
+     keys at 6%p and space 20%p (12+8+8+4*6+20+8+7+13 = 100.0%). -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.091%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0F40 ཀ KA; popup subjoined ka U+0F90, digit 1 U+0F21. -->
+        <Key android:codes="3904" android:keyLabel="&#x0F40;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0F21;&#x0F90;" android:keyEdgeFlags="left"/>
+        <!-- U+0F41 ཁ KHA; subjoined U+0F91, digit 2. -->
+        <Key android:codes="3905" android:keyLabel="&#x0F41;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0F22;&#x0F91;"/>
+        <!-- U+0F42 ག GA; subjoined U+0F92, digit 3. -->
+        <Key android:codes="3906" android:keyLabel="&#x0F42;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0F23;&#x0F92;"/>
+        <!-- U+0F44 ང NGA (0F43 is the Sanskrit ghha, popup only); subjoined U+0F94, digit 4. -->
+        <Key android:codes="3908" android:keyLabel="&#x0F44;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x0F24;&#x0F94;&#x0F43;"/>
+        <!-- U+0F45 ཅ CA; subjoined U+0F95, digit 5. -->
+        <Key android:codes="3909" android:keyLabel="&#x0F45;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x0F25;&#x0F95;"/>
+        <!-- U+0F46 ཆ CHA; subjoined U+0F96, digit 6. -->
+        <Key android:codes="3910" android:keyLabel="&#x0F46;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x0F26;&#x0F96;"/>
+        <!-- U+0F47 ཇ JA; subjoined U+0F97, digit 7. -->
+        <Key android:codes="3911" android:keyLabel="&#x0F47;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x0F27;&#x0F97;"/>
+        <!-- U+0F49 ཉ NYA (0F48 unassigned); subjoined U+0F99, digit 8. -->
+        <Key android:codes="3913" android:keyLabel="&#x0F49;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x0F28;&#x0F99;"/>
+        <!-- U+0F4F ཏ TA; subjoined U+0F9F, digit 9. -->
+        <Key android:codes="3919" android:keyLabel="&#x0F4F;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x0F29;&#x0F9F;"/>
+        <!-- U+0F50 ཐ THA; subjoined U+0FA0, digit 0 U+0F20. -->
+        <Key android:codes="3920" android:keyLabel="&#x0F50;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x0F20;&#x0FA0;"/>
+        <!-- U+0F51 ད DA; subjoined U+0FA1. -->
+        <Key android:codes="3921" android:keyLabel="&#x0F51;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FA1;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0F53 ན NA (0F52 dha popup); subjoined U+0FA3. -->
+        <Key android:codes="3923" android:keyLabel="&#x0F53;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FA3;&#x0F52;" android:keyEdgeFlags="left"/>
+        <!-- U+0F54 པ PA; subjoined U+0FA4. -->
+        <Key android:codes="3924" android:keyLabel="&#x0F54;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FA4;"/>
+        <!-- U+0F55 ཕ PHA; subjoined U+0FA5. -->
+        <Key android:codes="3925" android:keyLabel="&#x0F55;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FA5;"/>
+        <!-- U+0F56 བ BA; subjoined U+0FA6. -->
+        <Key android:codes="3926" android:keyLabel="&#x0F56;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FA6;"/>
+        <!-- U+0F58 མ MA (0F57 bha popup); subjoined U+0FA8. -->
+        <Key android:codes="3928" android:keyLabel="&#x0F58;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FA8;&#x0F57;"/>
+        <!-- U+0F59 ཙ TSA; subjoined U+0FA9. -->
+        <Key android:codes="3929" android:keyLabel="&#x0F59;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FA9;"/>
+        <!-- U+0F5A ཚ TSHA; subjoined U+0FAA. -->
+        <Key android:codes="3930" android:keyLabel="&#x0F5A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FAA;"/>
+        <!-- U+0F5B ཛ DZA; subjoined U+0FAB. -->
+        <Key android:codes="3931" android:keyLabel="&#x0F5B;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FAB;"/>
+        <!-- U+0F5D ཝ WA (0F5C dzha popup); subjoined U+0FAD. -->
+        <Key android:codes="3933" android:keyLabel="&#x0F5D;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FAD;&#x0F5C;"/>
+        <!-- U+0F5E ཞ ZHA; subjoined U+0FAE. -->
+        <Key android:codes="3934" android:keyLabel="&#x0F5E;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FAE;"/>
+        <!-- U+0F5F ཟ ZA; subjoined U+0FAF. -->
+        <Key android:codes="3935" android:keyLabel="&#x0F5F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FAF;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row android:keyWidth="9.8%p">
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="10.8%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+0F60 འ -A; subjoined U+0FB0. -->
+        <Key android:codes="3936" android:keyLabel="&#x0F60;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FB0;"/>
+        <!-- U+0F61 ཡ YA; subjoined U+0FB1 (the fixed-form U+0FBB is not
+             used for vertical stacking). -->
+        <Key android:codes="3937" android:keyLabel="&#x0F61;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FB1;"/>
+        <!-- U+0F62 ར RA; subjoined U+0FB2. -->
+        <Key android:codes="3938" android:keyLabel="&#x0F62;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FB2;"/>
+        <!-- U+0F63 ལ LA; subjoined U+0FB3. -->
+        <Key android:codes="3939" android:keyLabel="&#x0F63;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FB3;"/>
+        <!-- U+0F64 ཤ SHA; subjoined U+0FB4. -->
+        <Key android:codes="3940" android:keyLabel="&#x0F64;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FB4;"/>
+        <!-- U+0F66 ས SA (0F65 ssa popup); subjoined U+0FB6. -->
+        <Key android:codes="3942" android:keyLabel="&#x0F66;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FB6;&#x0F65;"/>
+        <!-- U+0F67 ཧ HA; subjoined U+0FB7. -->
+        <Key android:codes="3943" android:keyLabel="&#x0F67;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FB7;"/>
+        <!-- U+0F68 ཨ A; subjoined U+0FB8; Sanskrit kssa U+0F69 popup. -->
+        <Key android:codes="3944" android:keyLabel="&#x0F68;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0FB8;&#x0F69;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="10.8%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="12%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="8%p"/>
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="8%p"/>
+        <!-- Vowel signs: bare combining mark in codes (stacks via HarfBuzz),
+             a-carrier composite in the label (mark on a visible base).
+             U+0F72 ཨི I; popups: long ii U+0F73, reversed i U+0F80. -->
+        <Key android:codes="3954" android:keyLabel="&#x0F68;&#x0F72;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0F73;&#x0F80;" android:keyWidth="6%p"/>
+        <!-- U+0F74 ཨུ U; popups: long uu U+0F75. -->
+        <Key android:codes="3956" android:keyLabel="&#x0F68;&#x0F74;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0F75;" android:keyWidth="6%p"/>
+        <!-- U+0F7A ཨེ E; popups: long ee U+0F7B. -->
+        <Key android:codes="3962" android:keyLabel="&#x0F68;&#x0F7A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0F7B;" android:keyWidth="6%p"/>
+        <!-- U+0F7C ཨོ O; popups: long oo U+0F7D. -->
+        <Key android:codes="3964" android:keyLabel="&#x0F68;&#x0F7C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0F7D;" android:keyWidth="6%p"/>
+        <!-- The aa sign U+0F71 and the spacing nga-ro marks U+0F7E/U+0F7F
+             ride the tsheg key popup (they are spacing, tsheg-like marks). -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="20%p"/>
+        <!-- U+0F0B ་ TSHEG, the inter-syllabic separator; popup: tsheg
+             bstar U+0F0C, aa U+0F71, nga ro U+0F7E, rnam bcad U+0F7F. -->
+        <Key android:codes="3851" android:keyLabel="&#x0F0B;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0F0C;&#x0F71;&#x0F7E;&#x0F7F;" android:keyWidth="8%p"/>
+        <!-- U+0F0D ། SHAD (phrase-final); popup: nyis shad U+0F0E. -->
+        <Key android:codes="3853" android:keyLabel="&#x0F0D;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0F0E;" android:keyWidth="7%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="13%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

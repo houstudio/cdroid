@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATION_KEYFRAMES_H__
 #define __ANIMATION_KEYFRAMES_H__
+#include <core/cdroidefs.h>
 // Port of android.animation.Keyframes (android-36) — the interface every
 // keyframe collection implements (KeyframeSet and friends). Header-only.
 #include <vector>
@@ -30,7 +31,7 @@ namespace cdroid{
 using TypeEvaluatorFn = AnimateValue&(*)(float fraction,AnimateValue&out,
                                         const AnimateValue&startValue,const AnimateValue&endValue);
 
-class Keyframes{
+class CDROID_PUBLIC_API Keyframes{
 public:
     virtual ~Keyframes()=default;
     virtual void setEvaluator(TypeEvaluatorFn evaluator)=0;
@@ -44,12 +45,12 @@ public:
 
 // Virtual base: AOSP's `class X extends KeyframeSet implements IntKeyframes`
 // maps to C++ multiple inheritance over the shared Keyframes interface.
-class IntKeyframes:public virtual Keyframes{
+class CDROID_PUBLIC_API IntKeyframes:public virtual Keyframes{
 public:
     virtual int getIntValue(float fraction)=0;
 };
 
-class FloatKeyframes:public virtual Keyframes{
+class CDROID_PUBLIC_API FloatKeyframes:public virtual Keyframes{
 public:
     virtual float getFloatValue(float fraction)=0;
 };

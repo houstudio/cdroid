@@ -1,9 +1,10 @@
 #ifndef __HIDEVICE_ONSCROLL_DELEGATE_H__
 #define __HIDEVICE_ONSCROLL_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace cdroid{
 
-class HideViewOnScrollDelegate {
+class CDROID_PUBLIC_API HideViewOnScrollDelegate {
 public:
     virtual ~HideViewOnScrollDelegate()=default;
     /**

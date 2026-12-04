@@ -17,12 +17,15 @@
  *********************************************************************************/
 #ifndef UI_LIBUI_LINEARLAYOUT_H_
 #define UI_LIBUI_LINEARLAYOUT_H_
+#include <core/cdroidefs.h>
+#include <stdexcept>
+#include <string>
 
 #include <view/viewgroup.h>
 
 namespace cdroid{
 
-class LinearLayout : public ViewGroup{
+class CDROID_PUBLIC_API LinearLayout : public ViewGroup{
 public:
     enum{
         HORIZONTAL=0,
@@ -39,6 +42,7 @@ public:
         LayoutParams(Context* c,const AttributeSet&attrs);
         LayoutParams(int width, int height);
         LayoutParams(int width, int height, float weight);
+        LayoutParams(int width, int height, int gravity);
         LayoutParams(const LayoutParams& p);
         LayoutParams(const MarginLayoutParams&source);
         LayoutParams(const ViewGroup::LayoutParams&source);
@@ -106,6 +110,7 @@ public:
     LinearLayout(Context*ctx);   // AOSP LinearLayout(Context)
     LinearLayout(Context* context,const AttributeSet* attrs);
     LinearLayout(Context* context,const AttributeSet* attrs,int defStyleAttr);
+    LinearLayout(Context* context,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~LinearLayout()override;
     LayoutParams* generateLayoutParams(const AttributeSet&)const override;
     void setShowDividers(int showDividers);
@@ -128,6 +133,8 @@ public:
     int getBaseline()override;
     bool isBaselineAligned()const;
     void setBaselineAligned(bool baselineAligned);
+    void setBaselineAlignedChildIndex(int i);
+    int getBaselineAlignedChildIndex() const { return mBaselineAlignedChildIndex; }
     bool isMeasureWithLargestChildEnabled()const;
     void setMeasureWithLargestChildEnabled(bool enabled);
     std::string getAccessibilityClassName()const override;

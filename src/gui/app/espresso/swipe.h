@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_SWIPE_H
 #define CDROID_ESPRESSO_SWIPE_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.Swipe — executes different swipe
@@ -11,7 +12,7 @@
 namespace cdroid {
 namespace espresso {
 
-class Swipe {
+class CDROID_PUBLIC_API Swipe {
 public:
     /** Swipes quickly between the co-ordinates. */
     static SwiperPtr FAST();

@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __NINEPATCH_DRAWABLE_H__
 #define __NINEPATCH_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <content/typedarray.h>
 
 namespace cdroid{
 class NinePatchRenderer;
-class NinePatchDrawable:public Drawable{
+class CDROID_PUBLIC_API NinePatchDrawable:public Drawable{
 private:
     class NinePatchState:public std::enable_shared_from_this<NinePatchState>,public ConstantState{
     public:
@@ -45,8 +46,14 @@ private:
         Cairo::RefPtr<NinePatchRenderer>mNinePatch;
         NinePatchState();
         NinePatchState(const NinePatchState&state);
+        // The source bitmap rides the state (NinePatchRenderer::mImage) —
+        // report its pixels so the DrawableCache byte budget sees .9.png
+        // sources (the 64B base default under-counted them).
+        uint64_t estimateMemoryBytes()const override;
         void setBitmap(Cairo::RefPtr<Cairo::ImageSurface>bitmap,const Rect*padding=nullptr,
-                       const std::vector<uint8_t>*ninePatchChunk=nullptr);
+                       const std::vector<uint8_t>*npTc=nullptr,
+                       const std::vector<uint8_t>*npLb=nullptr,
+                       const std::vector<uint8_t>*npOl=nullptr);
         NinePatchDrawable*newDrawable()override;
         Drawable*newDrawable(Resources* res)override;
         void draw(Canvas&canvas,const Rect&rect,int alpha);
@@ -71,7 +78,8 @@ protected:
     bool onStateChange(const std::vector<int>& stateSet)override;
 public:
     NinePatchDrawable();
-    NinePatchDrawable(Cairo::RefPtr<Cairo::ImageSurface>bmp,const std::vector<uint8_t>*ninePatchChunk=nullptr);
+    NinePatchDrawable(Cairo::RefPtr<Cairo::ImageSurface>bmp,const std::vector<uint8_t>*npTc=nullptr,
+                      const std::vector<uint8_t>*npLb=nullptr,const std::vector<uint8_t>*npOl=nullptr);
     ~NinePatchDrawable();
     void setTargetDensity(int density);
     // Decode-seam density fixup (AOSP folds this into BitmapFactory.decodeResourceStream):

@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __NESTED_SCROLLING_HELPERS_H__
 #define __NESTED_SCROLLING_HELPERS_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 
 namespace cdroid{
 
-class NestedScrollingParentHelper {
+class CDROID_PUBLIC_API NestedScrollingParentHelper {
 private:
     ViewGroup* mViewGroup;
     int mNestedScrollAxesTouch;
@@ -35,7 +36,7 @@ public:
     void onStopNestedScroll(View* target,int type); 
 };
 
-class NestedScrollingChildHelper {
+class CDROID_PUBLIC_API NestedScrollingChildHelper {
 private :
    ViewGroup* mNestedScrollingParentTouch;
    ViewGroup* mNestedScrollingParentNonTouch;

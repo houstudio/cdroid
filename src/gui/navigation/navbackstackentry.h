@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVBACKSTACKENTRY_H__
 #define __NAVBACKSTACKENTRY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavBackStackEntry. A back-stack entry bundles a
  * NavDestination + immutable args and is itself a LifecycleOwner /
@@ -36,7 +37,7 @@ namespace cdroid{
 
 class NavDestination;
 
-class NavBackStackEntry : public savedstate::SavedStateRegistryOwner,
+class CDROID_PUBLIC_API NavBackStackEntry : public savedstate::SavedStateRegistryOwner,
                           public lifecycle::ViewModelStoreOwner,
                           public lifecycle::HasDefaultViewModelProviderFactory{
     friend class NavController; // restore: set mId to a saved id (androidx NavBackStackEntry.create(id, ...))
@@ -50,6 +51,10 @@ public:
     lifecycle::ViewModelProvider::Factory& getDefaultViewModelProviderFactory() override;
 
     NavDestination* getDestination() const { return mDestination; }
+    // androidx NavBackStackEntry.destination is an internal var rewritten by setGraph's
+    // same-instance refresh (NavControllerImpl.kt:894-919 re-points live entries at the
+    // re-inflated nodes).
+    void setDestination(NavDestination* d){ mDestination = d; }
     const std::string& getId() const { return mId; }
     Bundle* getArguments() const { return mArguments; }
     // Save/restore this entry's SavedStateRegistry state (androidx NavBackStackEntryState.savedState).
@@ -57,19 +62,28 @@ public:
     void restoreState(const savedstate::SavedState& in);
 
     void handleLifecycleEvent(lifecycle::Lifecycle::Event event);
-    // Drive the LifecycleRegistry straight to `s` (state-based; used by updateBackStackLifecycle).
+    // Drive the host lifecycle to `s` (state-based; used by updateBackStackLifecycle). The
+    // registry state is then clamped by updateState() to min(host, maxLifecycle).
     void setCurrentState(lifecycle::Lifecycle::State s);
     lifecycle::Lifecycle::State getMaxLifecycle() const { return mMaxLifecycle; }
-    void setMaxLifecycle(lifecycle::Lifecycle::State s){ mMaxLifecycle = s; }
+    // androidx NavBackStackEntry.maxLifecycle setter (NavBackStackEntry.kt:133-137): assigns
+    // and immediately recomputes — the effective state is always min(host, max).
+    void setMaxLifecycle(lifecycle::Lifecycle::State s){ mMaxLifecycle = s; updateState(); }
 
 private:
+    // androidx updateState (NavBackStackEntry.kt:158-162): lifecycleRegistry.currentState =
+    // min(hostLifecycleState, maxLifecycle).
+    void updateState();
     NavDestination* mDestination;
     std::string mId;
     Bundle* mArguments;
     lifecycle::LifecycleRegistry* mLifecycleRegistry;
-    lifecycle::ViewModelStore* mViewModelStore;
+    lifecycle::ViewModelStore* mViewModelStore = nullptr;
     savedstate::SavedStateRegistryController* mSavedStateRegistryController;
-    lifecycle::Lifecycle::State mMaxLifecycle = lifecycle::Lifecycle::State::RESUMED;
+    // androidx hostLifecycleState/maxLifecycle both default to INITIALIZED (:121, :131); the
+    // old RESUMED default made the max cap a silent no-op until the controller drove both.
+    lifecycle::Lifecycle::State mHostLifecycleState = lifecycle::Lifecycle::State::INITIALIZED;
+    lifecycle::Lifecycle::State mMaxLifecycle = lifecycle::Lifecycle::State::INITIALIZED;
     static std::string generateId();
 };
 
@@ -77,7 +91,7 @@ private:
 // destination + arguments (CDROID in-memory: omits the SavedStateHandle slice for now). Held in
 // NavController.mBackStackStates; instantiate() rebuilds a NavBackStackEntry preserving the id so
 // the navigator-side (FragmentNavigator.savedIds) can match it for restoreBackStack.
-struct NavBackStackEntryState{
+struct CDROID_PUBLIC_API NavBackStackEntryState{
     std::string id;            // the NavBackStackEntry mId (preserved across save/restore)
     int destinationId = 0;     // NavDestination id
     Bundle* arguments = nullptr; // owned copy

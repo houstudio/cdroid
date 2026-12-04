@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __MENU_VIEW_H__
 #define __MENU_VIEW_H__
+#include <core/cdroidefs.h>
 #include <string>
 
 namespace cdroid{
 class Drawable;
 class MenuBuilder;
 class MenuItemImpl;
-class MenuView {
+class CDROID_PUBLIC_API MenuView {
 public:
     class ItemView;
     virtual ~MenuView()=default;
@@ -45,7 +46,7 @@ public:
  * Minimal interface for a menu item view.  {@link #initialize(MenuItemImpl, int)} must be called
  * for the item to be functional.
  */
-class MenuView::ItemView {
+class CDROID_PUBLIC_API MenuView::ItemView {
 public:
     virtual ~ItemView()=default;
     /**

@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __JAPANESE_CALENDAR_H__
 #define __JAPANESE_CALENDAR_H__
+#include <core/cdroidefs.h>
 
 #include <core/gregoriancalendar.h>
 
 namespace cdroid {
 
-class JapaneseCalendar : public GregorianCalendar {
+class CDROID_PUBLIC_API JapaneseCalendar : public GregorianCalendar {
 public:
     JapaneseCalendar();
     JapaneseCalendar(int year, int month, int date);

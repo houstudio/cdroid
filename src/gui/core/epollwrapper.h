@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __IOEVENT_PROCESSER_H__
 #define __IOEVENT_PROCESSER_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -29,7 +30,7 @@
 #endif
 
 namespace cdroid{
-class IOEventProcessor{
+class CDROID_PUBLIC_API IOEventProcessor{
 protected:
     IOEventProcessor();
 public:

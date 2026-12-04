@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_IDLINGRESOURCE_H
 #define CDROID_ESPRESSO_IDLINGRESOURCE_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.IdlingResource — represents a resource that
@@ -23,7 +24,7 @@
 namespace cdroid {
 namespace espresso {
 
-class IdlingResource {
+class CDROID_PUBLIC_API IdlingResource {
 public:
     /** Called by Espresso on a background thread; keep it cheap. */
     class ResourceCallback {
@@ -48,7 +49,7 @@ public:
 using IdlingResourcePtr = std::shared_ptr<IdlingResource>;
 
 /** base.IdlingResourceRegistry — Espresso's REGISTRY (poll-based port). */
-class IdlingResourceRegistry {
+class CDROID_PUBLIC_API IdlingResourceRegistry {
 public:
     static IdlingResourceRegistry& getInstance();
 

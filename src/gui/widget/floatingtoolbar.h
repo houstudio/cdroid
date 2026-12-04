@@ -12,6 +12,7 @@
  *********************************************************************************/
 #ifndef __FLOATING_TOOLBAR_H__
 #define __FLOATING_TOOLBAR_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <functional>
 #include <vector>
@@ -23,7 +24,7 @@ class Window;
 class Menu;
 class FloatingToolbarPopup;
 
-class FloatingToolbar {
+class CDROID_PUBLIC_API FloatingToolbar {
 public:
     static constexpr const char* FLOATING_TOOLBAR_TAG = "floating_toolbar";
 

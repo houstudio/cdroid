@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __XMLBLOCK_H__
 #define __XMLBLOCK_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <memory>
@@ -28,7 +29,7 @@ namespace cdroid{
 
 // Port of android.content.res.XmlBlock: owns the binary-AXML bytes and their
 // ResXMLTree, and hands out parsers over them (XmlBlock.newParser()).
-class XmlBlock{
+class CDROID_PUBLIC_API XmlBlock{
 public:
     // AOSP XmlBlock(byte[] data). data: raw binary AXML bytes (first two
     // bytes 0x03 0x00 = RES_XML_TYPE).
@@ -57,7 +58,7 @@ private:
 // Port of android.content.res.XmlBlock.Parser — the binary-AXML pull parser.
 // Drives the ResXMLParser directly from next(), tracking event/depth state in
 // members (AOSP member shape, no event queue).
-class XmlBlock::Parser:public XmlPullParser{
+class CDROID_PUBLIC_API XmlBlock::Parser:public XmlPullParser{
 public:
     // AOSP's Parser(long parseState, XmlBlock block) is package-private; the
     // C++ shape takes block ownership (see XmlBlock::newParser).
@@ -80,6 +81,12 @@ public:
     // by downcasting to this concrete class). Typed, unlike the old base
     // void* seam. Null when the tree did not parse clean.
     const ResXMLTree* getResXMLTree()const;
+
+    // AOSP XmlBlock.Parser.getSourceResId(): the resource id this parser's
+    // bytes came from (0 for by-path/non-resource parsers). The id-based
+    // loader sets it; Resources.getAttributeSetSourceResId reads it.
+    uint32_t getSourceResId()const { return mSourceResId; }
+    void setSourceResId(uint32_t id) { mSourceResId = id; }
 
     // AOSP android.util.AttributeSet interface (index/id-based). The
     // using-declarations keep the name-keyed overloads visible (the (int)
@@ -131,6 +138,7 @@ private:
     int mEventDepth;
     int mDepth;
     int mEventType;
+    uint32_t mSourceResId = 0;
     std::string mName;
     std::string mText;
     int mLineNumber;

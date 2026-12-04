@@ -1,10 +1,12 @@
 #ifndef __RADIAL_TIMEPICKER_VIEW_H__
 #define __RADIAL_TIMEPICKER_VIEW_H__
+#include <core/cdroidefs.h>
 #include <array>
 #include <string>
 #include <vector>
 #include <view/view.h>
 #include <core/typeface.h>
+#include <utils/StrongPointer.h>   // sp<Typeface> mTypeface
 #include <core/attributeset.h>   // RefPtr
 #include <core/path.h>
 #include <text/paint.h>
@@ -13,7 +15,7 @@ namespace cdroid{
 
 class ColorStateList;
 
-class RadialTimePickerView:public View {
+class CDROID_PUBLIC_API RadialTimePickerView:public View {
 public:
     static constexpr int HOURS = 0;
     static constexpr int MINUTES = 1;
@@ -42,10 +44,11 @@ private:
     friend class Hours2Minutes;
 private:
     // Source number tables (filled once in initHoursAndMinutesText).
-    std::vector<std::string> mHours12Texts;
-    std::vector<std::string> mOuterHours24Texts;
-    std::vector<std::string> mInnerHours24Texts;
-    std::vector<std::string> mMinutesTexts;
+    // u16: pool-native, per-flip zero transcode
+    std::vector<std::u16string> mHours12Texts;
+    std::vector<std::u16string> mOuterHours24Texts;
+    std::vector<std::u16string> mInnerHours24Texts;
+    std::vector<std::u16string> mMinutesTexts;
 
     // Paint used only for text (shapes/colors are drawn straight to cairo).
     Paint mPaint[2];
@@ -53,7 +56,7 @@ private:
     int mCenterColor;
     int mBackgroundColor;
     class RadialPickerTouchHelper;
-    Typeface* mTypeface;
+    sp<Typeface> mTypeface;   // AOSP strong ref: setTypeface(f) keeps the face alive (Paint.h:76 seam note)
 
     RefPtr<ColorStateList> mTextColor[3];
     int mTextSize[3];
@@ -97,9 +100,10 @@ private:
     int mHalfwayDist;
     int mAmOrPm;
 
-    std::vector<std::string> mOuterTextHours;
-    std::vector<std::string> mInnerTextHours;
-    std::vector<std::string> mMinutesText;
+    // u16: pool-native, per-flip zero transcode
+    std::vector<std::u16string> mOuterTextHours;
+    std::vector<std::u16string> mInnerTextHours;
+    std::vector<std::u16string> mMinutesText;
 
     float mDisabledAlpha;
 
@@ -131,7 +135,7 @@ private:
     static void calculatePositions(Paint& paint, float radius, float xCenter, float yCenter,
         float textSize, float* x, float* y);
     void drawTextElements(Canvas& canvas, float textSize, Typeface* typeface,
-        ColorStateList* textColor,const std::vector<std::string>& texts, float* textX, float* textY,
+        ColorStateList* textColor,const std::vector<std::u16string>& texts, float* textX, float* textY,
         Paint& paint, int alpha, bool showActivated, int activatedDegrees, bool activatedOnly);
     int getDegreesFromXY(float x, float y, bool constrainOutside);
     bool getInnerCircleFromXY(float x, float y);
@@ -172,7 +176,7 @@ public:
     PointerIcon* onResolvePointerIcon(MotionEvent& event, int pointerIndex) override;
 };
 
-class RadialTimePickerView::RadialPickerTouchHelper:public ExploreByTouchHelper {
+class CDROID_PUBLIC_API RadialTimePickerView::RadialPickerTouchHelper:public ExploreByTouchHelper {
 private:
     Rect mTempRect;
 

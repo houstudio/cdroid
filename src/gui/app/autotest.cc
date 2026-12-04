@@ -8,6 +8,7 @@
 #include <core/windowmanager.h>
 #include <core/tokenizer.h>
 #include <widget/cdwindow.h>   // Window (createAccessibilityNodeInfo, TYPE_SYSTEM_WINDOW)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>   // R::id::accessibilityAction* (frozen framework ids)
 #include <view/accessibility/accessibilityevent.h>
 #include <view/accessibility/accessibilitynodeinfo.h>
@@ -610,8 +611,13 @@ void UiAutoTest::step() {
         bool cursorHit = false;
         auto cursorIt = mPageCursor.find(pageSig);
         if (cursorIt != mPageCursor.end()) {
-            idx = advancePastIdentity(mClickables, cursorIt->second);
-            cursorHit = (idx != SIZE_MAX);
+            const size_t advanced = advancePastIdentity(mClickables, cursorIt->second);
+            cursorHit = (advanced != SIZE_MAX);
+            if (cursorHit) idx = advanced;
+            // On a miss idx stays 0-based and the resume logic below (or the
+            // top) takes over — assigning SIZE_MAX through would reach
+            // mClickables.at(SIZE_MAX) and throw out_of_range, killing the
+            // posted step chain silently.
         }
         // Page fully swept (known page, cursor wrapped to the top) — leave it
         // (swipe/BACK, see exitCurrentPage) unless it is the app's root
@@ -621,6 +627,47 @@ void UiAutoTest::step() {
         // straight back out; mLastClicked too, or the resume-after anchor
         // would shortcut to the same wrap.
         if (cursorHit && idx == 0 && !isBottomApplicationWindow(mLastActiveWindow)) {
+            // Stagnation breaker: a full sweep of this page completed. Rapid
+            // repeats of the SAME page mean the cluster eats single exits
+            // (each popup close inside it resets the ladder above) — escalate.
+            auto& stall = mPageCycleStalls[pageSig];
+            const int64_t nowMs = SystemClock::uptimeMillis();
+            if (nowMs - stall.second > 60'000) stall.first = 0;  // fresh visit
+            stall.second = nowMs;
+            stall.first++;
+            if (stall.first > 6) {
+                LOGW("AUTOTEST page [%s] cycled %d times in 60s — cluster inescapable, "
+                     "stopping sweep (window %p)", pageSig.c_str(), stall.first - 1,
+                     (void*)mLastActiveWindow);
+                stop();
+                return;
+            }
+            if (stall.first > 3) {
+                // Escalate: TWO chained global BACKs — popup layer + one modal
+                // layer — one step apart, so stacked cluster windows peel in one
+                // escalation instead of one popup per exit round. The second
+                // BACK is only sent when the window still is not the app root,
+                // so a cluster exit stops before BACK ever reaches the root
+                // activity (BACK there ends the app).
+                LOGW("AUTOTEST page [%s] cycled %d times in 60s — escalating exit (BACK burst)",
+                     pageSig.c_str(), stall.first - 1);
+                mPageCursor.erase(pageSig);
+                mLastClickedValid = false;
+                UiAutomation::getInstance().performGlobalAction(
+                        AccessibilityService::GLOBAL_ACTION_BACK);
+                stepHandler().postDelayed([this]() {
+                    if (!mRunning) return;
+                    if (isBottomApplicationWindow(WindowManager::getInstance()
+                                    .getActiveApplicationWindow())) {
+                        step();  // already out of the cluster — resume normally
+                        return;
+                    }
+                    UiAutomation::getInstance().performGlobalAction(
+                            AccessibilityService::GLOBAL_ACTION_BACK);
+                    stepHandler().postDelayed([this]() { step(); }, mStepIntervalMs);
+                }, mStepIntervalMs);
+                return;
+            }
             if (mPageEscapeRounds >= 3) {
                 LOGW("AUTOTEST page exit failed %d rounds on window %p — stopping sweep",
                      mPageEscapeRounds, (void*)mLastActiveWindow);

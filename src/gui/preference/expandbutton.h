@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_EXPAND_BUTTON_H__
 #define __CDROID_PREFERENCE_EXPAND_BUTTON_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <preference/preference.h>
@@ -28,7 +29,7 @@ namespace cdroid {
  * preferences collapsed in a PreferenceGroup, and expands those preferences
  * into the group when tapped.
  */
-class ExpandButton final : public Preference {
+class CDROID_PUBLIC_API ExpandButton final : public Preference {
 public:
     ExpandButton(Context& context, const std::vector<Preference*>& collapsedPreferences,
             int64_t parentId);

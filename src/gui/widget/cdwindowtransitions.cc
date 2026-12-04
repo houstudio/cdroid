@@ -22,12 +22,16 @@
 // cdwindow.cc with the other window/decor concerns.
 #include <widget/cdwindow.h>
 #include <widget/activitytransitioncoordinator.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <cmath>   // lroundf (sub-pixel surface translation)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedvalue.h>
 #include <core/windowmanager.h>
 #include <core/graphdevice.h>
 #include <cairomm/surface.h>
+#include <sys/mman.h>
 #include <animation/animator.h>
 #include <animation/objectanimator.h>
 #include <animation/valueanimator.h>
@@ -43,21 +47,40 @@ namespace cdroid {
 using namespace cdroid::internal;
 
 // =====================================================================================
-//  Activity transitions (Window-level: setAlpha for Fade, setPos for Slide)
-//  CDROID's Window is the composition root, so only moving the Window itself (setPos) or setting
-//  its surface opacity (setAlpha) produces a visible whole-window transition; a content view's
-//  translationX cannot move the surface (composeSurfaces blits by getBound(), bypassing the View
-//  transform). Mirrors android.app.Activity transition API names; the implementation is NOT
-//  android.transition.Transition (content-level).
+//  Activity transitions (Window-level: setAlpha for Fade, setSurfaceTranslation for Slide)
+//  The window's decor RenderNode is the single transform state: compose reads
+//  translationX/Y from it and blits the surface at the resting frame + offset, so a
+//  WINDOW-level translation moves the whole surface while frame/a11y/input stay at rest
+//  (AOSP SurfaceControl semantics). Content-view translations are a different thing
+//  (view geometry). Mirrors android.app.Activity transition API names; the implementation
+//  is NOT android.transition.Transition (content-level).
 // =====================================================================================
 void Window::setEnterTransition(ActivityTransition* t) {
+    // Self-assignment guard (the Fragment setters' `!= t` idiom, fragment.cc):
+    // setEnterTransition(getEnterTransition()) would otherwise delete the
+    // argument's storage before assigning it back — a UAF the six raw slots'
+    // delete-then-own shape makes structurally possible.
+    if (mEnterTransition == t) return;
     delete mEnterTransition;
     mEnterTransition = t;
     if (t && t->getType() != ActivityTransition::Type::NONE) {
-        // The snap is a visual-only offset (snapEnterStart -> setSurfaceTranslation), so
-        // getLeft()/getTop() stay the resting position — no capture dance needed.
-        mPendingEnterAnim = true;
-        snapEnterStart(t);  // pre-snap to the start state before the first frame (no full-show flash)
+        /* AOSP Window.setEnterTransition is a LAZY field setter — the base
+         * body is empty (Window.java:2367; javadoc: "used to move Views into
+         * the initial Scene") and overrideActivityTransition "can be called
+         * at any time" with NO immediate visual effect on a visible activity
+         * (Activity.java:6904-6912). Same principle as applyWindowAnimationStyle
+         * below: a drawn window keeps its pixels; snap+arm only BEFORE the
+         * first draw, where the pending flag is consumed by the first
+         * traversal. On a drawn window the field simply takes effect on the
+         * next entry (recreate/relaunch). */
+        if (mAttachInfo == nullptr || mAttachInfo->mCanvas == nullptr) {
+            // The snap is a visual-only offset (snapEnterStart -> setSurfaceTranslation), so
+            // getLeft()/getTop() stay the resting position — no capture dance needed.
+            mPendingEnterAnim = true;
+            snapEnterStart(t);  // pre-snap to the start state before the first frame (no full-show flash)
+        } else {
+            mPendingEnterAnim = false;
+        }
     } else {
         // setEnterTransition(nullptr) / NONE must fully UNDO the previous install
         // (AOSP: "no enter transition" shows the window at rest). Without this,
@@ -71,6 +94,7 @@ void Window::setEnterTransition(ActivityTransition* t) {
 }
 
 void Window::setExitTransition(ActivityTransition* t){
+    if (mExitTransition == t) return;   // self-assign guard, see setEnterTransition
     delete mExitTransition;
     mExitTransition = t;
 }
@@ -82,10 +106,12 @@ void Window::clearEnterTransition() {
     setEnterTransition(nullptr);
 }
 void Window::setReturnTransition(ActivityTransition* t)  {
+    if (mReturnTransition == t) return;   // self-assign guard, see setEnterTransition
     delete mReturnTransition;
     mReturnTransition = t;
 }
 void Window::setReenterTransition(ActivityTransition* t) {
+    if (mReenterTransition == t) return;   // self-assign guard, see setEnterTransition
     delete mReenterTransition;
     mReenterTransition = t;
 }
@@ -111,6 +137,12 @@ void Window::setSharedElementEnter(Window* caller,
 // coordinator call into WindowManager) so the compositor-lifecycle reasoning stays with the
 // window that owns its teardown.
 void Window::retireFromCompositor() {
+    // Stash the AttachInfo FIRST: removeWindow's dispatchDetachedFromWindow
+    // nulls mAttachInfo, and the flight-end finishClose's own stash would
+    // then read nullptr and leak the whole AttachInfo group (see
+    // mDetachedInfo). Keep any live stash on a second retire (mAttachInfo is
+    // null by then — overwriting would drop the live one).
+    if (mAttachInfo) mDetachedInfo = mAttachInfo;
     WindowManager::getInstance().removeWindow(this);
 }
 
@@ -122,6 +154,7 @@ void Window::retireFromCompositor() {
 struct AnimSpec {
     ActivityTransition::Type type = ActivityTransition::Type::NONE;
     int slideEdge = 0;      // Gravity::LEFT/RIGHT/TOP/BOTTOM (SLIDE only)
+    float scaleFrom = 0.8f, scaleTo = 1.f;   // (SCALE only)
     // The translate child's own deltas+units: AOSP plays the resource's real
     // motion (popup_enter_material rises 20dp), never a full-offscreen edge
     // fly-in. Empty (authored=false) when the resource names no translate.
@@ -181,12 +214,14 @@ static AnimSpec extractAnimSpec(Animation* anim, bool enter) {
     int64_t duration = 0;
     TranslateAnimation* slide = nullptr;
     AlphaAnimation* fade = nullptr;
+    ScaleAnimation* scaleAnim = nullptr;
     for (Animation* a : parts) {
         if (a == nullptr) continue;
         duration = std::max<int64_t>(duration, a->getDuration());
         if (slide == nullptr) slide = dynamic_cast<TranslateAnimation*>(a);
         if (fade == nullptr && dynamic_cast<AlphaAnimation*>(a) != nullptr)
             fade = static_cast<AlphaAnimation*>(a);
+        if (scaleAnim == nullptr) scaleAnim = dynamic_cast<ScaleAnimation*>(a);
     }
     // The DOMINANT child (the translate that drives a SLIDE, the alpha that
     // drives a FADE) also lends its interpolator and startOffset — a
@@ -225,11 +260,19 @@ static AnimSpec extractAnimSpec(Animation* anim, bool enter) {
         spec.toX = {slide->toXType(), slide->toXValue(), true};
         spec.toY = {slide->toYType(), slide->toYValue(), true};
         spec.duration = duration > 0 ? duration : 300;
+    } else if (scaleAnim != nullptr) {
+        // Window-level scale is now expressible (compose-only RenderNode
+        // scale): the scale child drives a SCALE transition, with the paired
+        // alpha riding along — the classic grow_fade_in shape restored.
+        spec.type = ActivityTransition::Type::SCALE;
+        spec.scaleFrom = scaleAnim->getFromX();
+        spec.scaleTo   = scaleAnim->getToX();
+        spec.fadeAlong = fade != nullptr;
+        spec.duration = duration > 0 ? duration : 300;
     } else if (fade != nullptr) {
-        // A bare whole-surface fade is nearly imperceptible at the resource's own
-        // 150-220ms — the scale component it normally pairs with (the visible part of
-        // grow_fade_in) is not expressible window-level, so hold the fade long enough
-        // to read (window scaling is unsupported).
+        // A bare whole-surface fade is nearly imperceptible at the resource's
+        // own 150-220ms (the scale it normally pairs with is absent), so hold
+        // the fade long enough to read.
         constexpr int64_t MIN_FADE_DURATION_MS = 350;
         spec.type = ActivityTransition::Type::FADE;
         spec.duration = std::max<int64_t>(duration, MIN_FADE_DURATION_MS);
@@ -249,6 +292,11 @@ static ActivityTransition* transitionFromSpec(const AnimSpec& spec) {
         t->setFadeAlong(spec.fadeAlong);
         return t;
     }
+    if (spec.type == ActivityTransition::Type::SCALE) {
+        ActivityTransition* t = ActivityTransition::scale(spec.duration, spec.interpolator,
+                spec.startOffset, spec.scaleFrom, spec.scaleTo, spec.fadeAlong);
+        return t;
+    }
     return nullptr;
 }
 
@@ -263,11 +311,22 @@ struct ResolvedAnimStyle {
     int enterRes = 0, exitRes = 0;   // 0 = the style names no animation for that leg
     AnimSpec enter, exit;
 };
-// Key: theme identity << 32 | styleRes — the style query resolves through THIS
-// theme's resources, and in a multi-pak process two AssetManagers can mint the
-// same numeric 0x7f style id with different content; keying by styleRes alone
-// would cross-contaminate them. A dead theme's entries simply never hit again
-// (pointer compare only — no dereference, a few hundred stale bytes at most).
+// Key: AssetManager identity << 32 | styleRes — the style query resolves
+// through this theme's resources, and in a multi-pak process two
+// AssetManagers can mint the same numeric 0x7f style id with different
+// content; keying by styleRes alone would cross-contaminate them. Identity
+// is the pak-level AssetManager (Theme::getAssets — pointer compare only,
+// no engine dereference), NOT the theme engine: every window/dialog wraps
+// a fresh ContextThemeWrapper whose first getTheme() mints a brand-new
+// engine, so an engine-addressed key never repeats — every fill re-cloned
+// its interpolators and stranded one dead-theme entry. The AssetManager
+// key bounds the table to (pak, style) pairs. PREMISE, audited in-tree
+// (the windowAnimationStyle targets, cf. the interpolator id cache in
+// animationutils.h): they reference only literal @anim/@interpolator
+// resources — zero ?attr — so an entry is theme-independent within one
+// pak. If a window animation style ever introduces ?attr, this keying
+// serves cross-theme bleed and must be reverted or folded into the
+// interpolator-ownership rework.
 // The interpolator clones are owned by the cache (AnimSpec's contract above);
 // the map's own static destruction frees the nodes but not the raw-pointer
 // members — reap them here so process exit leaves nothing behind (valgrind
@@ -293,8 +352,9 @@ void Window::applyWindowAnimationStyle(int styleRes) {
     // Resolve through the per-(theme,styleId) cache — every popup show passes
     // here with the same dropdown style, and only the FIRST visit pays the style
     // query + the two AnimationUtils::loadAnimation extraction trees. The theme
-    // identity is its engine handle (the themed-cache key convention, resources.h).
-    const uint64_t cacheKey = ((uint64_t)(uintptr_t)mContext->getTheme()._engineHandle() << 32)
+    // identity is its AssetManager (pak-level via Theme::getAssets; an engine
+    // handle is unique per window's ContextThemeWrapper and would never re-hit).
+    const uint64_t cacheKey = ((uint64_t)(uintptr_t)mContext->getTheme().getAssets() << 32)
                             ^ (uint32_t)styleRes;
     ResolvedAnimStyle& rs = sAnimStyleCache[cacheKey];
     if (!rs.resolved) {
@@ -325,6 +385,10 @@ void Window::applyWindowAnimationStyle(int styleRes) {
     // keeps its pixels; recreate() replays via a fresh window.
     auto enterT = transitionFromSpec(rs.enter);
     if (enterT != nullptr) {
+        // No self-assign guard needed: transitionFromSpec news a FRESH object
+        // every pass, so it can never equal the slot's current content (the
+        // guard exists on the PUBLIC setters only, where the app can hand the
+        // getter's borrow straight back).
         delete mEnterTransition;
         mEnterTransition = enterT;
         if (mAttachInfo == nullptr || mAttachInfo->mCanvas == nullptr) {
@@ -342,6 +406,7 @@ void Window::applyWindowAnimationStyle(int styleRes) {
     // deliberately keeps whatever is installed — the legacy sync-dismiss flavor).
     auto exitT = mWindowExitAnimationsEnabled ? transitionFromSpec(rs.exit) : nullptr;
     if (exitT != nullptr) {
+        // Fresh factory object, see the enter leg — no self-assign shape here.
         delete mExitTransition;
         mExitTransition = exitT;
     } else if (mWindowExitAnimationsEnabled) {
@@ -369,29 +434,31 @@ void Window::startEnterAnimation() {
 }
 
 GraphDevice::GhostLayer* Window::captureGhost() {
-    // Snapshot the window's own surface — the same ImageSurface composeSurfaces
-    // blits from. The compose-time translation is NOT baked into the pixels
-    // (it is compose-side), so the ghost carries dx/dy separately, starting
-    // from any in-flight enter offset to continue from what is on screen now.
+    // ZERO-COPY ghost: adopt the window's own GFX surface (the same pixels
+    // composeSurfaces blits from — final, pool-backed, GE-reachable) instead
+    // of snapshotting. The compose-time translation is NOT baked into the
+    // pixels (it is compose-side), so the ghost carries dx/dy separately,
+    // starting from any in-flight enter offset to continue from what is on
+    // screen now. Embedded memory math: the old snapshot path copied up to
+    // 2x2.4MB per exit (cairo twin + hw twin); adoption copies NOTHING and
+    // the pool slot returns to the pool at animation end.
     if (mAttachInfo == nullptr || mAttachInfo->mCanvas == nullptr) return nullptr;
-    Cairo::RefPtr<Cairo::ImageSurface> snap = Cairo::ImageSurface::create(
-            Cairo::Surface::Format::ARGB32, getWidth(), getHeight());
-    Cairo::RefPtr<Cairo::Context> ctx = Cairo::Context::create(snap);
-    ctx->set_source(mAttachInfo->mCanvas->get_target(), 0, 0);
-    ctx->set_operator(Cairo::Context::Operator::SOURCE);
-    ctx->paint();
-    GraphDevice::GhostLayer* g = GraphDevice::getInstance().addGhost(snap, getBound());
-    g->dx = mSurfaceDx;
-    g->dy = mSurfaceDy;
+    GraphDevice::GhostLayer* g = GraphDevice::getInstance().adoptGhost(
+            mAttachInfo->mCanvas->detachSurface(), mWindowFrame);
+    if (g == nullptr) return nullptr;
+    g->dx = getTranslationX();
+    g->dy = getTranslationY();
+    g->sx = getScaleX();
+    g->sy = getScaleY();
     // Carry the in-flight enter fade too: dismiss during a FADE enter leaves the
     // window's alpha mid-flight (the canceled animator's end listener only resets
     // the surface translation), so the ghost must CONTINUE from the on-screen
-    // opacity — its snapshot holds full-content pixels, a fresh alpha=1 ghost
-    // would pop the frame bright before fading out.
+    // opacity — its pixels hold full content, a fresh alpha=1 ghost would pop
+    // the frame bright before fading out.
     g->alpha = getAlpha();
-    if (mSurfaceDx != 0 || mSurfaceDy != 0) {
-        g->lastRect = getBound();
-        g->lastRect.offset(mSurfaceDx, mSurfaceDy);
+    if (getTranslationX() != 0 || getTranslationY() != 0) {
+        g->lastRect = mWindowFrame;
+        g->lastRect.offset((int)lroundf(getTranslationX()), (int)lroundf(getTranslationY()));
     }
     return g;
 }
@@ -420,12 +487,38 @@ void Window::startGhostExit(ActivityTransition* t) {
         GraphDevice::getInstance().removeGhost(ghost);  // frees the animator too
     };
     if (t->getType() == ActivityTransition::Type::FADE) {
-        // Start from the ghost's inherited alpha (mid-fade dismiss continuity).
+        // Start from the ghost's inherited alpha (mid-fade dismiss continuity):
+        // ease inherited -> 0, like the SCALE/SLIDE branches' startAlpha*(1-f)
+        // — a bare (1-f) pops the first frame back to ~1.0 and discards it.
+        const float startAlpha = ghost->alpha;
         ValueAnimator* anim = ValueAnimator::ofFloat(
-                std::vector<float>{ghost->alpha, 0.f});
+                std::vector<float>{startAlpha, 0.f});
         wireTransitionAnimator(anim, t, endListener);
-        anim->addUpdateListener([ghost](ValueAnimator& a) {
-            ghost->alpha = 1.f - a.getAnimatedFraction();
+        anim->addUpdateListener([ghost, startAlpha](ValueAnimator& a) {
+            ghost->alpha = startAlpha * (1.f - a.getAnimatedFraction());
+            GraphDevice::getInstance().composeGhosts();
+        });
+        ghost->animator = anim;
+        anim->start();
+    } else if (t->getType() == ActivityTransition::Type::SCALE) {
+        // Scale the snapshot down toward the window center (AOSP recents
+        // close flavor); starts from the inherited scale for mid-scale
+        // dismiss continuity, fadesAlong eases the paired alpha to 0.
+        const float from = ghost->sx;
+        const float startAlpha = ghost->alpha;
+        const bool fades = t->fadesAlong();
+        /* Copy scaleTo BEFORE the lambda: the ghost animator outlives the
+         * window (by design), but t (ActivityTransition) dies with it —
+         * a raw t capture reads freed memory every frame (vg: UAF, 8 bytes
+         * into a 96B freed block). Same discipline as from/startAlpha/fades. */
+        const float to = t->scaleTo();
+        ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{from, to});
+        wireTransitionAnimator(anim, t, endListener);
+        anim->addUpdateListener([ghost, from, to, startAlpha, fades](ValueAnimator& a) {
+            const float f = a.getAnimatedFraction();
+            const float s = from + (to - from) * f;
+            ghost->sx = ghost->sy = s;
+            if (fades) ghost->alpha = startAlpha * (1.f - f);
             GraphDevice::getInstance().composeGhosts();
         });
         ghost->animator = anim;
@@ -433,7 +526,7 @@ void Window::startGhostExit(ActivityTransition* t) {
     } else {  // SLIDE — translate the snapshot out toward the exit edge.
         int endX, endY;
         slideOffset(t, false, ghost->bounds.width, ghost->bounds.height, endX, endY);
-        const int startX = ghost->dx, startY = ghost->dy;
+        const float startX = ghost->dx, startY = ghost->dy;
         // Mid-fade continuity for the resource's paired alpha (popup_exit_
         // material fades out while it sinks): the ghost starts from whatever
         // alpha an interrupted fade left and eases to 0 with the slide.
@@ -443,8 +536,8 @@ void Window::startGhostExit(ActivityTransition* t) {
         wireTransitionAnimator(anim, t, endListener);
         anim->addUpdateListener([ghost, startX, startY, endX, endY, startAlpha, fades](ValueAnimator& a) {
             const float f = a.getAnimatedFraction();
-            ghost->dx = (int)(startX + (endX - startX) * f);
-            ghost->dy = (int)(startY + (endY - startY) * f);
+            ghost->dx = startX + (endX - startX) * f;   // sub-pixel (window RenderNode translationX)
+            ghost->dy = startY + (endY - startY) * f;
             if (fades) ghost->alpha = startAlpha * (1.f - f);
             GraphDevice::getInstance().composeGhosts();
         });
@@ -513,7 +606,14 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
     cancelTransitionAnimator();
     mInTransition = true;
     Animator::AnimatorListener endListener;
-    endListener.onAnimationEnd = [this, onEnd, enter, t](Animator&, bool) {
+    // Capture fades BY VALUE: the swap paths (setEnterTransition / setExitTransition /
+    // applyWindowAnimationStyle) delete the ActivityTransition without canceling this
+    // animator, so a raw t here dangles for the listener's whole lifetime — valgrind
+    // caught the end-listener reading freed memory at t->fadesAlong() when the enter
+    // transition was swapped mid-animation. Same idiom as the SLIDE update listener
+    // below (fades frozen at wire time).
+    const bool endFades = t->fadesAlong();
+    endListener.onAnimationEnd = [this, onEnd, enter, endFades](Animator&, bool) {
         if (mDestroyed) return;  // ~Window is tearing us down — don't run finishClose / replace
         mInTransition = false;
         // Identity landing (AOSP onAnimationFinished commits the final surface transaction):
@@ -521,7 +621,8 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
         // is removed/hidden right after, and an interrupted exit's re-enter lands here anyway.
         if (enter) {
             setSurfaceTranslation(0, 0);
-            if (t->fadesAlong()) setAlpha(1.f);
+            setSurfaceScale(1.f, 1.f);
+            if (endFades) setAlpha(1.f);
         }
         if (onEnd) onEnd();
         // The animator is NOT deleted here (delete-in-end-callback). It stays in
@@ -536,6 +637,25 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
             std::vector<float>{enter ? 0.f : 1.f, enter ? 1.f : 0.f});
         wireTransitionAnimator(anim, t, endListener);
         mCurrentTransitionAnimator = anim;
+        anim->start();
+    } else if (t->getType() == ActivityTransition::Type::SCALE) {
+        // Compose-only scale about the window center (RenderNode scaleX/Y):
+        // enter ramps from->1 (AOSP scale-up), exit 1->to. fadesAlong runs
+        // the resource's alpha child in parallel (the classic grow_fade_in
+        // pairing that extractAnimSpec used to drop).
+        const float from = enter ? t->scaleFrom() : 1.f;
+        const float to   = enter ? 1.f : t->scaleTo();
+        ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{from, to});
+        wireTransitionAnimator(anim, t, endListener);
+        const bool fades = t->fadesAlong();
+        anim->addUpdateListener([this, from, to, fades, enter](ValueAnimator& a) {
+            const float f = a.getAnimatedFraction();
+            const float s = from + (to - from) * f;
+            setSurfaceScale(s, s);
+            if (fades) setAlpha(enter ? f : 1.f - f);
+        });
+        mCurrentTransitionAnimator = anim;
+        if (enter) setSurfaceScale(t->scaleFrom(), t->scaleFrom());
         anim->start();
     } else { // SLIDE — animate the compose-time visual translation only. The real frame stays
              // at the resting position (getLeft()/getTop() are ALWAYS the rest — no capture),
@@ -557,8 +677,10 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
         const bool fades = t->fadesAlong();
         anim->addUpdateListener([this, startX, startY, endX, endY, fades, enter](ValueAnimator& a) {
             const float f = a.getAnimatedFraction();
-            setSurfaceTranslation((int)(startX + (endX - startX) * f),
-                                  (int)(startY + (endY - startY) * f));
+            // No int truncation: the blit path carries sub-pixel (the dialog
+            // "jitter" was the truncated tail sticking then jumping 1px).
+            setSurfaceTranslation(startX + (endX - startX) * f,
+                                  startY + (endY - startY) * f);
             if (fades) setAlpha(enter ? f : 1.f - f);   // the resource's alpha child, in parallel
         });
         mCurrentTransitionAnimator = anim;

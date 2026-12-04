@@ -16,11 +16,14 @@
 //#include <cdroid.h>
 #include <core/app.h>
 #include <content/contextthemewrapper.h>
-#include <core/intent.h>
-#include <core/componentname.h>
+#include <content/intent.h>
+#include <content/componentname.h>
 #include <widget/cdwindow.h>
+#include <menu/contextmenubuilder.h>  // ~Window: owned mContextMenu
+#include <menu/menudialoghelper.h>    // ~Window: mContextMenuHelper (dismiss only)
 #include <widget/actionbar.h>
 #include <widget/activitytransitioncoordinator.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <menu/menuinflater.h>
 #include <view/accessibility/accessibilitymanager.h>
@@ -33,6 +36,7 @@
 #include <core/windowmanager.h>
 #include <animation/animator.h>
 #include <porting/cdlog.h>
+#include <cmath>   // lroundf (sub-pixel surface translation)
 #include <porting/cdgraph.h>
 
 using namespace Cairo;
@@ -57,6 +61,8 @@ Window::Window(Context*ctx,const AttributeSet*atts)
     loadThemeWindowAnimations();
     loadThemeWindowBackground();
     loadThemeCloseOnTouchOutside();
+    loadThemeFloating();
+    loadThemeDim();
     loadThemeSwipeToDismiss();
 }
 
@@ -90,6 +96,51 @@ void Window::loadThemeCloseOnTouchOutside() {
     auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
     if (!ta) return;
     setCloseOnTouchOutsideIfNotSet(ta->getBoolean(0, false));
+}
+
+bool Window::isOpaqueWindow() const {
+    /* See the header note: the honesty of Drawable::getOpacity() is the
+     * foundation (user-verified); floating windows are excluded because
+     * their wrap-content frame has uncovered (transparent) margins by
+     * construction. */
+    if (mIsFloating) return false;
+    const Drawable* bg = getBackground();
+    return bg != nullptr && bg->getOpacity() == OPAQUE;   /* PixelFormat, cdroid namespace */
+}
+
+void Window::loadThemeFloating() {
+    // AOSP PhoneWindow.generateLayout (PhoneWindow.java:2705-2710): themed
+    // windowIsFloating=true marks a floating window (dialogs). The WMS never
+    // treats a floating window as OCCLUDING the windows behind it — the
+    // fullscreen-decor dialog must not stop its host (ActivityStack stops an
+    // activity only when truly covered), or DialogFragment.onStop -> hide()
+    // blinds the just-shown dialog.
+    if (mContext == nullptr) return;
+    static const uint32_t attrs[] = {R::attr::windowIsFloating, 0};
+    auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
+    if (!ta) return;
+    mIsFloating = ta->getBoolean(0, false);
+}
+
+void Window::loadThemeDim() {
+    // AOSP PhoneWindow.generateLayout (PhoneWindow.java:2549-2560): the
+    // backgroundDimEnabled boolean's DEFAULT is mIsFloating — "All dialogs
+    // should have the window dimmed" — so floating windows dim unless the
+    // theme opts out (toasts/panels set backgroundDimEnabled=false). The
+    // flag + amount land in the window attributes; the compositor's DimLayer
+    // seat consumes them (GraphDevice::composeSurfaces). Must run after
+    // loadThemeFloating (the default reads its result).
+    if (mContext == nullptr) return;
+    static const uint32_t attrs[] = {R::attr::backgroundDimEnabled,
+                                     R::attr::backgroundDimAmount, 0};
+    auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
+    if (!ta) return;
+    if (ta->getBoolean(0, mIsFloating)) {
+        mWindowAttributes.flags |= WindowManager::LayoutParams::FLAG_DIM_BEHIND;
+        mWindowAttributes.dimAmount = ta->getFloat(1, 0.5f);
+        LOGD("window %p dim: floating=%d -> FLAG_DIM_BEHIND amount=%.2f",
+             this, (int)mIsFloating, mWindowAttributes.dimAmount);
+    }
 }
 
 Window::Window(int x,int y,int width,int height,int type)
@@ -134,17 +185,52 @@ Window::Window(Context*ctx,int x,int y,int width,int height,int type, bool theme
     }
     Point size;
     WindowManager::getInstance().getDefaultDisplay().getSize(size);
-    if(width<0)  width = size.x;
-    if(height<0) height= size.y;
+    /* AOSP WindowManager.LayoutParams.x/y are offsets within the window's
+     * containing frame, and negative (FILL) sizes resolve to that frame
+     * (WindowState.computeFrame). Application-layer windows place against the
+     * registered content frame (display minus system decor — see
+     * WindowManager::setContentFrame); UNREGISTERED = the full display at
+     * (0,0), the historical behavior every app/sample keeps, bit-identical.
+     * System-layer windows (IME, status bar) keep the raw display: AOSP
+     * places them by their own policy against the display — the IME docks
+     * display-wide regardless of decor (gui_test's keyboard exception), and
+     * the harness's status-bar pane IS the decor. Popups overwrites their
+     * ctor seed later via invokePopup's absolute moveWindow, so the
+     * relocation never fights the anchor math. */
+    if (window_type < TYPE_SYSTEM_WINDOW) {
+        const Rect cf = WindowManager::getInstance().getContentFrame();
+        if(width<0)  width = cf.width;
+        if(height<0) height= cf.height;
+        x += cf.left;
+        y += cf.top;
+    } else {
+        if(width<0)  width = size.x;
+        if(height<0) height= size.y;
+    }
     mWindowAttributes.x = x;
     mWindowAttributes.y = y;
     // initWindow() already mirrors window_type into LayoutParams.type for
     // every ctor (the compositor layers on it) — no second write needed here.
     mWindowAttributes.width  = width;
     mWindowAttributes.height = height;
-    setFrame(x, y, width, height);
+    /* Seed both records: the frame carries the ctor position (first writer
+     * is the ctor seed, every later one is WindowManager::moveWindow); the
+     * View rect is the root view's own, window-local (0,0,w,h). */
+    mWindowFrame.set(x, y, width, height);
+    setFrame(0, 0, width, height);
     mPendingRgn->do_union({0,0,width,height});
     WindowManager::getInstance().addWindow(this);
+    /* The ctor seed must ALSO sync AttachInfo.mWindowLeft/Top (AFTER
+     * addWindow — it creates the AttachInfo): moveWindow does that for
+     * every later move, but the seed path used to leave them at (0,0), so
+     * views created in an off-origin window (the content-frame harness:
+     * stage at cf.left) reported window-local coords as their screen
+     * position — every getLocationOnScreen/getBoundsOnScreen/popup-anchor
+     * read was short by the frame origin. */
+    if (mAttachInfo != nullptr) {
+        mAttachInfo->mWindowLeft = x;
+        mAttachInfo->mWindowTop = y;
+    }
     mAttachInfo->mPlaySoundEffect = std::bind(&Window::playSoundImpl,this,std::placeholders::_1);
     // Theme dressing (windowAnimationStyle pair AND windowBackground/fallback) —
     // AOSP's generateLayout belongs to app/activity windows; popup decors and
@@ -154,6 +240,8 @@ Window::Window(Context*ctx,int x,int y,int width,int height,int type, bool theme
     if (themeWindowAnimations) {
         loadThemeWindowAnimations();
         loadThemeWindowBackground();
+        loadThemeFloating();
+        loadThemeDim();
         loadThemeSwipeToDismiss();
     }
 }
@@ -163,6 +251,10 @@ void Window::initWindow(){
     mAccessibilityManager =&AccessibilityManager::getInstance(mContext);
     mSendWindowContentChangedAccessibilityEvent = nullptr;
     mPendingRgn = Cairo::Region::create();
+    /* The root-view damage accumulator (ViewGroup::mInvalidRgn, lazily null
+     * on non-root groups): a window IS its tree's root, and
+     * View::invalidateInternal's root fast path writes it unconditionally. */
+    mInvalidRgn = Cairo::Region::create();
     // window_type is member-initialized before initWindow() runs; mirror it into
     // the window attributes (AOSP keeps type only on LayoutParams — CDROID's
     // compositor layering reads Window::window_type, so the two stay in sync).
@@ -171,11 +263,34 @@ void Window::initWindow(){
     mActionMode = nullptr;
     mMenuInflater = nullptr;
     setBackground(nullptr);
-    setLayoutDirection(View::LAYOUT_DIRECTION_LTR);
-    setTextDirection(View::TEXT_DIRECTION_LTR);
+    /* AOSP Window sets NEITHER direction: a view that leaves
+     * layoutDirection at INHERIT resolves at the root from the LOCALE
+     * (getLayoutDirectionFromLocale) - ar/he mirrors, everything else LTR.
+     * The old forced LTR locked the whole tree against RTL locales. Same
+     * disease as the setTextDirection(LTR) line removed this morning.
+     * The Window (the tree root, AOSP's ViewRootImpl role) adopts LOCALE as
+     * its raw direction so the INHERIT chain always has a resolvable root. */
+    setRawLayoutDirection(View::LAYOUT_DIRECTION_LOCALE);
+    /* AOSP Window/PhoneWindow never force a text direction - a view that
+     * leaves it at INHERIT resolves FIRST_STRONG at the root. The old
+     * forced LTR(3) poisoned the whole inheritance chain: every plain
+     * TextView resolved textDirection=LTR and Arabic/Hebrew paragraphs
+     * laid out fixed-LTR (runs flipped inside an LTR paragraph - found by
+     * CTS GetOffsetForPositionMultiLineRtl). */
+
     setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
-    setFocusable(true);
-    setKeyboardNavigationCluster(true);
+    // NOT setFocusable(true): AOSP DecorView is a plain FrameLayout and never
+    // makes itself focusable (DecorView.java has no setFocusable call). A
+    // focusable root hijacks every rootViewRequestFocus()/restoreDefaultFocus()
+    // fallback (View.java:8596 rootViewRequestFocus, ViewRootImpl.java:7328
+    // leaveTouchMode) — when nothing in the tree can take focus those must
+    // find NOBODY, but a focusable window swallowed the grant (root
+    // findFocus() returning the window instead of null).
+    // NOT a keyboard-navigation cluster: AOSP PhoneWindow/ViewRootImpl never
+    // self-declares. With this set, ViewGroup::addKeyboardNavigationClusters
+    // took the "no groups inside a group" early-return and the window was
+    // the ONLY collected cluster - real clusters in the tree never entered
+    // the list and cluster search always resolved to the window.
     mA11yListenerAlive = std::make_shared<bool>(true);
     // Shared-element liveness token: other windows' return flights weak_ptr-watch it to see
     // this window die without dereferencing it (see ActivityTransitionCoordinator).
@@ -200,6 +315,16 @@ void Window::initWindow(){
 }
 
 Window::~Window(){
+    // Context menu teardown: dismiss the helper (no-op once closed; an
+    // already-closed helper has posted its own deletion and never touches
+    // the window), then free the reused builder. Order matters at process
+    // teardown — the helper's posted self-delete must not deref anything
+    // of ours, and it doesn't (it deletes only the dialog and itself).
+    if (mContextMenuHelper != nullptr) {
+        mContextMenuHelper->dismiss();
+    }
+    delete mContextMenu;
+    mContextMenu = nullptr;
     *mA11yListenerAlive = false;  // detach the manager's state listener
     // Unregister the exact functor (the member copy aliases the stored entry) —
     // previously only the alive-flag dropped, leaking one dead closure per
@@ -219,6 +344,10 @@ Window::~Window(){
         mSendWindowContentChangedAccessibilityEvent->removeCallbacks();
     }
     delete mSendWindowContentChangedAccessibilityEvent;
+    /* Null after delete: a child attached past this point (direct window
+     * destruction without the finishClose cascade) dispatches detach, which
+     * calls dropPendingA11ySource on this member. */
+    mSendWindowContentChangedAccessibilityEvent = nullptr;
     if (mAccessibilityFocusedVirtualView != nullptr) {
         // The host View dies with the tree; the node is ours — return it to
         // the a11y node pool (recycle, not a bare delete: pool bookkeeping).
@@ -226,12 +355,7 @@ Window::~Window(){
     }
     mDestroyed = true;  // the transition end-callback skips finishClose during teardown
     cancelTransitionAnimator();
-    if (mSwipeBackAnimator != nullptr) {
-        ValueAnimator* a = mSwipeBackAnimator;
-        mSwipeBackAnimator = nullptr;
-        a->cancel();
-        delete a;
-    }
+    cancelSwipeBackAnimator();
     delete mSwipeDismissDetector;
     // Shared-element coordinator: its dtor cancels its animator safely (own mTornDown guard)
     // and returns any ghosts still parked in the caller's overlay. Runs while this window's
@@ -273,6 +397,8 @@ void Window::setTheme(int resid){
     loadThemeWindowAnimations();
     loadThemeWindowBackground();
     loadThemeCloseOnTouchOutside();
+    loadThemeFloating();
+    loadThemeDim();
     loadThemeSwipeToDismiss();
 }
 
@@ -304,7 +430,12 @@ void Window::recreate(){
     }
     const std::string name = mActivityName;
     close();   // posts removeWindow + onDestroy + delete (async, transition-aware)
-    Intent intent("");
+    // AOSP ActivityThread.relaunchActivity redelivers the activity's ORIGINAL
+    // intent (plus saved state): the relaunched instance resumes where the
+    // user was, not at the bare launcher entry. A fresh empty intent here
+    // dropped the launch extras (e.g. a start-screen argument) and dumped
+    // every locale-switch recreate onto the root screen.
+    Intent intent = getIntent();
     intent.setComponent(ComponentName("", name));
     // Dispatch through the window's own context (AOSP View/Window route
     // startActivity via getContext(); App's override resolves the activity).
@@ -323,6 +454,11 @@ View* Window::getCommonPredecessor(View* first, View* second){
     for (View* v = second; v != nullptr; v = v->mParent)
         if (seen.count(v)) return v;
     return nullptr;
+}
+
+void Window::dropPendingA11ySource(View* view) {
+    if (mSendWindowContentChangedAccessibilityEvent != nullptr)
+        mSendWindowContentChangedAccessibilityEvent->dropDetachedSource(view);
 }
 
 void Window::postSendWindowContentChangedCallback(View*source,int changeType){
@@ -381,12 +517,20 @@ void Window::requestTransitionStart(LayoutTransition* /*transition*/){
     // — the old pending-vector accumulator this override fed was write-only).
 }
 
-void Window::setText(const std::string&txt){
+void Window::setText(const std::u16string&txt){
     mText=txt;
 }
 
-const std::string Window::getText()const{
+void Window::setText(const std::string&txt){
+    mText=TextUtils::utf8_utf16(txt);   // boundary conversion
+}
+
+const std::u16string Window::getTextU16()const{
     return mText;
+}
+
+const std::string Window::getText()const{
+    return TextUtils::utf16_utf8(mText);   // boundary conversion
 }
 
 void Window::bringToFront(){
@@ -422,7 +566,7 @@ void Window::handleWindowContentChangedEvent(AccessibilityEvent& event){
         return;
     }
 
-    const long eventSourceNodeId = event.getSourceNodeId();
+    const int64_t eventSourceNodeId = event.getSourceNodeId();
     const int changedViewId = AccessibilityNodeInfo::getAccessibilityViewId(eventSourceNodeId);
 
     // Search up the tree for subtree containment.
@@ -442,7 +586,7 @@ void Window::handleWindowContentChangedEvent(AccessibilityEvent& event){
         return;
     }
 
-    const long focusedSourceNodeId = mAccessibilityFocusedVirtualView->getSourceNodeId();
+    const int64_t focusedSourceNodeId = mAccessibilityFocusedVirtualView->getSourceNodeId();
     int focusedChildId = AccessibilityNodeInfo::getVirtualDescendantId(focusedSourceNodeId);
 
     // Refresh the node for the focused virtual view.
@@ -476,7 +620,7 @@ bool Window::requestSendAccessibilityEvent(View* child, AccessibilityEvent& even
     // Intercept accessibility focus events fired by virtual nodes to keep
     // track of accessibility focus position in such nodes.
     const int eventType = event.getEventType();
-    long sourceNodeId =-1;
+    int64_t sourceNodeId =-1;
     int accessibilityViewId =-1;
     View*source = nullptr;
     switch (eventType) {
@@ -569,8 +713,8 @@ void Window::setAccessibilityFocus(View* view, AccessibilityNodeInfo* node){
 }
 
 bool Window::ensureTouchMode(bool inTouchMode) {
-    LOGD("ensureTouchMode( %d), current touch mode is ",inTouchMode, mAttachInfo->mInTouchMode);
     if (mAttachInfo->mInTouchMode == inTouchMode) return false;
+    LOGD("ensureTouchMode( %d), current touch mode is %d",inTouchMode, mAttachInfo->mInTouchMode);
     // tell the window manager
     /*try {
         IWindowManager windowManager = WindowManagerGlobal.getWindowManagerService();
@@ -608,6 +752,79 @@ ViewGroup*Window::findAncestorToTakeFocusInTouchMode(View* focused) {
         }
     }
     return nullptr;
+}
+
+bool Window::dispatchPointerEvent(MotionEvent& event) {
+    // AOSP ViewRootImpl.processPointerEvent (ViewRootImpl.java:7893-7897):
+    // "Enter touch mode on down or scroll from any type of a device." The
+    // entry runs on the RECEIVING window before the tree sees the event
+    // (never a bare mInTouchMode write — ensureTouchMode also runs the
+    // focus bookkeeping). The port's Window is its own ViewRoot, so this
+    // override is the ViewRoot input stage; WindowManager::onMotion delivers
+    // here, and window-directed injections (tests) get the same entry.
+    const int action = event.getAction();
+    if (action == MotionEvent::ACTION_DOWN || action == MotionEvent::ACTION_SCROLL) {
+        ensureTouchMode(true);
+    }
+    maybeUpdatePointerIcon(event);
+    return View::dispatchPointerEvent(event);
+}
+
+/* AOSP ViewRootImpl.maybeUpdatePointerIcon (ViewRootImpl.java:8270-8296):
+ * single-pointer mouse hovers resolve the hovered view's icon via
+ * updatePointerIcon (the tree walk ViewGroup::onResolvePointerIcon performs);
+ * HOVER_EXIT only resets the cached icon. The stylus arm
+ * (mIsStylusPointerEnabled/HandwritingInitiator) is not ported. */
+void Window::maybeUpdatePointerIcon(MotionEvent& event) {
+    if (event.getPointerCount() != 1) return;
+    const int action = event.getAction();
+    if ((event.getSource() & InputDevice::SOURCE_MOUSE) != InputDevice::SOURCE_MOUSE
+            && !event.isHoverEvent()) {
+        return;
+    }
+    if (action == MotionEvent::ACTION_HOVER_ENTER || action == MotionEvent::ACTION_HOVER_EXIT) {
+        mResolvedPointerIcon = nullptr;   // reset on enter/exit (AOSP comment)
+    }
+    if (action != MotionEvent::ACTION_HOVER_EXIT) {
+        updatePointerIcon(event);
+    }
+}
+
+/* AOSP ViewRootImpl.updatePointerIcon (ViewRootImpl.java:8366). */
+bool Window::updatePointerIcon(MotionEvent& event) {
+    const float x = event.getX();
+    const float y = event.getY();
+    if (x < 0 || x >= getWidth() || y < 0 || y >= getHeight()) return false;
+    PointerIcon* pointerIcon = onResolvePointerIcon(event, 0);
+    if (pointerIcon == nullptr) {
+        pointerIcon = PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_NOT_SPECIFIED);
+    }
+    if (mResolvedPointerIcon == pointerIcon) return true;
+    mResolvedPointerIcon = pointerIcon;
+    return true;
+}
+
+void Window::focusableViewAvailable(View* v) {
+    // AOSP ViewRootImpl.focusableViewAvailable (ViewRootImpl.java:6546-6566).
+    // sAlwaysAssignFocus (targetSdk < P) is not carried: the port targets
+    // modern semantics only.
+    if (mAttachInfo == nullptr) return;
+    if (!hasFocus()) {   // !mView.hasFocus()
+        if (!mAttachInfo->mInTouchMode) {
+            v->requestFocus();
+        }
+    } else {
+        // the one case where will transfer focus away from the current one
+        // is if the current view is a view group that prefers to give focus
+        // to its children first AND the view is a descendant of it.
+        View* focused = findFocus();
+        if (ViewGroup* group = dynamic_cast<ViewGroup*>(focused)) {
+            if (group->getDescendantFocusability() == ViewGroup::FOCUS_AFTER_DESCENDANTS
+                    && ViewGroup::isViewDescendantOf(v, group)) {
+                v->requestFocus();
+            }
+        }
+    }
 }
 
 bool Window::enterTouchMode() {
@@ -657,16 +874,62 @@ bool Window::leaveTouchMode() {
 }
 
 void Window::draw(){
-    if( mVisibleRgn && (mVisibleRgn->get_num_rectangles()==0) ){
+    /* Skip only when fully occluded AND nothing pending AND not dirty:
+     * mVisibleRgn is the LAST compose's snapshot — on uncover, the repair
+     * damage lands in mPendingRgn while mVisibleRgn is still stale-empty,
+     * and an early return here left the surface holding pre-cover pixels
+     * that the next compose happily blitted (screen stuck one uncover
+     * behind). isDirty() covers the covered-period invalidate whose one-shot
+     * traversal this is: skip it and the change never reaches the surface,
+     * and nothing re-schedules on uncover. Drawing under a stale region is
+     * safe: compose intersects against the region it recomputes THIS pass. */
+    if( mVisibleRgn && (mVisibleRgn->get_num_rectangles()==0)
+            && mPendingRgn && mPendingRgn->empty()
+            && !isDirty() ){
         return;
+    }
+    /* Stale-canvas grow guard (the IME restore black-band case): getCanvas()
+     * allocates ONCE at the then-current size, so a window whose canvas was
+     * first allocated while it was SHRUNK (onSoftInputShown's layout, the
+     * adjustResize semantics) keeps that small canvas after the restore —
+     * every draw writes the band out of bounds and compose (which clamps
+     * blits to the real surface size) can never paint it, while the
+     * backdrop's unclaimed-region clear fills it opaque black. resize()'s
+     * realloc (:890) is the established swap path; detect the mismatch here
+     * and let getCanvas() re-allocate at the full bounds. Rotation-aware
+     * sizing mirrors the getCanvas() allocation math below. */
+    if (mAttachInfo && mAttachInfo->mCanvas) {
+        const int rotation  = WindowManager::getInstance().getDefaultDisplay().getRotation();
+        const bool swapped  = (rotation == Display::ROTATION_90) || (rotation == Display::ROTATION_270);
+        const int wantW     = swapped ? getHeight() : getWidth();
+        const int wantH     = swapped ? getWidth()  : getHeight();
+        /* getCanvas() allocates an ImageSurface-backed canvas; the dimension
+         * readers live on ImageSurface (the Surface base has none). The
+         * shared_ptr keeps the surface alive across the reads (a bare .get()
+         * of get_target()'s temporary dangled — cairo crash on the Switchers
+         * page, the first cut of this guard). */
+        Cairo::RefPtr<Cairo::ImageSurface> img = std::dynamic_pointer_cast<Cairo::ImageSurface>(
+                mAttachInfo->mCanvas->get_target());
+        if (img && (img->get_width() < wantW || img->get_height() < wantH)) {
+            mAttachInfo->mCanvas = nullptr;   // getCanvas() re-allocates at full size
+        }
     }
     RefPtr<Canvas>canvas = getCanvas();
     mAttachInfo->mDrawingTime = SystemClock::uptimeMillis();
 
     mAttachInfo->mTreeObserver->dispatchOnPreDraw();
+    /* App code runs at three dispatch points below (PreDraw listener, any
+     * child's onDraw inside the tree walk, OnDraw listener) and any of them
+     * may close() this window synchronously — AOSP removal is async (binder
+     * die), but CDROID's close() runs removeWindow on this same stack and
+     * dispatchDetachedFromWindow nulls mAttachInfo. Re-check after each
+     * dispatch instead of dereferencing the stale pointer. */
+    if (mAttachInfo == nullptr) return;
     FrameLayout::draw(*canvas);
+    if (mAttachInfo == nullptr) return;
     drawAccessibilityFocusedDrawableIfNeeded(*canvas);
     mAttachInfo->mTreeObserver->dispatchOnDraw();
+    if (mAttachInfo == nullptr) return;
 
     if (mAttachInfo->mViewScrollChanged) {
          mAttachInfo->mViewScrollChanged = false;
@@ -680,16 +943,16 @@ void Window::draw(){
 }
 
 void Window::setPos(int x,int y){
-    const bool changed =(x!=mLeft)||(mTop!=y);
+    const bool changed =(x!=mWindowFrame.left)||(mWindowFrame.top!=y);
     if( changed && isAttachedToWindow()){
         // Keep LayoutParams in sync (AOSP: the window frame lives in
         // WindowManager.LayoutParams; relayout writes it back).
         mWindowAttributes.x = x;
         mWindowAttributes.y = y;
+        /* moveWindow is the frame's single writer: it also lays the root out
+         * at (0,0,w,h) and syncs AttachInfo->mWindowLeft/Top. */
         WindowManager::getInstance().moveWindow(this,x,y);
-        FrameLayout::layout(x,y,getWidth(),getHeight());
-        mAttachInfo->mWindowLeft= x;
-        mAttachInfo->mWindowTop = y;
+        FrameLayout::layout(0,0,getWidth(),getHeight());
     }
     GraphDevice::getInstance().flip();
 }
@@ -697,7 +960,7 @@ void Window::setPos(int x,int y){
 void Window::resize(int width,int height){
     if(width<=0||height<=0) return;
     if(width==getWidth()&&height==getHeight()) return;
-    LOGD("Window::resize %dx%d -> %dx%d pos=(%d,%d)",getWidth(),getHeight(),width,height,mLeft,mTop);
+    LOGD("Window::resize %dx%d -> %dx%d pos=(%d,%d)",getWidth(),getHeight(),width,height,mWindowFrame.left,mWindowFrame.top);
     // Keep LayoutParams in sync (see setPos: the frame lives in the attributes;
     // AOSP relayout writes the new size back into WindowManager.LayoutParams).
     mWindowAttributes.width = width;
@@ -705,7 +968,7 @@ void Window::resize(int width,int height){
     if(isAttachedToWindow()){
         // moveWindow applies the new frame (setFrame invalidates this window
         // and damages the vacated band into the windows below), exactly like a move.
-        WindowManager::getInstance().moveWindow(this,mLeft,mTop,width,height);
+        WindowManager::getInstance().moveWindow(this,mWindowFrame.left,mWindowFrame.top,width,height);
         if(mAttachInfo && getVisibility()==View::VISIBLE){
             // Realloc the content canvas and repaint into it SYNCHRONOUSLY, before
             // any compose can run: compose reads mAttachInfo->mCanvas per pass and
@@ -717,6 +980,16 @@ void Window::resize(int width,int height){
             // (The canvas is allocated once in getCanvas() at the then-current
             // size, so a window that GROWS must swap it or draw clipped.)
             mAttachInfo->mCanvas = nullptr;
+            /* AOSP sizes a window change as a FULL traversal (ViewRootImpl
+             * relayout -> performMeasure/performLayout/performDraw): lay the
+             * content out at the NEW bounds BEFORE this synchronous repaint.
+             * Repainting with the children's stale old-size bounds bakes them
+             * into the grown canvas, so the grown band renders background-only
+             * (IME: the 5-row Armenian keyboard installed while the view was
+             * still laid out for its 4-row predecessor drew 4 rows + a blank
+             * strip exactly where the bottom action row belonged). */
+            requestLayout();
+            doLayout();
             invalidate();      // full new bounds queued (setFrame already did too)
             draw();            // getCanvas() reallocates at the new size and paints NOW
         }
@@ -724,27 +997,77 @@ void Window::resize(int width,int height){
                                // traversal refines the layout the draw above used)
         GraphDevice::getInstance().flip();
     } else {
-        FrameLayout::layout(mLeft,mTop,width,height);
+        FrameLayout::layout(0,0,width,height);
     }
 }
 
-void Window::setSurfaceTranslation(int dx,int dy){
-    if (dx == mSurfaceDx && dy == mSurfaceDy) return;
-    // Damage model for a moving surface (AOSP's SurfaceFlinger recomposites everything; CDROID's
-    // damage-region compositor must be told): the area the surface VACATES at the old offset is
-    // repainted from the windows below, and this window's full extent re-blits at the new offset.
-    const Rect vacated = Rect::Make(getLeft() + mSurfaceDx, getTop() + mSurfaceDy, getWidth(), getHeight());
-    mSurfaceDx = dx;
-    mSurfaceDy = dy;
+void Window::setTranslationX(float x){ setSurfaceTranslation(x, getTranslationY()); }
+void Window::setTranslationY(float y){ setSurfaceTranslation(getTranslationX(), y); }
+
+Rect Window::scaledFrameRect() const {
+    const float sx = getScaleX(), sy = getScaleY();
+    Rect r = mWindowFrame;
+    if (sx != 1.f || sy != 1.f) {
+        const float cx = r.left + r.width  * 0.5f;
+        const float cy = r.top  + r.height * 0.5f;
+        const int nw = (int)lroundf(r.width * sx);
+        const int nh = (int)lroundf(r.height * sy);
+        r.left   = (int)lroundf(cx - nw * 0.5f);
+        r.top    = (int)lroundf(cy - nh * 0.5f);
+        r.width  = nw;
+        r.height = nh;
+    }
+    r.offset((int)lroundf(getTranslationX()), (int)lroundf(getTranslationY()));
+    return r;
+}
+
+void Window::setSurfaceScale(float sx, float sy){
+    if (sx == getScaleX() && sy == getScaleY()) return;
+    /* Swept damage (scale = size-varying rect): vacate the PREVIOUS scaled
+     * rect below us, re-blit our full extent at the new scale. Same
+     * discipline as setSurfaceTranslation. */
+    const Rect vacated = scaledFrameRect();
+    mRenderNode->setScaleX(sx);   /* compose-only: direct node writes */
+    mRenderNode->setScaleY(sy);
     if (isAttachedToWindow())
         WindowManager::getInstance().exposeRegionBelow(this, vacated);
     const Rect selfLocal = Rect::Make(0, 0, getWidth(), getHeight());
     mPendingRgn->do_union((Cairo::RectangleInt&)selfLocal);
-    // Compose directly, not flip(): this runs from the Choreographer's
-    // ANIMATION callback (window SLIDE transitions, the swipe-dismiss drag,
-    // the spring-back), outside any traversal — flip() only arms the sync-mode
-    // compose counter nothing pumps (see setAlpha).
-    GraphDevice::getInstance().composeSurfaces();
+    GraphDevice::getInstance().requestCompose();
+}
+
+void Window::setScaleX(float sx){ setSurfaceScale(sx, getScaleY()); }
+void Window::setScaleY(float sy){ setSurfaceScale(getScaleX(), sy); }
+
+void Window::setSurfaceTranslation(float dx,float dy){
+    /* RenderNode-backed single transform state; direct node writes - the
+     * View setter invalidation pipeline is wasted for a compose-only
+     * property (setAlphaNoInvalidation discipline). */
+    if (dx == getTranslationX() && dy == getTranslationY()) return;
+    // Damage model for a moving surface (AOSP's SurfaceFlinger recomposites everything; CDROID's
+    // damage-region compositor must be told): the area the surface VACATES at the old offset is
+    // repainted from the windows below, and this window's full extent re-blits at the new offset.
+    // Damage regions stay integral (Cairo::Region is int-based) — round the
+    // vacated origin; the VISUAL blit keeps sub-pixel precision (see
+    // composeSurfaces' blitX/blitY).
+    const Rect vacated = Rect::Make(mWindowFrame.left + (int)lroundf(getTranslationX()),
+            mWindowFrame.top + (int)lroundf(getTranslationY()), getWidth(), getHeight());
+    /* Direct RenderNode writes ONLY: never View::setTranslationX on a
+     * Window — its invalidation pipeline repaints the whole tree for a
+     * compose-only property (see the alpha twin, setAlphaNoInvalidation). */
+    mRenderNode->setTranslationX(dx);
+    mRenderNode->setTranslationY(dy);
+    if (isAttachedToWindow())
+        WindowManager::getInstance().exposeRegionBelow(this, vacated);
+    const Rect selfLocal = Rect::Make(0, 0, getWidth(), getHeight());
+    mPendingRgn->do_union((Cairo::RectangleInt&)selfLocal);
+    // Not flip() (its sync-mode counter pumps nothing — see setAlpha) and
+    // not an inline compose either (per-tick full-screen composites starve
+    // addFd deliveries for the animation's whole duration — see setAlpha):
+    // requestCompose() coalesces to one composite per looper drain. Runs
+    // from the Choreographer's ANIMATION callback (window SLIDE transitions,
+    // the swipe-dismiss drag, the spring-back), outside any traversal.
+    GraphDevice::getInstance().requestCompose();
 }
 
 WindowManager::LayoutParams& Window::getAttributes(){
@@ -807,10 +1130,20 @@ bool Window::shouldCloseOnTouch(Context* context, MotionEvent& event){
 
 bool Window::isOutOfBounds(Context* context, const MotionEvent& event){
     // AOSP Window.isOutOfBounds (Window.java:1663-1669): outside = beyond the
-    // decor frame with windowTouchSlop slack.
+    // decor frame with windowTouchSlop slack. CDROID deviation: dialog decors
+    // are FULLSCREEN while AOSP assumes the window wraps its content (floating
+    // windows) — a tap on the scrim is inside the decor and never registers as
+    // outside, killing canceled-on-touch-outside. Measure against the content
+    // child (the panel) when one exists; plain windows keep their own bounds.
     const int slop = ViewConfiguration::get(context).getScaledWindowTouchSlop();
-    return event.getX() < -slop || event.getY() < -slop
-        || event.getX() > getWidth() + slop || event.getY() > getHeight() + slop;
+    int left = 0, top = 0, right = getWidth(), bottom = getHeight();
+    if (getChildCount() > 0) {
+        View* content = getChildAt(0);
+        left = content->getLeft();   top = content->getTop();
+        right = content->getRight(); bottom = content->getBottom();
+    }
+    return event.getX() < left - slop || event.getY() < top - slop
+        || event.getX() > right + slop || event.getY() > bottom + slop;
 }
 
 void Window::setCallback(WindowCallback* callback){
@@ -841,7 +1174,22 @@ bool Window::superDispatchTrackballEvent(MotionEvent& event){
 }
 
 bool Window::superDispatchGenericMotionEvent(MotionEvent& event){
-    return FrameLayout::dispatchGenericMotionEvent(event);
+    const bool handled = FrameLayout::dispatchGenericMotionEvent(event);
+    /* AOSP ViewRootImpl.processPointerEvent (ViewRootImpl.java:8225-8231):
+     * after the view-tree dispatch, hover actions also drive the tooltip
+     * state machine - maybeUpdateTooltip(event) then
+     * mView.dispatchTooltipHoverEvent(event). Window is the port's view
+     * root (the DecorView face), so the hook lands here. The a11y
+     * touch-exploration gate of maybeUpdateTooltip is not ported (a11y is
+     * a documented partial); pointer-count filtering is inherent - single
+     * hover actions only. */
+    const int action = event.getActionMasked();
+    if (action == MotionEvent::ACTION_HOVER_ENTER
+            || action == MotionEvent::ACTION_HOVER_MOVE
+            || action == MotionEvent::ACTION_HOVER_EXIT) {
+        dispatchTooltipHoverEvent(event);
+    }
+    return handled;
 }
 
 bool Window::dispatchKeyShortcutEvent(KeyEvent& event){
@@ -859,6 +1207,22 @@ bool Window::dispatchGenericMotionEvent(MotionEvent& event){
     return FrameLayout::dispatchGenericMotionEvent(event);
 }
 
+void Window::dispatchWindowFocusChanged(bool hasFocus){
+    if (mAttachInfo == nullptr) return;
+    if (mAttachInfo->mHasWindowFocus == hasFocus) return;   // AOSP: dispatch on CHANGE only
+    mAttachInfo->mHasWindowFocus = hasFocus;
+    // AOSP ViewRootImpl order: the view tree first (per-view state updates:
+    // pressed cleanup, IMM focusIn/out), THEN the tree observer listeners —
+    // an observer listener reading view state must see the updated state.
+    /* AOSP ViewRootImpl.windowFocusChanged (:4799-4801): losing the window
+     * focus releases pointer capture (the Window IS the root group here). */
+    if (!hasFocus && hasPointerCapture()) {
+        handlePointerCaptureChanged(false);
+    }
+    FrameLayout::dispatchWindowFocusChanged(hasFocus);
+    mAttachInfo->mTreeObserver->dispatchOnWindowFocusChange(hasFocus);
+}
+
 void Window::dispatchAttachedToWindow(AttachInfo* info, int visibility){
     // AOSP DecorView.onAttachedToWindow -> mWindow.getCallback().onAttachedToWindow.
     FrameLayout::dispatchAttachedToWindow(info, visibility);
@@ -871,31 +1235,47 @@ void Window::setAttributes(const WindowManager::LayoutParams& a){
     mWindowAttributes = a;
 }
 
-View& Window::setAlpha(float alpha){
-    if (alpha == getAlpha()) return *this;
+void Window::setAlpha(float alpha){
+    if (alpha == getAlpha()) return;
     // Window alpha is PURELY COMPOSITIONAL: composeSurfaces reads getAlpha()
     // and paints this window's blit with paint_with_alpha. The window's pixels
     // are frame-invariant during a fade, so View::setAlpha's invalidate /
     // full-tree re-render pipeline is wasted work every animation frame — use
     // the no-invalidation path (AOSP setAlphaNoInvalidation) and just damage
     // our own extent + flip: the next compose re-blits with the new alpha.
+    // NB: no GFXSurfaceSetOpacity here — compose owns alpha everywhere; on
+    // backends where that call is real (dfb sets the PRIMARY display layer's
+    // opacity) it double-darkens the whole screen on top of the compose-side
+    // blend, and on the other 17 backends it is a no-op anyway.
     setAlphaNoInvalidation(alpha);
     if (isAttachedToWindow() && mAttachInfo != nullptr && mAttachInfo->mCanvas != nullptr) {
         LOGV("setAlpha(%p,%d)",this,(int)(alpha*255));
-        GFXSurfaceSetOpacity(mAttachInfo->mCanvas->mHandle, (alpha*255));
         const RectangleInt full = {0, 0, getWidth(), getHeight()};
         mPendingRgn->do_union(full);
+        if (alpha < 1.0f) {
+            /* Linear fade: compose blits this surface with paint_with_alpha
+             * ON TOP of the primary, so the stack BELOW must re-composite
+             * every frame — without this the fade compounds onto its own
+             * previous result (exponentially compressed curve). The damage
+             * re-blits because translucent windows no longer occlude lower
+             * windows' visible regions (computeVisibleRegion). Gated on a
+             * non-empty (last-compose) visible region: blitting a window
+             * nothing can see through is pure render burn. */
+            WindowManager::getInstance().exposeRegionBelow(this,
+                    Rect::Make(mWindowFrame.left + getTranslationX(), mWindowFrame.top + getTranslationY(), getWidth(), getHeight()),
+                    /*onlyVisible=*/true);
+        }
         // The fade animator drives this from the Choreographer's ANIMATION
         // callback, NOT from a traversal — flip() only arms mPendingCompose,
-        // which nothing pumps in sync (non-COMPOSE_ASYNC) builds, so every
-        // fade frame composed nothing and the screen stayed frozen at the
-        // last traversal's frame (a themed enter fade left the window blank
-        // until some input damage finally triggered a traversal). Compose
-        // directly here, exactly like GraphDevice::composeGhosts' frames —
-        // the other Choreographer-driven, traversal-independent driver.
-        GraphDevice::getInstance().composeSurfaces();
+        // which nothing pumps in sync (non-COMPOSE_ASYNC) builds (the frozen
+        // fade 08c07ca86 fixed by composing inline). Inline-per-tick proved
+        // worse: each tick is a full-screen composite and the looper ran the
+        // animator's due-run for 0.4s+ without re-entering epoll, starving
+        // every addFd delivery (bisection: 163ms -> 412ms alarm latency at
+        // that commit). requestCompose() posts instead — one composite per
+        // looper drain, always drained, no freeze, no starvation.
+        GraphDevice::getInstance().requestCompose();
     }
-    return *this;
 }
 
 void Window::onSizeChanged(int w,int h,int oldw,int oldh){
@@ -968,7 +1348,13 @@ RefPtr<Canvas>Window::getCanvas(){
             break;
         }
     }
-    Cairo::RefPtr<Cairo::Region>transRgn = Cairo::Region::create();//{0,0,getWidth(),getHeight()});
+    /* Per-window scratch, reset in place: gatherTransparentRegion UNIONS into
+     * it, so it must be empty here — subtract(self) is pixman's O(1) clear
+     * (frees the rect buffer; cheaper than destroy+recreate, same shape as
+     * AOSP's reused ViewRootImpl.mTransparentRegion). */
+    if(!mTransRgn) mTransRgn = Cairo::Region::create();
+    else if(!mTransRgn->empty()) mTransRgn->subtract(mTransRgn);
+    Cairo::RefPtr<Cairo::Region>&transRgn = mTransRgn;
     int num = gatherTransparentRegion(transRgn);
     Cairo::RectangleInt rec = transRgn->get_extents();
     LOGV_IF(num,"transRgn.rects=%d extents=(%d,%d,%d,%d)",num,rec.x,rec.y,rec.width,rec.height);
@@ -1040,6 +1426,27 @@ static int keyboardGroupNavigationDirection(const KeyEvent& event){
 }
 
 int Window::processKeyEvent(KeyEvent&event){
+    /* AOSP EarlyPostImeInputStage.processKeyEvent (ViewRootImpl.java:7863)
+     * runs the leave-touch-mode gate BEFORE the event reaches any view: in
+     * touch mode a DOWN/MULTIPLE navigation key with no modifiers exits
+     * touch mode, and is CONSUMED when that placed a new focus (navigation
+     * makes no sense without a focused view — the key's purpose WAS to set
+     * focus). Without this, DPAD after one touch never navigated: touch mode
+     * was never left on the focused-window path at all. */
+    /* AOSP ViewPreImeInputStage.processKeyEvent (ViewRootImpl.java:7783):
+     * the focused path sees the key before EVERYTHING downstream — the
+     * pipeline runs nativePreIme -> viewPreIme -> ime -> earlyPostIme
+     * (ViewRootImpl.java:1780-1786) — AutoCompleteTextView's BACK/ESCAPE
+     * dropdown dismissal rides onKeyPreIme. */
+    if (dispatchKeyEventPreIme(event)) {
+        return FINISH_HANDLED;
+    }
+    if (mAttachInfo && mAttachInfo->mTooltipHost != nullptr) {
+        mAttachInfo->mTooltipHost->handleTooltipKey(event);   // ViewRootImpl.java:7857
+    }
+    if (checkForLeavingTouchModeAndConsume(event)) {
+        return FINISH_HANDLED;
+    }
     const int action = event.getAction();
     LOGV_IF(action==KeyEvent::ACTION_DOWN,"%s:0x%x %s %x",event.actionToString(action).c_str(),
             event.getKeyCode(),KeyEvent::keyCodeToString(event.getKeyCode()).c_str(),KeyEvent::KEYCODE_DPAD_DOWN);
@@ -1114,6 +1521,66 @@ View* Window::focusSearch(View* focused, int direction){
     // Window is its own root view (no ViewRootImpl), so the parent chain that
     // starts at View::focusSearch(int) ends at THIS override.
     return FocusFinder::getInstance().findNextFocus((ViewGroup*)this, focused, direction);
+}
+
+/* AOSP ViewRootImpl.isNavigationKey (ViewRootImpl.java:9144) — the key set
+ * whose purpose can be keyboard navigation (and thus exiting touch mode). */
+static bool isNavigationKey(const KeyEvent& keyEvent) {
+    switch (keyEvent.getKeyCode()) {
+    case KeyEvent::KEYCODE_DPAD_LEFT:
+    case KeyEvent::KEYCODE_DPAD_RIGHT:
+    case KeyEvent::KEYCODE_DPAD_UP:
+    case KeyEvent::KEYCODE_DPAD_DOWN:
+    case KeyEvent::KEYCODE_DPAD_CENTER:
+    case KeyEvent::KEYCODE_PAGE_UP:
+    case KeyEvent::KEYCODE_PAGE_DOWN:
+    case KeyEvent::KEYCODE_MOVE_HOME:
+    case KeyEvent::KEYCODE_MOVE_END:
+    case KeyEvent::KEYCODE_TAB:
+    case KeyEvent::KEYCODE_SPACE:
+    case KeyEvent::KEYCODE_ENTER:
+        return true;
+    }
+    return false;
+}
+
+/* AOSP ViewRootImpl.isTypingKey (ViewRootImpl.java:9168) — a key that
+ * produces text. */
+static bool isTypingKey(const KeyEvent& keyEvent) {
+    return keyEvent.getUnicodeChar() > 0;
+}
+
+bool Window::checkForLeavingTouchModeAndConsume(KeyEvent& event) {
+    // Only relevant in touch mode.
+    if (!mAttachInfo || !mAttachInfo->mInTouchMode) {
+        return false;
+    }
+    // Only consider leaving touch mode on DOWN or MULTIPLE actions, never on UP.
+    const int action = event.getAction();
+    if (action != KeyEvent::ACTION_DOWN && action != KeyEvent::ACTION_MULTIPLE) {
+        return false;
+    }
+    // Don't leave touch mode if the IME told us not to.
+    if ((event.getFlags() & KeyEvent::FLAG_KEEP_TOUCH_MODE) != 0) {
+        return false;
+    }
+    // If the key can be used for keyboard navigation then leave touch mode
+    // and select a focused view if needed (in ensureTouchMode). When a new
+    // focused view is selected, we consume the navigation key because
+    // navigation doesn't make much sense unless a view already has focus so
+    // the key's purpose is to set focus.
+    if (event.hasNoModifiers() && isNavigationKey(event)) {
+        return ensureTouchMode(false);
+    }
+
+    // If the key can be used for typing then leave touch mode and select a
+    // focused view if needed (in ensureTouchMode). Always allow the view to
+    // process the typing key.
+    if (isTypingKey(event)) {
+        ensureTouchMode(false);
+        return false;
+    }
+    return false;
 }
 
 bool Window::performFocusNavigation(KeyEvent& event){
@@ -1215,6 +1682,12 @@ bool Window::isInLayout()const{
 void Window::doLayout(){
     LOGV("doLayout(%dx%d) child.count=%d HAS_BOUNDS=%x",getWidth(),getHeight(),
                 getChildCount(),(mPrivateFlags&PFLAG_HAS_BOUNDS));
+    // AOSP ViewRootImpl.performLayout (ViewRootImpl.java:5061-5063): mInLayout
+    // brackets the layout pass so View.layout's deferred-focus block
+    // (View.java:25653-25683) can tell a zero-size focused child to defer
+    // focus handling to its parents' layout passes instead of clearing focus
+    // outright (a PFLAG_WANTS_FOCUS group then re-assigns focus).
+    mInLayout = true;
     // Measure the whole subtree and lay out every child — matches Android's
     // ViewRootImpl.performTraversals (measure the root, then lay it out). The
     // previous code only did this when mChildren.size()==1 and only positioned
@@ -1223,7 +1696,17 @@ void Window::doLayout(){
     const int widthSpec  = MeasureSpec::makeMeasureSpec(getWidth(),MeasureSpec::EXACTLY);
     const int heightSpec = MeasureSpec::makeMeasureSpec(getHeight(),MeasureSpec::EXACTLY);
     FrameLayout::measure(widthSpec,heightSpec);
-    FrameLayout::layout(getLeft(),getTop(),getMeasuredWidth(),getMeasuredHeight());
+    /* AOSP ViewRootImpl.performLayout (ViewRootImpl.java:5061): the root is
+     * laid out at (0,0) in WINDOW space — its screen position lives on the
+     * frame, not on the layout origin. Laying out at getLeft()/getTop()
+     * double-counted the position for every non-(0,0) window (dialogs,
+     * popups, the IME): content was placed at screen coordinates inside the
+     * window, so hit-test bounds (AttachInfo origin + layout position) and
+     * the painted content diverged by the window's own offset — a password
+     * dialog drew its field at y~188 while hit-testing saw it at y~613
+     * (field-verified on the SSD2351 board), which silently swallowed every
+     * tap on the visual field. */
+    FrameLayout::layout(0,0,getMeasuredWidth(),getMeasuredHeight());
     getViewTreeObserver()->dispatchOnGlobalLayout();
     mPrivateFlags&=~PFLAG_FORCE_LAYOUT;
     mInLayout = false;
@@ -1402,6 +1885,18 @@ void Window::finishClose(){
     //     re-postable during dispatchDetachedFromWindow), then `delete self` BEFORE
     //     `delete info` — the tree's destructor belts resolve their pinned observer
     //     while it is still alive.
+    // App-exit self-detection: once App::mQuitFlag is set nothing polls the main
+    // looper anymore, so the post below could never run — the whole window tree
+    // plus the teardown Handler would orphan (vg deskclock: 323KB IMEWindow
+    // cluster + 72B). Nothing above this frame touches the window again there,
+    // so run the same tail inline. EXCEPT while ~WindowManager sweeps: its raw
+    // copied list would strand this freed window for the next iteration (UB);
+    // during teardown the posted tail is safe instead — the drain brackets
+    // around the sweep (before it, and again after it) run those posts once
+    // the sweep has finished with its copies.
+    App* app = App::peekInstance();
+    const bool immediate = (app != nullptr && app->isQuitting() &&
+                            !WindowManager::isTearingDown());
     if (mTeardownCb) {
         std::function<void()> cb = mTeardownCb;
         mTeardownCb = nullptr;
@@ -1410,10 +1905,14 @@ void Window::finishClose(){
     // Drop any a11y run posted before the close (its mSource/mRunnable capture
     // this window and tree views); the deletes below free both.
     removeSendWindowContentChangedCallback();
-    auto* info = mAttachInfo;
+    // B-route: retireFromCompositor detached the tree long before this point
+    // and handed the AttachInfo over via mDetachedInfo — take whichever
+    // stash is live so the post below frees it either way.
+    auto* info = mAttachInfo ? mAttachInfo : mDetachedInfo;
+    mDetachedInfo = nullptr;
     Window* self = this;
-    Handler* h = new Handler();
-    h->post([h, self, info](){
+    auto teardown = [self, info](){
+        self->mPendingTeardownPost = false;
         self->onDestroy();
         // Last safe point before the delete: purge by token again — onDestroy()
         // (app teardown code) may have re-posted a traversal on this still-alive
@@ -1430,9 +1929,36 @@ void Window::finishClose(){
         }
         delete self;   // before info: the tree's belts need the live observer
         delete info;
+    };
+    if (immediate) {
+        // Unlist BEFORE the deletes: the posted path relies on removeWindow
+        // running while `this` is still valid (last statement below); inline
+        // we must not touch members after teardown() deletes self.
+        WindowManager::getInstance().removeWindow(this);
+        teardown();
+        return;
+    }
+    Handler* h = new Handler();
+    mPendingTeardownPost = true;   // the post owns the deletes; the WM sweep skips this shell
+    const bool posted = h->post([h, teardown](){
+        teardown();
         delete h;
     });
+    if (posted) {
+        WindowManager::getInstance().removeWindow(this);
+        return;
+    }
+    /* Refused at enqueue: a quitting looper DROPS the message
+     * (MessageQueue::enqueueMessage's mQuitting branch), so nothing would
+     * ever run the tail — the stashed AttachInfo (its canvas chain) and this
+     * Handler orphaned (vg deskclock teardown: a dialog dismissed inside
+     * the ~WindowManager sweep, 408B+8KB and 72B definite). Run the same
+     * tail inline. The WM sweep's copy may still hold this shell: it skips
+     * dead entries by their alive flag before dereferencing, so an inline
+     * delete mid-cascade is safe there. */
+    delete h;   // the refused enqueue took its closure; nothing else references h
     WindowManager::getInstance().removeWindow(this);
+    teardown();
 }
 
 // Activity/window transitions (theme window animations, the A-route FADE/SLIDE driver,
@@ -1503,12 +2029,7 @@ bool Window::onInterceptTouchEvent(MotionEvent& event){
             mSwipeDismissLastX = event.getRawX();
             mSwipeDismissLastT = SystemClock::uptimeMillis();
             mSwipeDismissVelocity = 0.f;
-            if (mSwipeBackAnimator != nullptr) {
-                ValueAnimator* a = mSwipeBackAnimator;
-                mSwipeBackAnimator = nullptr;
-                a->cancel();
-                delete a;
-            }
+            cancelSwipeBackAnimator();
             return true;
         }
     }
@@ -1558,8 +2079,8 @@ void Window::handleSwipeDismissTouch(MotionEvent& event){
         break;
     }
     case MotionEvent::ACTION_UP: {
-        const bool dismiss = (mSurfaceDx > getWidth() * DEFAULT_SWIPE_DISMISS_DRAG_WIDTH_RATIO)
-                || (mSurfaceDx > 0 && mSwipeDismissVelocity
+        const bool dismiss = (getTranslationX() > getWidth() * DEFAULT_SWIPE_DISMISS_DRAG_WIDTH_RATIO)
+                || (getTranslationX() > 0 && mSwipeDismissVelocity
                         > ViewConfiguration::get(getContext()).getScaledMinimumFlingVelocity());
         mSwipeDismissDragging = false;
         if (dismiss) {
@@ -1577,15 +2098,32 @@ void Window::handleSwipeDismissTouch(MotionEvent& event){
 }
 
 void Window::springBackSurface(){
-    if (mSurfaceDx == 0 && mSurfaceDy == 0) return;
-    const int from = mSurfaceDx;
+    if (getTranslationX() == 0 && getTranslationY() == 0) return;
+    /* Replace any in-flight spring (a new drag interrupting the previous
+     * spring-back): the plain `mSwipeBackAnimator = anim` overwrite leaked
+     * the previous animator — the shared cancelSwipeBackAnimator carries the
+     * null-cancel-delete discipline (see cdwindow.h) for every overwrite site. */
+    cancelSwipeBackAnimator();
+    const float from = getTranslationX();
     ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{0.f, 1.f});
     anim->setDuration(200);
     anim->addUpdateListener([this, from](ValueAnimator& a) {
-        setSurfaceTranslation((int)(from * (1.f - a.getAnimatedFraction())), 0);
+        setSurfaceTranslation(from * (1.f - a.getAnimatedFraction()), 0.f);
     });
     mSwipeBackAnimator = anim;
     anim->start();
+}
+
+/* Cancel + free the in-flight spring-back animator — see cdwindow.h. Same
+ * null-first protocol as cancelTransitionAnimator: the member is cleared
+ * BEFORE cancel() so the onAnimationEnd the cancel fires (and any re-entrant
+ * springBack) reads nullptr, never the dying animator. */
+void Window::cancelSwipeBackAnimator() {
+    if (mSwipeBackAnimator == nullptr) return;
+    ValueAnimator* a = mSwipeBackAnimator;
+    mSwipeBackAnimator = nullptr;
+    a->cancel();
+    delete a;
 }
 
 void Window::dispatchInvalidateOnAnimation(View*view){
@@ -1603,9 +2141,13 @@ void Window::dispatchInvalidateDelayed(View*view, long delayMilliseconds){
     if(0==delayMilliseconds) dispatchInvalidateOnAnimation(view);
 }
 
-void Window::dispatchInvalidateRectDelayed(const AttachInfo::InvalidateInfo*info,long delayMilliseconds){
+void Window::dispatchInvalidateRectDelayed(AttachInfo::InvalidateInfo*info,long delayMilliseconds){
     LOGW_IF(delayMilliseconds,"Delay is NOT IMPLEMENTED");
     if(0==delayMilliseconds) dispatchInvalidateRectOnAnimation(info->target,info->rect);
+    // AOSP's handler recycles the info after dispatching MSG_INVALIDATE_RECT
+    // (ViewRootImpl.ViewRootHandler); the delayed form is unimplemented here,
+    // so the caller-obtained info must go back to the pool on both paths.
+    info->recycle();
 }
 
 void Window::cancelInvalidate(View* view){
@@ -1618,7 +2160,19 @@ Window::InvalidateOnAnimationRunnable::InvalidateOnAnimationRunnable(){
 }
 
 Window::InvalidateOnAnimationRunnable::~InvalidateOnAnimationRunnable(){
-    drain();
+    // Purge only — never dispatch. The runnable dies with its window, and by
+    // ~Window time the teardown cascade (finishClose's posted tail runs
+    // onDestroy — freeing the fragment trees — before `delete self`) has
+    // already destroyed the queued targets: drain() here calls invalidate()
+    // through dead View pointers (widgetsDemo 19h/24k-step crash, core
+    // 2111277: virtual call landing on 0xd4ffec0000 straight from the old
+    // drain line). AOSP's runnable has no finalizer flush at all; pending
+    // requests simply die with the window. Recycle the infos (pool hygiene,
+    // same as removeView) without touching their targets.
+    for (View::AttachInfo::InvalidateInfo* info : mInvalidateViews) {
+        info->recycle();
+    }
+    mInvalidateViews.clear();
 }
 
 void Window::InvalidateOnAnimationRunnable::setOwner(Window*w){

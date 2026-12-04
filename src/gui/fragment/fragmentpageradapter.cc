@@ -80,6 +80,12 @@ void* FragmentPagerAdapter::instantiateItem(ViewGroup* container, int position){
 }
 
 void FragmentPagerAdapter::destroyItem(ViewGroup* container, int position, void* object){
+    // Port-tax guard (no GC): during the manager's destruction sweep fragments
+    // are freed before parent destructors run the pager teardown (setAdapter
+    // -> here with a stale pointer), and the queued detach could never execute
+    // anyway (mDestroyed gate).
+    if (mFragmentManager->isDestroyed()) return;
+
     Fragment* fragment = (Fragment*) object;
     if (mCurTransaction == nullptr) {
         mCurTransaction = mFragmentManager->beginTransaction();

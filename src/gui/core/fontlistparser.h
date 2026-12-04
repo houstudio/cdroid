@@ -1,7 +1,9 @@
 #ifndef __FONT_LIST_PARSER_H__
 #define __FONT_LIST_PARSER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
+#include <core/fontvariationaxis.h>  // android.graphics.fonts.FontVariationAxis (<axis>)
 namespace cdroid{
 
 // Minimal C++ port of android.graphics.FontListParser (android-36).
@@ -11,12 +13,7 @@ namespace cdroid{
 // and fallbackFor; it keeps named families, fallback families (lang), per-font
 // weight/style/index/axis, and aliases.
 
-struct FontVariationAxis {
-    std::string tag;          // 4-char OpenType axis tag, e.g. "wght"
-    float styleValue = 0.f;
-};
-
-struct FontConfig {
+struct CDROID_PUBLIC_API FontConfig {
     struct Font {
         std::string fontName;                 // filename text inside <font>, trimmed
         std::string fileName;                 // resolved: fontDir + fontName

@@ -1,701 +1,1125 @@
 {
-  "am":   [
+  "am": [
     "ጠዋት",
     "ከሰዓት"
   ],
-  "ar":   [
+  "ar": [
     "ص",
     "م"
   ],
-  "ar-XB":   [
+  "ar-XB": [
     "؜‮AM‬؜",
     "؜‮PM‬؜"
   ],
-  "as":   [
+  "as": [
     "পূৰ্বাহ্ণ",
     "অপৰাহ্ণ"
   ],
-  "as-Latn":   [
+  "as-Latn": [
     "পূৰ্বাহ্ণ",
     "অপৰাহ্ণ"
   ],
-  "az-Cyrl":   [
+  "az-Cyrl": [
     "АМ",
     "ПМ"
   ],
-  "bg":   [
+  "bg": [
     "пр.об.",
     "сл.об."
   ],
-  "bo":   [
+  "bo": [
     "སྔ་དྲོ་",
     "ཕྱི་དྲོ་"
   ],
-  "bs":   [
+  "bs": [
     "prijepodne",
     "popodne"
   ],
-  "bs-Cyrl":   [
+  "bs-Cyrl": [
     "прије подне",
     "послије подне"
   ],
-  "bs-Latn":   [
+  "bs-Latn": [
     "prijepodne",
     "popodne"
   ],
-  "ca":   [
+  "ca": [
     "a. m.",
     "p. m."
   ],
-  "cs":   [
+  "cs": [
     "dop.",
     "odp."
   ],
-  "el":   [
+  "el": [
     "π.μ.",
     "μ.μ."
   ],
-  "en-AG":   [
+  "en-AG": [
     "am",
     "pm"
   ],
-  "en-AI":   [
+  "en-AI": [
     "am",
     "pm"
   ],
-  "en-AT":   [
+  "en-AT": [
     "am",
     "pm"
   ],
-  "en-AU":   [
+  "en-AU": [
     "am",
     "pm"
   ],
-  "en-BB":   [
+  "en-BB": [
     "am",
     "pm"
   ],
-  "en-BE":   [
+  "en-BE": [
     "am",
     "pm"
   ],
-  "en-BM":   [
+  "en-BM": [
     "am",
     "pm"
   ],
-  "en-BS":   [
+  "en-BS": [
     "am",
     "pm"
   ],
-  "en-BW":   [
+  "en-BW": [
     "am",
     "pm"
   ],
-  "en-BZ":   [
+  "en-BZ": [
     "am",
     "pm"
   ],
-  "en-CA":   [
+  "en-CA": [
     "a.m.",
     "p.m."
   ],
-  "en-CC":   [
+  "en-CC": [
     "am",
     "pm"
   ],
-  "en-CH":   [
+  "en-CH": [
     "am",
     "pm"
   ],
-  "en-CK":   [
+  "en-CK": [
     "am",
     "pm"
   ],
-  "en-CM":   [
+  "en-CM": [
     "am",
     "pm"
   ],
-  "en-CX":   [
+  "en-CX": [
     "am",
     "pm"
   ],
-  "en-CY":   [
+  "en-CY": [
     "am",
     "pm"
   ],
-  "en-DE":   [
+  "en-DE": [
     "am",
     "pm"
   ],
-  "en-DG":   [
+  "en-DG": [
     "am",
     "pm"
   ],
-  "en-DK":   [
+  "en-DK": [
     "am",
     "pm"
   ],
-  "en-DM":   [
+  "en-DM": [
     "am",
     "pm"
   ],
-  "en-ER":   [
+  "en-ER": [
     "am",
     "pm"
   ],
-  "en-FI":   [
+  "en-FI": [
     "am",
     "pm"
   ],
-  "en-FJ":   [
+  "en-FJ": [
     "am",
     "pm"
   ],
-  "en-FK":   [
+  "en-FK": [
     "am",
     "pm"
   ],
-  "en-FM":   [
+  "en-FM": [
     "am",
     "pm"
   ],
-  "en-GB":   [
+  "en-GB": [
     "am",
     "pm"
   ],
-  "en-GD":   [
+  "en-GD": [
     "am",
     "pm"
   ],
-  "en-GG":   [
+  "en-GG": [
     "am",
     "pm"
   ],
-  "en-GH":   [
+  "en-GH": [
     "am",
     "pm"
   ],
-  "en-GI":   [
+  "en-GI": [
     "am",
     "pm"
   ],
-  "en-GM":   [
+  "en-GM": [
     "am",
     "pm"
   ],
-  "en-GY":   [
+  "en-GY": [
     "am",
     "pm"
   ],
-  "en-HK":   [
+  "en-HK": [
     "am",
     "pm"
   ],
-  "en-IE":   [
+  "en-IE": [
     "a.m.",
     "p.m."
   ],
-  "en-IL":   [
+  "en-IL": [
     "am",
     "pm"
   ],
-  "en-IM":   [
+  "en-IM": [
     "am",
     "pm"
   ],
-  "en-IN":   [
+  "en-IN": [
     "am",
     "pm"
   ],
-  "en-IO":   [
+  "en-IO": [
     "am",
     "pm"
   ],
-  "en-JE":   [
+  "en-JE": [
     "am",
     "pm"
   ],
-  "en-JM":   [
+  "en-JM": [
     "am",
     "pm"
   ],
-  "en-KE":   [
+  "en-KE": [
     "am",
     "pm"
   ],
-  "en-KI":   [
+  "en-KI": [
     "am",
     "pm"
   ],
-  "en-KN":   [
+  "en-KN": [
     "am",
     "pm"
   ],
-  "en-KY":   [
+  "en-KY": [
     "am",
     "pm"
   ],
-  "en-LC":   [
+  "en-LC": [
     "am",
     "pm"
   ],
-  "en-LR":   [
+  "en-LR": [
     "am",
     "pm"
   ],
-  "en-LS":   [
+  "en-LS": [
     "am",
     "pm"
   ],
-  "en-MG":   [
+  "en-MG": [
     "am",
     "pm"
   ],
-  "en-MO":   [
+  "en-MO": [
     "am",
     "pm"
   ],
-  "en-MS":   [
+  "en-MS": [
     "am",
     "pm"
   ],
-  "en-MT":   [
+  "en-MT": [
     "am",
     "pm"
   ],
-  "en-MU":   [
+  "en-MU": [
     "am",
     "pm"
   ],
-  "en-MW":   [
+  "en-MW": [
     "am",
     "pm"
   ],
-  "en-MY":   [
+  "en-MY": [
     "am",
     "pm"
   ],
-  "en-NA":   [
+  "en-NA": [
     "am",
     "pm"
   ],
-  "en-NF":   [
+  "en-NF": [
     "am",
     "pm"
   ],
-  "en-NG":   [
+  "en-NG": [
     "am",
     "pm"
   ],
-  "en-NL":   [
+  "en-NL": [
     "am",
     "pm"
   ],
-  "en-NR":   [
+  "en-NR": [
     "am",
     "pm"
   ],
-  "en-NU":   [
+  "en-NU": [
     "am",
     "pm"
   ],
-  "en-NZ":   [
+  "en-NZ": [
     "am",
     "pm"
   ],
-  "en-PG":   [
+  "en-PG": [
     "am",
     "pm"
   ],
-  "en-PH":   [
+  "en-PH": [
     "am",
     "pm"
   ],
-  "en-PK":   [
+  "en-PK": [
     "am",
     "pm"
   ],
-  "en-PN":   [
+  "en-PN": [
     "am",
     "pm"
   ],
-  "en-PW":   [
+  "en-PW": [
     "am",
     "pm"
   ],
-  "en-Qaag":   [
+  "en-Qaag": [
     "am",
     "pm"
   ],
-  "en-RW":   [
+  "en-RW": [
     "am",
     "pm"
   ],
-  "en-SB":   [
+  "en-SB": [
     "am",
     "pm"
   ],
-  "en-SC":   [
+  "en-SC": [
     "am",
     "pm"
   ],
-  "en-SD":   [
+  "en-SD": [
     "am",
     "pm"
   ],
-  "en-SE":   [
+  "en-SE": [
     "am",
     "pm"
   ],
-  "en-SG":   [
+  "en-SG": [
     "am",
     "pm"
   ],
-  "en-SH":   [
+  "en-SH": [
     "am",
     "pm"
   ],
-  "en-SI":   [
+  "en-SI": [
     "am",
     "pm"
   ],
-  "en-SL":   [
+  "en-SL": [
     "am",
     "pm"
   ],
-  "en-SS":   [
+  "en-SS": [
     "am",
     "pm"
   ],
-  "en-SX":   [
+  "en-SX": [
     "am",
     "pm"
   ],
-  "en-SZ":   [
+  "en-SZ": [
     "am",
     "pm"
   ],
-  "en-TC":   [
+  "en-TC": [
     "am",
     "pm"
   ],
-  "en-TK":   [
+  "en-TK": [
     "am",
     "pm"
   ],
-  "en-TO":   [
+  "en-TO": [
     "am",
     "pm"
   ],
-  "en-TT":   [
+  "en-TT": [
     "am",
     "pm"
   ],
-  "en-TV":   [
+  "en-TV": [
     "am",
     "pm"
   ],
-  "en-TZ":   [
+  "en-TZ": [
     "am",
     "pm"
   ],
-  "en-UG":   [
+  "en-UG": [
     "am",
     "pm"
   ],
-  "en-US":   [
+  "en-US": [
     "AM",
     "PM"
   ],
-  "en-VC":   [
+  "en-VC": [
     "am",
     "pm"
   ],
-  "en-VG":   [
+  "en-VG": [
     "am",
     "pm"
   ],
-  "en-VU":   [
+  "en-VU": [
     "am",
     "pm"
   ],
-  "en-WS":   [
+  "en-WS": [
     "am",
     "pm"
   ],
-  "en-ZA":   [
+  "en-ZA": [
     "am",
     "pm"
   ],
-  "en-ZM":   [
+  "en-ZM": [
     "am",
     "pm"
   ],
-  "en-ZW":   [
+  "en-ZW": [
     "am",
     "pm"
   ],
-  "es":   [
+  "es": [
     "a. m.",
     "p. m."
   ],
-  "es-BR":   [
+  "es-BR": [
     "a.m.",
     "p.m."
   ],
-  "es-BZ":   [
+  "es-BZ": [
     "a.m.",
     "p.m."
   ],
-  "es-CU":   [
+  "es-CU": [
     "a.m.",
     "p.m."
   ],
-  "fa":   [
+  "fa": [
     "ق.ظ",
     "ب.ظ"
   ],
-  "fa-Latn":   [
+  "fa-Latn": [
     "ق.ظ",
     "ب.ظ"
   ],
-  "fi":   [
+  "fi": [
     "ap.",
     "ip."
   ],
-  "fr-CA":   [
+  "fr-CA": [
     "a.m.",
     "p.m."
   ],
-  "fr-CM":   [
+  "fr-CM": [
     "matin",
     "soir"
   ],
-  "fr-MA":   [
+  "fr-MA": [
     "a.m.",
     "p.m."
   ],
-  "gl":   [
+  "gl": [
     "a.m.",
     "p.m."
   ],
-  "hi":   [
+  "hi": [
     "am",
     "pm"
   ],
-  "hu":   [
+  "hu": [
     "de.",
     "du."
   ],
-  "iw":   [
+  "iw": [
     "לפנה״צ",
     "אחה״צ"
   ],
-  "ja":   [
+  "ja": [
     "午前",
     "午後"
   ],
-  "jv":   [
+  "jv": [
     "AWAN",
     "BENGI"
   ],
-  "jv-Latn":   [
+  "jv-Latn": [
     "AWAN",
     "BENGI"
   ],
-  "ko":   [
+  "ko": [
     "오전",
     "오후"
   ],
-  "lo":   [
+  "lo": [
     "ເຊົ້າ",
     "ແລງ"
   ],
-  "lt":   [
+  "lt": [
     "priešpiet",
     "popiet"
   ],
-  "lv":   [
+  "lv": [
     "priekšpusdienā",
     "pēcpusdienā"
   ],
-  "mi":   [
+  "mi": [
     "a.m.",
     "p.m."
   ],
-  "mk":   [
+  "mk": [
     "претпладне",
     "попладне"
   ],
-  "mn":   [
+  "mn": [
     "ү.ө.",
     "ү.х."
   ],
-  "mr":   [
+  "mr": [
     "म.पू.",
     "म.उ."
   ],
-  "ms":   [
+  "ms": [
     "PG",
     "PTG"
   ],
-  "my":   [
+  "my": [
     "နံနက်",
     "ညနေ"
   ],
-  "my-Qaag":   [
+  "my-Qaag": [
     "နံနက္",
     "ညေန"
   ],
-  "nb":   [
+  "nb": [
     "a.m.",
     "p.m."
   ],
-  "ne":   [
+  "ne": [
     "पूर्वाह्न",
     "अपराह्न"
   ],
-  "nl":   [
+  "nl": [
     "a.m.",
     "p.m."
   ],
-  "pa":   [
+  "pa": [
     "ਪੂ.ਦੁ.",
     "ਬਾ.ਦੁ."
   ],
-  "pa-Guru":   [
+  "pa-Guru": [
     "ਪੂ.ਦੁ.",
     "ਬਾ.ਦੁ."
   ],
-  "pa-PK":   [
+  "pa-PK": [
     "AM",
     "PM"
   ],
-  "pt-AO":   [
+  "pt-AO": [
     "a.m.",
     "p.m."
   ],
-  "pt-CV":   [
+  "pt-CV": [
     "a.m.",
     "p.m."
   ],
-  "pt-GW":   [
+  "pt-GW": [
     "a.m.",
     "p.m."
   ],
-  "pt-MO":   [
+  "pt-MO": [
     "a.m.",
     "p.m."
   ],
-  "pt-MZ":   [
+  "pt-MZ": [
     "a.m.",
     "p.m."
   ],
-  "pt-PT":   [
+  "pt-PT": [
     "a.m.",
     "p.m."
   ],
-  "pt-ST":   [
+  "pt-ST": [
     "a.m.",
     "p.m."
   ],
-  "pt-TL":   [
+  "pt-TL": [
     "a.m.",
     "p.m."
   ],
-  "ro":   [
+  "ro": [
     "a.m.",
     "p.m."
   ],
-  "si":   [
+  "si": [
     "පෙ.ව.",
     "ප.ව."
   ],
-  "sl":   [
+  "sl": [
     "dop.",
     "pop."
   ],
-  "sr":   [
+  "sr": [
     "пре подне",
     "по подне"
   ],
-  "sr-Cyrl":   [
+  "sr-Cyrl": [
     "пре подне",
     "по подне"
   ],
-  "sr-Cyrl-BA":   [
+  "sr-Cyrl-BA": [
     "прије подне",
     "по подне"
   ],
-  "sr-Cyrl-ME":   [
+  "sr-Cyrl-ME": [
     "прије подне",
     "по подне"
   ],
-  "sr-Latn":   [
+  "sr-Latn": [
     "pre podne",
     "po podne"
   ],
-  "sr-Latn-BA":   [
+  "sr-Latn-BA": [
     "prije podne",
     "po podne"
   ],
-  "sr-Latn-ME":   [
+  "sr-Latn-ME": [
     "prije podne",
     "po podne"
   ],
-  "sv":   [
+  "sv": [
     "fm",
     "em"
   ],
-  "ta":   [
+  "ta": [
     "முற்பகல்",
     "பிற்பகல்"
   ],
-  "th":   [
+  "th": [
     "ก่อนเที่ยง",
     "หลังเที่ยง"
   ],
-  "tr":   [
+  "tr": [
     "ÖÖ",
     "ÖS"
   ],
-  "ug":   [
+  "ug": [
     "چ ب",
     "چ ك"
   ],
-  "uk":   [
+  "uk": [
     "дп",
     "пп"
   ],
-  "uz":   [
+  "uz": [
     "TO",
     "TK"
   ],
-  "uz-AF":   [
+  "uz-AF": [
     "AM",
     "PM"
   ],
-  "uz-Cyrl":   [
+  "uz-Cyrl": [
     "ТО",
     "ТК"
   ],
-  "uz-Latn":   [
+  "uz-Latn": [
     "TO",
     "TK"
   ],
-  "vi":   [
+  "vi": [
     "SA",
     "CH"
   ],
-  "zh":   [
+  "zh": [
     "上午",
     "下午"
   ],
-  "zh-Hans":   [
+  "zh-Hans": [
     "上午",
     "下午"
   ],
-  "zh-Hant":   [
+  "zh-Hant": [
+    "上午",
+    "下午"
+  ],
+  "ar-BH": [
+    "ص",
+    "م"
+  ],
+  "ar-DJ": [
+    "ص",
+    "م"
+  ],
+  "ar-ER": [
+    "ص",
+    "م"
+  ],
+  "ar-KW": [
+    "ص",
+    "م"
+  ],
+  "ar-QA": [
+    "ص",
+    "م"
+  ],
+  "ar-SO": [
+    "ص",
+    "م"
+  ],
+  "ar-SS": [
+    "ص",
+    "م"
+  ],
+  "ar-TD": [
+    "ص",
+    "م"
+  ],
+  "ar-YE": [
+    "ص",
+    "م"
+  ],
+  "az": [
+    "AM",
+    "PM"
+  ],
+  "az-Latn": [
+    "AM",
+    "PM"
+  ],
+  "be": [
+    "AM",
+    "PM"
+  ],
+  "bn": [
+    "AM",
+    "PM"
+  ],
+  "bn-IN": [
+    "AM",
+    "PM"
+  ],
+  "bn-Latn": [
+    "AM",
+    "PM"
+  ],
+  "bn-Latn-IN": [
+    "AM",
+    "PM"
+  ],
+  "da": [
+    "AM",
+    "PM"
+  ],
+  "da-GL": [
+    "AM",
+    "PM"
+  ],
+  "de": [
+    "AM",
+    "PM"
+  ],
+  "el-CY": [
+    "π.μ.",
+    "μ.μ."
+  ],
+  "en": [
+    "AM",
+    "PM"
+  ],
+  "en-AF": [
+    "AM",
+    "PM"
+  ],
+  "en-AL": [
+    "AM",
+    "PM"
+  ],
+  "en-AM": [
+    "AM",
+    "PM"
+  ],
+  "en-AS": [
+    "AM",
+    "PM"
+  ],
+  "en-GU": [
+    "AM",
+    "PM"
+  ],
+  "en-IR": [
+    "AM",
+    "PM"
+  ],
+  "en-IS": [
+    "AM",
+    "PM"
+  ],
+  "en-MH": [
+    "AM",
+    "PM"
+  ],
+  "en-MP": [
+    "AM",
+    "PM"
+  ],
+  "en-MV": [
+    "AM",
+    "PM"
+  ],
+  "en-PR": [
+    "AM",
+    "PM"
+  ],
+  "en-TJ": [
+    "AM",
+    "PM"
+  ],
+  "en-TM": [
+    "AM",
+    "PM"
+  ],
+  "en-UM": [
+    "AM",
+    "PM"
+  ],
+  "en-VI": [
+    "AM",
+    "PM"
+  ],
+  "es-EA": [
+    "a. m.",
+    "p. m."
+  ],
+  "es-GQ": [
+    "a. m.",
+    "p. m."
+  ],
+  "es-IC": [
+    "a. m.",
+    "p. m."
+  ],
+  "et": [
+    "AM",
+    "PM"
+  ],
+  "eu": [
+    "AM",
+    "PM"
+  ],
+  "fa-Latn-AF": [
+    "قبل‌ازظهر",
+    "بعدازظهر"
+  ],
+  "fr": [
+    "AM",
+    "PM"
+  ],
+  "fr-BF": [
+    "AM",
+    "PM"
+  ],
+  "fr-BI": [
+    "AM",
+    "PM"
+  ],
+  "fr-BJ": [
+    "AM",
+    "PM"
+  ],
+  "fr-BL": [
+    "AM",
+    "PM"
+  ],
+  "fr-CF": [
+    "AM",
+    "PM"
+  ],
+  "fr-CG": [
+    "AM",
+    "PM"
+  ],
+  "fr-CI": [
+    "AM",
+    "PM"
+  ],
+  "fr-GA": [
+    "AM",
+    "PM"
+  ],
+  "fr-GN": [
+    "AM",
+    "PM"
+  ],
+  "fr-GQ": [
+    "AM",
+    "PM"
+  ],
+  "fr-KM": [
+    "AM",
+    "PM"
+  ],
+  "fr-LU": [
+    "AM",
+    "PM"
+  ],
+  "fr-MF": [
+    "AM",
+    "PM"
+  ],
+  "fr-MG": [
+    "AM",
+    "PM"
+  ],
+  "fr-MU": [
+    "AM",
+    "PM"
+  ],
+  "fr-NC": [
+    "AM",
+    "PM"
+  ],
+  "fr-NE": [
+    "AM",
+    "PM"
+  ],
+  "fr-PF": [
+    "AM",
+    "PM"
+  ],
+  "fr-PM": [
+    "AM",
+    "PM"
+  ],
+  "fr-RW": [
+    "AM",
+    "PM"
+  ],
+  "fr-SC": [
+    "AM",
+    "PM"
+  ],
+  "fr-TG": [
+    "AM",
+    "PM"
+  ],
+  "fr-WF": [
+    "AM",
+    "PM"
+  ],
+  "fr-YT": [
+    "AM",
+    "PM"
+  ],
+  "gu": [
+    "AM",
+    "PM"
+  ],
+  "hr": [
+    "AM",
+    "PM"
+  ],
+  "in": [
+    "AM",
+    "PM"
+  ],
+  "it": [
+    "AM",
+    "PM"
+  ],
+  "ka": [
+    "AM",
+    "PM"
+  ],
+  "kk": [
+    "AM",
+    "PM"
+  ],
+  "km": [
+    "AM",
+    "PM"
+  ],
+  "kn": [
+    "ಪೂರ್ವಾಹ್ನ",
+    "ಅಪರಾಹ್ನ"
+  ],
+  "mai": [
+    "भोर",
+    "सांझ"
+  ],
+  "mai-Deva": [
+    "भोर",
+    "सांझ"
+  ],
+  "ml": [
+    "AM",
+    "PM"
+  ],
+  "ms-SG": [
+    "PG",
+    "PTG"
+  ],
+  "nl-AW": [
+    "a.m.",
+    "p.m."
+  ],
+  "nl-BQ": [
+    "a.m.",
+    "p.m."
+  ],
+  "nl-CW": [
+    "a.m.",
+    "p.m."
+  ],
+  "nl-SR": [
+    "a.m.",
+    "p.m."
+  ],
+  "nl-SX": [
+    "a.m.",
+    "p.m."
+  ],
+  "or": [
+    "AM",
+    "PM"
+  ],
+  "pl": [
+    "AM",
+    "PM"
+  ],
+  "pt": [
+    "AM",
+    "PM"
+  ],
+  "ru": [
+    "AM",
+    "PM"
+  ],
+  "ru-BY": [
+    "AM",
+    "PM"
+  ],
+  "ru-KG": [
+    "AM",
+    "PM"
+  ],
+  "ru-KZ": [
+    "AM",
+    "PM"
+  ],
+  "ru-MD": [
+    "AM",
+    "PM"
+  ],
+  "sk": [
+    "AM",
+    "PM"
+  ],
+  "sw": [
+    "AM",
+    "PM"
+  ],
+  "sw-CD": [
+    "AM",
+    "PM"
+  ],
+  "sw-KE": [
+    "AM",
+    "PM"
+  ],
+  "sw-UG": [
+    "AM",
+    "PM"
+  ],
+  "ta-MY": [
+    "முற்பகல்",
+    "பிற்பகல்"
+  ],
+  "ta-SG": [
+    "முற்பகல்",
+    "பிற்பகல்"
+  ],
+  "te": [
+    "AM",
+    "PM"
+  ],
+  "tl": [
+    "AM",
+    "PM"
+  ],
+  "ur": [
+    "AM",
+    "PM"
+  ],
+  "ur-IN": [
+    "AM",
+    "PM"
+  ],
+  "ur-Latn": [
+    "AM",
+    "PM"
+  ],
+  "ur-Latn-IN": [
+    "AM",
+    "PM"
+  ],
+  "zh-Hans-CN": [
     "上午",
     "下午"
   ]

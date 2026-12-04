@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __PREFERENCE_H__
 #define __PREFERENCE_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <map>
 
 namespace cdroid{
 
-class Preferences{
+class CDROID_PUBLIC_API Preferences{
 protected:
    int updates;
    std::string mFileName;

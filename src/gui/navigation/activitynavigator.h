@@ -1,5 +1,6 @@
 #ifndef __ACTIVITYNAVIGATOR_H__
 #define __ACTIVITYNAVIGATOR_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.ActivityNavigator — cross-Activity navigation.
  *
@@ -11,7 +12,7 @@
  *********************************************************************************/
 #include <navigation/navigator.h>
 #include <navigation/navdestination.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <string>
 namespace cdroid{
 class Context;
@@ -20,8 +21,10 @@ class AttributeSet;
 class NavOptions;
 class Bundle;
 
-class ActivityNavigator : public Navigator{
+class CDROID_PUBLIC_API ActivityNavigator : public Navigator{
 public:
+    // androidx @Navigator.Name("activity") — the class-keyed getNavigator<T>() face.
+    static constexpr const char* kNavigatorName = "activity";
     class Destination;
     class Extras;
 
@@ -57,7 +60,7 @@ private:
 
 // A navigation destination that starts an Activity (Window) via an Intent. Mirrors
 // androidx ActivityNavigator.Destination.
-class ActivityNavigator::Destination : public NavDestination{
+class CDROID_PUBLIC_API ActivityNavigator::Destination : public NavDestination{
 public:
     explicit Destination(ActivityNavigator* activityNavigator) : NavDestination((Navigator*)activityNavigator) {}
     ~Destination() override { delete mIntent; }
@@ -89,7 +92,7 @@ private:
 
 // androidx ActivityNavigator.Extras: Intent flags to add (+ ActivityOptionsCompat, which CDROID
 // stubs — no shared-element activity transitions). Built via Builder.
-class ActivityNavigator::Extras : public Navigator::Extras{
+class CDROID_PUBLIC_API ActivityNavigator::Extras : public Navigator::Extras{
 public:
     explicit Extras(int flags) : mFlags(flags) {}
     int getFlags() const { return mFlags; }

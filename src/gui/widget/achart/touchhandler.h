@@ -1,5 +1,6 @@
 #ifndef __TOUCH_HANDLER_H__
 #define __TOUCH_HANDLER_H__
+#include <core/cdroidefs.h>
 #include <core/callbackbase.h>
 #include <view/motionevent.h>
 #include <widget/achart/chart/abstractchart.h>
@@ -10,7 +11,7 @@
 #include <widget/achart/renderer/xymultipleseriesrenderer.h>
 namespace cdroid{
 class GraphicalView;
-class TouchHandler {
+class CDROID_PUBLIC_API TouchHandler {
 public:
     using MoveListener = CallbackBase<void>;/*moveApplied*/
     using PanListener = CallbackBase<void>;/*panApplied*/
@@ -121,7 +122,7 @@ public:
     void removeMoveListener(const MoveListener& listener);
 };
 
-class TouchHandler::AbstractTool {
+class CDROID_PUBLIC_API TouchHandler::AbstractTool {
 protected:
     /** The chart. */
     AbstractChart* mChart;
@@ -172,7 +173,7 @@ public:
     void checkRange(std::vector<double>& range, int scale);
 };
 
-class TouchHandler::FitZoom :public TouchHandler::AbstractTool {
+class CDROID_PUBLIC_API TouchHandler::FitZoom :public TouchHandler::AbstractTool {
 public:
     /**
      * Builds an instance of the fit zoom tool.
@@ -186,7 +187,7 @@ public:
      */
     void apply();
 };
-class TouchHandler::Zoom :public TouchHandler::AbstractTool {
+class CDROID_PUBLIC_API TouchHandler::Zoom :public TouchHandler::AbstractTool {
 private:
     /** A flag to be used to know if this is a zoom in or out. */
     bool mZoomIn;
@@ -229,7 +230,7 @@ public:
     void notifyZoomListeners(const ZoomEvent& e);
     void notifyZoomResetListeners();
 };
-class TouchHandler::Pan :public TouchHandler::AbstractTool {
+class CDROID_PUBLIC_API TouchHandler::Pan :public TouchHandler::AbstractTool {
 private:
     /** The pan listeners. */
     std::vector<PanListener> mPanListeners;;
@@ -261,7 +262,7 @@ public:
     void addPanListener(const PanListener& listener);
     void removePanListener(const PanListener& listener);
 };
-class TouchHandler::Move :public AbstractTool {
+class CDROID_PUBLIC_API TouchHandler::Move :public AbstractTool {
 private:
     std::vector<MoveListener> mMoveListeners;
     Context* mContext;

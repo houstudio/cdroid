@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTVIEWLIFECYCLEOWNER_H__
 #define __FRAGMENTVIEWLIFECYCLEOWNER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentViewLifecycleOwner. The lifecycle scoped to a
  * Fragment's view (created in performCreateView, destroyed in performDestroyView). A
@@ -34,11 +35,13 @@ namespace cdroid{
 
 class Fragment;
 
-class FragmentViewLifecycleOwner : public savedstate::SavedStateRegistryOwner,
+class CDROID_PUBLIC_API FragmentViewLifecycleOwner : public savedstate::SavedStateRegistryOwner,
                                    public lifecycle::ViewModelStoreOwner,
                                    public lifecycle::HasDefaultViewModelProviderFactory{
 public:
-    explicit FragmentViewLifecycleOwner(Fragment* fragment);
+    // Upstream borrows the Fragment's single store in (Fragment.java:3080
+    // passes getViewModelStore()); it never clears or owns it.
+    FragmentViewLifecycleOwner(Fragment* fragment, lifecycle::ViewModelStore* viewModelStore);
     ~FragmentViewLifecycleOwner() override;
 
     lifecycle::Lifecycle& getLifecycle() override;
@@ -49,7 +52,7 @@ public:
     void handleLifecycleEvent(lifecycle::Lifecycle::Event event);
 private:
     lifecycle::LifecycleRegistry* mLifecycleRegistry;
-    lifecycle::ViewModelStore* mViewModelStore;
+    lifecycle::ViewModelStore* mViewModelStore;  // borrowed from the Fragment
     savedstate::SavedStateRegistryController* mSavedStateRegistryController;
 };
 

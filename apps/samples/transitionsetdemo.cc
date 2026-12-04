@@ -15,6 +15,7 @@
 #include <transition/transitionset.h>
 #include <transition/fade.h>
 #include <transition/rotate.h>
+using namespace cdroid;
 
 int main(int argc, const char* argv[]){
     App app(argc, argv);

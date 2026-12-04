@@ -2,7 +2,7 @@
 #include <R.h>
 #include <porting/cdlog.h>
 #include <core/activityfactory.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 #include <view/keyevent.h>
 #include <view/layoutinflater.h>
@@ -62,6 +62,21 @@ AlarmActivity::~AlarmActivity() {
     delete mSnoozeAnimator;
     delete mDismissAnimator;
     delete mPulseAnimator;
+    /* Plain delete, no cancel: cancel would fire the alert's end listeners
+     * (announceForAccessibility / finish logic) during teardown, while
+     * ~AnimatorSet unregisters from the AnimationHandler mid-run without
+     * dispatching (TimerFragment precedent). */
+    delete mAlertAnimator;
+}
+
+void AlarmActivity::startAlertAnimator(Animator* animator) {
+    /* AOSP drops the alert AnimatorSet after start() and leans on GC; the
+     * port owns it. A second alert (snooze then dismiss) replaces the
+     * running one — plain delete (no cancel: firing its end listener would
+     * run the finish path mid-replace; ~AnimatorSet unregisters mid-run). */
+    delete mAlertAnimator;
+    mAlertAnimator = animator;
+    mAlertAnimator->start();
 }
 
 void AlarmActivity::onCreate(Bundle* /*savedInstanceState*/) {
@@ -319,8 +334,8 @@ void AlarmActivity::snooze() {
             R::plurals::alarm_alert_snooze_set, snoozeMinutes,
             {std::to_string(snoozeMinutes)});
 
-    getAlertAnimator(*mSnoozeButton, R::string::alarm_alert_snoozed_text, infoText,
-            accessibilityText, colorAccent, colorAccent)->start();
+    startAlertAnimator(getAlertAnimator(*mSnoozeButton, R::string::alarm_alert_snoozed_text,
+            infoText, accessibilityText, colorAccent, colorAccent));
 
     AlarmStateManager::setSnoozeState(*getContext(), *mAlarmInstance);
 
@@ -335,8 +350,8 @@ void AlarmActivity::dismiss() {
     setAnimatedFractions(0.0f, 1.0f);
 
     const std::string offText = getContext()->getString(R::string::alarm_alert_off_text);
-    getAlertAnimator(*mDismissButton, R::string::alarm_alert_off_text, std::string(), offText,
-            Color::WHITE, mCurrentHourColor)->start();
+    startAlertAnimator(getAlertAnimator(*mDismissButton, R::string::alarm_alert_off_text,
+            std::string(), offText, Color::WHITE, mCurrentHourColor));
 
     AlarmStateManager::deleteInstanceAndUpdateParent(*getContext(), *mAlarmInstance);
 
@@ -430,11 +445,14 @@ Animator* AlarmActivity::getAlertAnimator(View& source, int titleResId,
     Animator::AnimatorListener fadeListener;
     fadeListener.onAnimationEnd = [containerView, revealView](Animator& a, bool isReverse) {
         containerView->removeView(revealView);
+        // removeView only detaches (AOSP relies on GC) — the reveal CircleView
+        // is owned by this animation and must be freed at its end.
+        delete revealView;
     };
     fadeAnimator->addListener(fadeListener);
 
     auto* alertAnimator = new AnimatorSet();
-    alertAnimator->play(revealAnimator)->before(fadeAnimator);
+    alertAnimator->play(revealAnimator).before(fadeAnimator);
     Animator::AnimatorListener endListener;
     endListener.onAnimationEnd = [this, accessibilityText](Animator& a, bool isReverse) {
         mAlertView->announceForAccessibility(accessibilityText);

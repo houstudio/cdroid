@@ -4,6 +4,7 @@
 //#include <linux/input.h>
 #include <core/inputeventsource.h>
 #include <sstream>
+using namespace cdroid;
 class TouchWindow:public Window{
 private:
     typedef struct{int x;int y;int pressure;}TOUCHPOINT;
@@ -41,6 +42,10 @@ public:
             if(mClear)invalidate();
             break;
         case MotionEvent::ACTION_DOWN:
+            {
+                LOGI("%d,%d",(int)event.getX(),(int)event.getY());
+                break;
+            }
         case MotionEvent::ACTION_POINTER_DOWN:
         case MotionEvent::ACTION_MOVE:
             for(int i=0;i<event.getPointerCount();i++){

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTTRANSITIONIMPL_H__
 #define __FRAGMENTTRANSITIONIMPL_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentTransitionImpl. Builds the Transition for a
  * fragment enter/exit, including shared-element transitions (ChangeBounds) when shared
@@ -32,7 +33,7 @@ class ViewGroup;
 // shared-element name -> view mapping passed across a fragment transition.
 using SharedElementMapping = std::map<std::string, View*>;
 
-class FragmentTransitionImpl{
+class CDROID_PUBLIC_API FragmentTransitionImpl{
 public:
     // Returns a Transition to feed TransitionManager.beginDelayedTransition().
     // If sharedElements is non-empty, a ChangeBounds is used to animate the shared

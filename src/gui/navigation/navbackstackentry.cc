@@ -30,7 +30,10 @@ NavBackStackEntry::NavBackStackEntry(NavDestination* destination, Bundle* argume
     , mArguments(arguments){
     mId = generateId();
     mLifecycleRegistry = new lifecycle::LifecycleRegistry(this);
-    mViewModelStore = new lifecycle::ViewModelStore();
+    // No eager store: upstream's viewModelStore is a computed property on the
+    // injected provider (NavBackStackEntry.kt:172-187, getOrCreate per id on the
+    // provider side); with no provider wiring the port lazily materializes a
+    // member on first getViewModelStore() instead.
     mSavedStateRegistryController = new savedstate::SavedStateRegistryController(this);
 }
 
@@ -48,6 +51,8 @@ lifecycle::Lifecycle& NavBackStackEntry::getLifecycle(){
 }
 
 lifecycle::ViewModelStore& NavBackStackEntry::getViewModelStore(){
+    // Null-until-set (upstream getOrCreate shape, NavViewModelStoreProvider.kt).
+    if (!mViewModelStore) mViewModelStore = new lifecycle::ViewModelStore();
     return *mViewModelStore;
 }
 
@@ -60,11 +65,32 @@ lifecycle::ViewModelProvider::Factory& NavBackStackEntry::getDefaultViewModelPro
 }
 
 void NavBackStackEntry::handleLifecycleEvent(lifecycle::Lifecycle::Event event){
-    mLifecycleRegistry->handleLifecycleEvent(event);
+    // androidx NavBackStackEntry.handleLifecycleEvent (:139-143): record the host state, then
+    // clamp through updateState — the event target caps at maxLifecycle instead of forwarding raw.
+    using E = lifecycle::Lifecycle::Event;
+    switch(event){
+        case E::ON_CREATE: mHostLifecycleState = lifecycle::Lifecycle::State::CREATED; break;
+        case E::ON_START:  mHostLifecycleState = lifecycle::Lifecycle::State::STARTED; break;
+        case E::ON_RESUME: mHostLifecycleState = lifecycle::Lifecycle::State::RESUMED; break;
+        case E::ON_PAUSE:  mHostLifecycleState = lifecycle::Lifecycle::State::STARTED; break;
+        case E::ON_STOP:   mHostLifecycleState = lifecycle::Lifecycle::State::CREATED; break;
+        case E::ON_DESTROY:mHostLifecycleState = lifecycle::Lifecycle::State::DESTROYED; break;
+    }
+    updateState();
 }
 
 void NavBackStackEntry::setCurrentState(lifecycle::Lifecycle::State s){
-    mLifecycleRegistry->setCurrentState(s);
+    // Host-state driver (androidx has no direct equivalent — the host lifecycle arrives via
+    // events; CDROID's controller computes target states synchronously). Clamped by updateState.
+    mHostLifecycleState = s;
+    updateState();
+}
+
+void NavBackStackEntry::updateState(){
+    // androidx NavBackStackEntry.kt:158-162: min(hostLifecycleState, maxLifecycle). The State
+    // enum is ordered DESTROYED < INITIALIZED < CREATED < STARTED < RESUMED (lifecycle.h:37).
+    mLifecycleRegistry->setCurrentState(mHostLifecycleState < mMaxLifecycle ? mHostLifecycleState
+                                                                            : mMaxLifecycle);
 }
 
 void NavBackStackEntry::saveState(savedstate::SavedState& out){

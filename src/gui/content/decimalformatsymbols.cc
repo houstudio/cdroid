@@ -17,11 +17,9 @@
  *********************************************************************************/
 #include <content/decimalformatsymbols.h>
 #include <gui_features.h>
-#ifdef ENABLE_I18N
 #include <content/i18nbridge.h>
 #include <content/i18n/data_resource.h>
 #include <content/i18n/str_util.h>
-#endif
 
 namespace cdroid{
 
@@ -39,10 +37,13 @@ DecimalFormatSymbols::DecimalFormatSymbols(const Locale& locale) {
     mGroupingSeparator = ",";
     mPercent = "%";
     mMinusSign = "-";
-#ifdef ENABLE_I18N
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return;
+    mDigits.clear();
+    mDigits.reserve(10);
+    for (int i = 0; i < 10; i++) mDigits.push_back(std::string(1, char('0' + i)));
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return;
+    const i18n::DataResource& resource = localeResource->resource;
 
     std::string unprocessedNumberFormat;
     resource.GetString(i18n::DataResourceType::NUMBER_FORMAT, unprocessedNumberFormat);
@@ -62,12 +63,18 @@ DecimalFormatSymbols::DecimalFormatSymbols(const Locale& locale) {
         std::string splitDigit[10];
         i18n::Split(unprocessedNumberDigit, splitDigit, 10, ';');
         if (!splitDigit[0].empty()) mZeroDigit = splitDigit[0];
+        // Keep the whole set for getDigitStrings() (AOSP getDigitStrings()).
+        for (int i = 0; i < 10 && i < (int)mDigits.size(); i++) {
+            if (!splitDigit[i].empty()) mDigits[i] = splitDigit[i];
+        }
+        // getZeroDigitString()/getDigitString() stay consistent with the set
+        // even when the data carries only some of the ten digits.
+        mZeroDigit = mDigits[0];
     }
 
     std::string minus;
     resource.GetString(i18n::DataResourceType::MINUS_SIGN, minus);
     if (!minus.empty()) mMinusSign = minus;
-#endif
 }
 
 DecimalFormatSymbols DecimalFormatSymbols::getInstance() {
@@ -80,6 +87,8 @@ DecimalFormatSymbols DecimalFormatSymbols::getInstance(const Locale& locale) {
 
 std::string DecimalFormatSymbols::getZeroDigitString() const { return mZeroDigit; }
 std::string DecimalFormatSymbols::getDigitString() const { return mZeroDigit; }
+const std::vector<std::string>& DecimalFormatSymbols::getDigitStrings() const { return mDigits; }
+std::string DecimalFormatSymbols::getPlusSignString() const { return "+"; }
 std::string DecimalFormatSymbols::getDecimalSeparatorString() const { return mDecimalSeparator; }
 std::string DecimalFormatSymbols::getGroupingSeparatorString() const { return mGroupingSeparator; }
 std::string DecimalFormatSymbols::getPercentString() const { return mPercent; }

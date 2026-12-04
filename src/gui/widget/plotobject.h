@@ -7,9 +7,11 @@
 
 #ifndef __KPLOTOBJECT_H__
 #define __KPLOTOBJECT_H__
+#include <core/cdroidefs.h>
 
 #include <core/rect.h>
 #include <core/canvas.h>
+#include <core/attributeset.h>
 #include <view/view.h>
 #include <string>
 #include <list>
@@ -17,7 +19,9 @@
 namespace cdroid{
 
 using cdroid::PointF;
-using Cairo::RefPtr;
+/* cdroid::RefPtr (attributeset.h) and Cairo::RefPtr (cairomm refptr.h) are
+   the same std::shared_ptr alias; importing Cairo's on top of cdroid's is
+   a using-declaration conflict libc++ rejects. Pattern stays Cairo's. */
 using Cairo::Pattern;
 class PlotView;
 class PlotPoint;
@@ -39,7 +43,7 @@ class PlotPoint;
  * @author Jason Harris
  * @version 1.1
  */
-class PlotObject
+class CDROID_PUBLIC_API PlotObject
 {
 public:
     /**

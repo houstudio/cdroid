@@ -1,4 +1,5 @@
 #include <navigation/activitynavigator.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <navigation/navoptions.h>
 #include <navigation/navbackstackentry.h>
@@ -32,7 +33,7 @@ std::string parseApplicationId(Context* context, const std::string& pattern){
 
 ActivityNavigator::ActivityNavigator(Context* context, Window* hostActivity)
   : mContext(context), mHostActivity(hostActivity){
-    mName = "activity";
+    mName = kNavigatorName;
 }
 
 NavDestination* ActivityNavigator::createDestination(){
@@ -82,6 +83,13 @@ void ActivityNavigator::navigate(NavDestination* destination, Bundle* args, NavO
                 const size_t matchEnd   = (size_t)(m[0].second - dataPattern.begin());
                 data.append(dataPattern, last, matchStart - last);
                 const std::string argName = m[1].str();
+                // androidx (ActivityNavigator.android.kt:96-101): require(argName in args) — a
+                // pattern argument missing from the bundle fails fast instead of silently
+                // encoding an empty segment.
+                if(!args->containsKey(argName)){
+                    throw std::invalid_argument("Could not find " + argName + " in the arguments"
+                            " to fill data pattern " + dataPattern);
+                }
                 // androidx: NavType.serializeAsValue(navType[args, argName]) or Uri.encode fallback.
                 std::string valueStr;
                 auto ait = d->getArguments().find(argName);
@@ -133,8 +141,10 @@ void ActivityNavigator::applyPopAnimationsToPendingTransition(Window* /*activity
 }
 
 bool ActivityNavigator::Destination::equals(const Destination& other) const {
-    // androidx: super.equals (identity) + intent.filterEquals + dataPattern.
-    if(this == &other) return true;
+    // androidx (ActivityNavigator.android.kt:403-416): super.equals is IDENTITY (NavDestination
+    // declares no equals in commonMain) — two distinct-but-identical destinations are NOT equal;
+    // the old filterEquals+dataPattern body made them equal.
+    if(this != &other) return false;
     Intent* ti = getIntent();
     Intent* oi = other.getIntent();
     return ((ti && oi && ti->filterEquals(oi)) || (!ti && !oi))
@@ -142,12 +152,14 @@ bool ActivityNavigator::Destination::equals(const Destination& other) const {
 }
 
 int ActivityNavigator::Destination::hashCode() const {
+    // androidx: 31 * result + dataPattern.hashCode() — Java String.hashCode (empty string = 0),
+    // not std::hash (which gives "" a nonzero FNV-style value on libstdc++).
     int h = 0;
     Intent* intent = getIntent();
     if(intent) h = 31 * h + intent->filterHashCode();
-    std::hash<std::string> hasher;
-    h = 31 * h + (int)hasher(getDataPattern());
-    return h;
+    int dataHash = 0;
+    for(char c : getDataPattern()) dataHash = 31 * dataHash + c;
+    return 31 * h + dataHash;
 }
 
 void ActivityNavigator::Destination::onInflate(Context* context, const AttributeSet& attrs){

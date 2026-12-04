@@ -37,6 +37,8 @@ PropertyValuesHolder::PropertyValuesHolder(const PropertyValuesHolder&o){
     mProperty = o.mProperty;
     mValueType= o.mValueType;
     mEvaluator= o.mEvaluator;
+    mResolver = o.mResolver;
+    mPropertyFromName = o.mPropertyFromName;
 }
 
 PropertyValuesHolder::PropertyValuesHolder(const Property*property){
@@ -53,6 +55,12 @@ PropertyValuesHolder::PropertyValuesHolder(const std::string&name){
     mProperty = nullptr;
     mKeyframes = nullptr;
     mEvaluator= evaluator;
+    /* No default resolver: the animation layer cannot reach view.h (dependency
+     * direction). The default slot resolves through the TARGET's virtual
+     * getProperty() (view.cc seeds it); other target families inject their
+     * own resolver before setup. */
+    mResolver = nullptr;
+    mPropertyFromName = true;   // re-resolves through the target's class at every setup
 }
 
 PropertyValuesHolder::~PropertyValuesHolder(){
@@ -71,6 +79,7 @@ const std::string PropertyValuesHolder::getPropertyName()const{
 void PropertyValuesHolder::setProperty(const Property*p){
     mProperty = p;
     mValueType= p?p->getType():Property::UNDEFINED;
+    mPropertyFromName = false;   // typed from here on (AOSP setProperty)
 }
 
 const Property*PropertyValuesHolder::getProperty()const{
@@ -87,14 +96,40 @@ void PropertyValuesHolder::setPropertyChangedListener(const OnPropertyChangedLis
 
 void PropertyValuesHolder::setupSetterAndGetter(void*target){
     if(mPropertyName.empty())return;
-    if(mProperty==nullptr){
-        mProperty = Property::fromName(mPropertyName);
-        if (mProperty == nullptr) {
+    /* Name-form re-resolves through the CURRENT target's class on every setup
+     * (AOSP PVH.java:809 keeps the name-form mProperty null and re-resolves per
+     * Class; the port stores the resolved Property* but the flag keeps the
+     * channels apart). Typed-form holders (mPropertyFromName false) keep their
+     * Property untouched. */
+    if(mPropertyFromName || mProperty==nullptr){
+        const Property* resolved = mResolver ? mResolver(target, mPropertyName)
+                : (Property::defaultResolver ? Property::defaultResolver(target, mPropertyName) : nullptr);
+        if (resolved == nullptr) {
             // AOSP: loud error, the animation becomes a no-op instead of crashing.
-            LOGE("No property named \"%s\" registered in Property::fromName", mPropertyName.c_str());
+            LOGE("No property named \"%s\" on the animation target", mPropertyName.c_str());
             return;
         }
+        mProperty = resolved;
         mValueType= mProperty->getType();
+    }
+    /* AOSP setupSetterAndGetter's fill loop (java:818-826 property arm /
+     * :836-857 reflection arm): keyframes with no value — or whose value
+     * was set on a previous start (valueWasSetOnStart) — take the target's
+     * current value here, BEFORE the animation runs. This retires the
+     * ObjectAnimator initAnimation :53 setupStartValue compensation call
+     * and the setupValue hasValue guard (audit B11's interlocked trio):
+     * middle keyframes without explicit values get filled, and re-runs
+     * re-baseline start-derived keyframes exactly like AOSP. */
+    if (mProperty != nullptr) {
+        auto& keyframes = mKeyframes->getKeyframes();
+        const size_t keyframeCount = keyframes.size();
+        for (size_t i = 0; i < keyframeCount; i++) {
+            Keyframe* kf = keyframes[i];
+            if (!kf->hasValue() || kf->valueWasSetOnStart()) {
+                kf->setValue(mProperty->get(target));
+                kf->setValueWasSetOnStart(true);
+            }
+        }
     }
 }
 
@@ -192,6 +227,23 @@ void PropertyValuesHolder::setValues(const std::vector<PathParser::PathData>&val
     mEvaluator= PathDataEvaluator;
 }
 
+void PropertyValuesHolder::setObjectValues(const std::vector<AnimateValue>&values){
+    // AOSP PVH.java:662-668: mValueType = values[0].getClass();
+    // mKeyframes = KeyframeSet.ofObject(values); if (mEvaluator != null)
+    // mKeyframes.setEvaluator(mEvaluator). The variant alternative maps to
+    // the Property::*_TYPE space via ObjectKeyframe's ctor (keyframe.cc).
+    delete mKeyframes;
+    mKeyframes = KeyframeSet::ofObject(values);
+    if(!values.empty()) {
+        mAnimateValue = values[0];
+        mValueType = mKeyframes->getType();
+    }
+    // AOSP hands a NON-NULL evaluator through; mEvaluator==nullptr keeps the
+    // scratch-free two-frame path in KeyframeSet::getValue returning the
+    // end keyframe (end-value snap) until setEvaluator arrives.
+    if(mEvaluator) mKeyframes->setEvaluator(mEvaluator);
+}
+
 void PropertyValuesHolder::init(){
     if(mEvaluator==nullptr){
         mEvaluator = evaluator;
@@ -250,12 +302,12 @@ void PropertyValuesHolder::setAnimatedValue(void*target){
     }
 }
 
-// AOSP setupValue: only fill keyframes that carry no value — XML-provided
-// start/end values win; path-sampled keyframes are never overwritten by a
-// property getter either (this replaces the old mPathBased guard).
+/* AOSP setupValue (java:884-905): unconditional overwrite — the keyframe
+ * takes the target's CURRENT value (Wave 2 audit B11: the hasValue guard
+ * inverted java:884-887; setupStartValues re-baselines on every call, the
+ * valueWasSetOnStart flag is what tracks start-derived fills instead). */
 void PropertyValuesHolder::setupValue(void*target,int position){
     Keyframe*keyframe = mKeyframes->getKeyframes()[position];
-    if(keyframe->hasValue())return;
     if(mProperty){
         keyframe->setValue(mProperty->get(target));
     }else if(mGetter){
@@ -362,6 +414,16 @@ PropertyValuesHolder*PropertyValuesHolder::ofObject(const Property*prop,TypeEval
     pvh->mKeyframes = KeyframeSet::ofObject(values);
     pvh->mEvaluator = evaluator;
     pvh->mAnimateValue = values.front();
+    return pvh;
+}
+
+// AOSP ofObject(propertyName, evaluator, values) (PVH.java:403): the
+// evaluator may be null here — ValueAnimator.setEvaluator hands the real one
+// in later (setObjectValues only forwards a NON-null mEvaluator).
+PropertyValuesHolder*PropertyValuesHolder::ofObject(const std::string&propertyName,TypeEvaluator evaluator,const std::vector<AnimateValue>&values){
+    PropertyValuesHolder*pvh = new PropertyValuesHolder(propertyName);
+    pvh->setObjectValues(values);
+    pvh->setEvaluator(evaluator);
     return pvh;
 }
 

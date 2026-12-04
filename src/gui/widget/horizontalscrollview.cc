@@ -15,12 +15,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/horizontalscrollview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <focusfinder.h>
-#include <systemclock.h>
+#include <animation/animationutils.h>
 #include <cdlog.h>
 
 namespace cdroid{
@@ -129,23 +131,36 @@ void HorizontalScrollView::initScrollView(const AttributeSet*atts) {
 }
 
 void HorizontalScrollView::addView(View* child){
-    if(getChildCount()==0)
-        FrameLayout::addView(child);
+    if(getChildCount()>0) {
+        // 36 (HorizontalScrollView.java:355): a second direct child is a
+        // hard IllegalStateException, not a silent drop.
+        throw std::runtime_error("HorizontalScrollView can host only one direct child");
+    }
+    FrameLayout::addView(child);
 }
 
 void HorizontalScrollView::addView(View* child, int index){
-    if(getChildCount()==0)
-        FrameLayout::addView(child,index);
+    if(getChildCount()>0) {
+        // 36 (HorizontalScrollView.java:355).
+        throw std::runtime_error("HorizontalScrollView can host only one direct child");
+    }
+    FrameLayout::addView(child,index);
 }
 
 void HorizontalScrollView::addView(View* child, ViewGroup::LayoutParams* params){
-    if(getChildCount()==0)
-        FrameLayout::addView(child,params);
+    if(getChildCount()>0) {
+        // 36 (HorizontalScrollView.java:355).
+        throw std::runtime_error("HorizontalScrollView can host only one direct child");
+    }
+    FrameLayout::addView(child,params);
 } 
 
 void HorizontalScrollView::addView(View* child, int index,ViewGroup::LayoutParams* params){
-    if(getChildCount()==0)
-        FrameLayout::addView(child,index,params);
+    if(getChildCount()>0) {
+        // 36 (HorizontalScrollView.java:355).
+        throw std::runtime_error("HorizontalScrollView can host only one direct child");
+    }
+    FrameLayout::addView(child,index,params);
 }
 
 bool HorizontalScrollView::canScroll() {
@@ -508,6 +523,8 @@ bool HorizontalScrollView::onTouchEvent(MotionEvent& ev) {
             if (shouldDisplayEdgeEffects()) {
                 mEdgeGlowLeft->onRelease();
                 mEdgeGlowRight->onRelease();
+                if (!mEdgeGlowLeft->isFinished() || !mEdgeGlowRight->isFinished())
+                    postInvalidateOnAnimation();
             }
         }
         break;
@@ -523,6 +540,8 @@ bool HorizontalScrollView::onTouchEvent(MotionEvent& ev) {
             if (shouldDisplayEdgeEffects()) {
                 mEdgeGlowLeft->onRelease();
                 mEdgeGlowRight->onRelease();
+                if (!mEdgeGlowLeft->isFinished() || !mEdgeGlowRight->isFinished())
+                    postInvalidateOnAnimation();
             }
         }
         break;
@@ -579,7 +598,7 @@ bool HorizontalScrollView::onGenericMotionEvent(MotionEvent& event){
                     if(canOverscroll){
                         mEdgeGlowLeft->onPullDistance(-(float) newScrollX / getWidth(),0.5f);
                         mEdgeGlowLeft->onRelease();
-                        invalidate();
+                        postInvalidateOnAnimation();
                         absorbed = true;
                     }
                     newScrollX = 0;
@@ -587,7 +606,7 @@ bool HorizontalScrollView::onGenericMotionEvent(MotionEvent& event){
                     if(canOverscroll){
                         mEdgeGlowRight->onPullDistance((float) (newScrollX - range) / getWidth(), 0.5f);
                         mEdgeGlowRight->onRelease();
-                        invalidate();
+                        postInvalidateOnAnimation();
                         absorbed = true;
                     }
                     newScrollX = range;
@@ -908,7 +927,7 @@ void HorizontalScrollView::smoothScrollBy(int dx, int dy) {
         // Nothing to do.
         return;
     }
-    const auto duration = SystemClock::uptimeMillis() - mLastScroll;
+    const auto duration = AnimationUtils::currentAnimationTimeMillis() - mLastScroll;
     if (duration > ANIMATED_SCROLL_GAP) {
         const int width = getWidth() - mPaddingRight - mPaddingLeft;
         const int right = getChildAt(0)->getWidth();
@@ -922,7 +941,7 @@ void HorizontalScrollView::smoothScrollBy(int dx, int dy) {
         if (!mScroller->isFinished()) mScroller->abortAnimation();
         scrollBy(dx, dy);
     }
-    mLastScroll = SystemClock::uptimeMillis();
+    mLastScroll = AnimationUtils::currentAnimationTimeMillis();
 }
 
 void HorizontalScrollView::smoothScrollTo(int x, int y){
@@ -1332,6 +1351,31 @@ void HorizontalScrollView::scrollTo(int x, int y){
 
 bool HorizontalScrollView::shouldDisplayEdgeEffects()const{
     return getOverScrollMode() != OVER_SCROLL_NEVER;
+}
+
+/* AOSP 31+ TYPE_STRETCH overscroll - horizontal variant (see ScrollView
+ * for the mechanism note: canvas translation, EdgeEffect-driven). */
+float HorizontalScrollView::getOverscrollStretchOffset() {
+    if (!shouldDisplayEdgeEffects()) return 0;
+    if (mEdgeGlowLeft->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
+    if (!mEdgeGlowLeft->isFinished() && mEdgeGlowLeft->getDistance() > 0)
+        return mEdgeGlowLeft->dampStretchVector(mEdgeGlowLeft->getDistance()) * getWidth();
+    if (!mEdgeGlowRight->isFinished() && mEdgeGlowRight->getDistance() > 0)
+        return -mEdgeGlowRight->dampStretchVector(mEdgeGlowRight->getDistance()) * getWidth();
+    return 0;
+}
+
+void HorizontalScrollView::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) {
+        canvas.save();
+        canvas.translate(stretch, 0);
+        FrameLayout::dispatchDraw(canvas);
+        canvas.restore();
+        postInvalidateOnAnimation();
+    } else {
+        FrameLayout::dispatchDraw(canvas);
+    }
 }
 
 void HorizontalScrollView::draw(Canvas& canvas){

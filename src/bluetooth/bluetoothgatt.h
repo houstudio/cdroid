@@ -171,7 +171,7 @@ private:
     /* Ctor-set value copy, immutable afterwards: read from the app and
      * monitor threads without a lock (unset slots are no-ops). */
     BluetoothGattCallback mCallback;
-    class BluezClient& mClient;      /* shared transport (via the adapter) */
+    class BluetoothClient& mClient;  /* shared transport (via the adapter) */
     /* Services/state are mutated by the app thread (discoverServices/
      * close) and read by the monitor thread (notification fan-out):
      * guarded — the adapter's session list lock protects only the

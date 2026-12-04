@@ -23,6 +23,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_WIDGET_CONTAINER_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_WIDGET_CONTAINER_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -32,7 +33,7 @@ namespace cdroid {
 
 class ConstraintWidgetContainer;
 
-class WidgetContainer : public ConstraintWidget {
+class CDROID_PUBLIC_API WidgetContainer : public ConstraintWidget {
   public:
     std::vector<ConstraintWidget*> mChildren;
 

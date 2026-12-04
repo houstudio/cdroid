@@ -9,33 +9,23 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <!-- Top row: candidate strip + close button -->
-    <RelativeLayout
+    <!-- Top row: the candidate strip, full width. No close button: the
+         keyboard's bottom-left key (-3) is the dedicated hide key (Gboard
+         keyboard-collapse parity); with the X here too, an action-declaring
+         field had two dismiss affordances and, once -3 started firing the
+         action, none at all. -->
+    <CandidateView
+        android:id="@+id/predict2"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-        <CandidateView
-            android:id="@+id/predict2"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_toStartOf="@id/closekeyboard"
-            android:candidate_background="#112233"
-            android:candidate_normal="#FFFFFF"
-            android:layout_alignTop="@+id/closekeyboard"
-            android:layout_alignBottom="@id/closekeyboard"
-            android:background="@drawable/key_background_material"
-            android:candidate_recommand="#FF0000"/>
-        <ImageButton
-            android:id="@+id/closekeyboard"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:background="@drawable/key_background_material"
-            android:padding="8dp"
-            android:src="@drawable/ic_close"
-            android:tint="#ffffff"
-            android:contentDescription="Close"/>
-    </RelativeLayout>
+        android:layout_height="@dimen/candidate_strip_height"
+        android:textSize="@dimen/candidate_font_height"
+        android:paddingTop="@dimen/candidate_vertical_padding"
+        android:paddingBottom="@dimen/candidate_vertical_padding"
+        android:candidate_background="#112233"
+        android:candidate_normal="#FFFFFF"
+        android:background="@drawable/key_background_material"
+        android:candidate_other="#FFFFFF"
+        android:candidate_recommand="?attr/colorControlActivated"/>
 
     <!-- Bottom: full-width keyboard (letters + function keys). wrap_content, not
          0dp+weight: the KeyboardView reports the installed keyboard's natural

@@ -23,15 +23,17 @@
 
 #include <algorithm>
 
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <widgetEx/constraintlayout/motion/motionlayout.h>
 #include <widgetEx/constraintlayout/motion/motionscene.h>
 
-DECLARE_WIDGET2(Carousel, "androidx.constraintlayout.helper.widget.Carousel");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Carousel, "androidx.constraintlayout.helper.widget.Carousel");
 
 Carousel::Carousel(Context* ctx,const AttributeSet* attrs):Carousel(ctx,attrs,0){}
 

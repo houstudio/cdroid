@@ -1,6 +1,7 @@
 /*
  * wpatest — smoke/demo driver for the cdwifi stack (WifiManager over
- * wpa_supplicant ctrl iface). No cdroid dependency: plain stdio.
+ * wpa_supplicant ctrl iface). cdnet now rides on cdroid (the main-Looper default dispatcher);
+ * this tool stays headless: no Looper, inline listener delivery.
  *
  * usage: wpatest [--ctrl /var/run/wpa_supplicant/wlan0] <command> [args]
  *   ping | status | scan | list | save
@@ -121,12 +122,12 @@ int main(int argc, char* argv[]) {
         config.preSharedKey = argv[first + 1];
         config.allowedKeyManagement.set(WifiConfiguration::KeyMgmt::WPA_PSK);
         config.allowedKeyManagement.set(WifiConfiguration::KeyMgmt::WPA2_PSK);
-        wifi.connect(config, nullptr);
+        wifi.connect(config, WifiManager::ActionListener());
         printf("connect requested\n");
         sleep(8);
         printf("%s\n", wifi.getConnectionInfo().toString().c_str());
     } else if (command == "connectid" && first < argc) {
-        wifi.connect(atoi(argv[first]), nullptr);
+        wifi.connect(atoi(argv[first]), WifiManager::ActionListener());
         printf("connect requested\n");
         sleep(8);
         printf("%s\n", wifi.getConnectionInfo().toString().c_str());
@@ -141,7 +142,7 @@ int main(int argc, char* argv[]) {
         printf("remove %d: %s\n", atoi(argv[first]),
                wifi.removeNetwork(atoi(argv[first])) ? "OK" : "FAIL");
     } else if (command == "forget" && first < argc) {
-        wifi.forget(atoi(argv[first]), nullptr);
+        wifi.forget(atoi(argv[first]), WifiManager::ActionListener());
         printf("forget %d done\n", atoi(argv[first]));
     } else if (command == "apiface" && first < argc) {
         wifi.configureSoftApInterface(argv[first]);

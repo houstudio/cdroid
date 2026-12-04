@@ -17,7 +17,7 @@
  *********************************************************************************/
 #include <widget/overscroller.h>
 #include <view/viewconfiguration.h>
-#include <core/systemclock.h>
+#include <animation/animationutils.h>
 #include <widget/scroller.h>
 #include <utils/mathutils.h>
 #include <cdlog.h>
@@ -79,7 +79,7 @@ void OverScroller::SplineOverScroller::startScroll(int start, int distance, int 
     mCurrentPosition = mStart = start;
     mFinal = start + distance;
 
-    mStartTime = SystemClock::uptimeMillis();
+    mStartTime = AnimationUtils::currentAnimationTimeMillis();
     mDuration = duration;
 
     // Unused
@@ -99,11 +99,19 @@ void OverScroller::SplineOverScroller::setFriction(float friction) {
     mFlingFriction = friction;
 }
 void OverScroller::SplineOverScroller::updateScroll(float q,float q2) {
+    // AOSP SplineOverScroller.updateScroll: mCurrentPosition = mStart +
+    // Math.round(q * distance). Math.round(float) RETURNS AN INT, so the
+    // addition is pure integer arithmetic. The old std::round(q * distance)
+    // returned a float and promoted mStart + round(...) to FLOAT: near
+    // Integer.MAX_VALUE (AbsListView anchors up-scrolls there) the float
+    // mantissa steps by 128, the sum rounded up to 2^31, and the int
+    // assignment wrapped to INT_MIN — the scroller then "moved" with a
+    // wrapped delta and the PositionScroller never progressed (CTS
+    // SmoothScrollToPositionEveryRow up-leg hang at the list bottom).
     int distance = mFinal - mStart;
-    mCurrentPosition = mStart + std::round(q * distance);
     // q2 is 1ms before q1
     mCurrVelocity = 1000.f * (q - q2) * distance;
-    mCurrentPosition = mStart + round(q * (mFinal - mStart));
+    mCurrentPosition = mStart + (int)std::floor(q * distance + 0.5f);
 }
 
 void OverScroller::SplineOverScroller::finish() {
@@ -147,7 +155,7 @@ void OverScroller::SplineOverScroller::adjustDuration(int start, int oldFinal, i
 }
 
 void OverScroller::SplineOverScroller::extendDuration(int extend) {
-    int elapsedTime = (int) (SystemClock::uptimeMillis() - mStartTime);
+    int elapsedTime = (int) (AnimationUtils::currentAnimationTimeMillis() - mStartTime);
     mDuration = mSplineDuration = elapsedTime + extend;
     mFinished = false;
 }
@@ -158,7 +166,7 @@ bool OverScroller::SplineOverScroller::springback(int start, int min, int max) {
     mCurrentPosition = mStart = mFinal = start;
     mVelocity = 0;
 
-    mStartTime = SystemClock::uptimeMillis();
+    mStartTime = AnimationUtils::currentAnimationTimeMillis();
     mDuration = 0;
 
     if (start < min) {
@@ -189,7 +197,7 @@ void OverScroller::SplineOverScroller::fling(int start, int velocity, int min, i
     mFinished = false;
     mCurrVelocity = mVelocity = velocity;
     mDuration = mSplineDuration = 0;
-    mStartTime = SystemClock::uptimeMillis();
+    mStartTime = AnimationUtils::currentAnimationTimeMillis();
     mCurrentPosition = mStart = start;
 
     if (start > max || start < min) {
@@ -265,7 +273,7 @@ void OverScroller::SplineOverScroller::notifyEdgeReached(int start, int end, int
     // mState is used to detect successive notifications 
     if (mState == SPLINE) {
         mOver = over;
-        mStartTime = SystemClock::uptimeMillis();
+        mStartTime = AnimationUtils::currentAnimationTimeMillis();
         // We were in fling/scroll mode before: current velocity is such that distance to
         // edge is increasing. This ensures that startAfterEdge will not start a new fling.
         startAfterEdge(start, end, end, (int) mCurrVelocity);
@@ -320,7 +328,7 @@ bool OverScroller::SplineOverScroller::continueWhenFinished() {
 }
 
 bool OverScroller::SplineOverScroller::update(){
-    const int64_t currentTime = SystemClock::uptimeMillis() - mStartTime;
+    const int64_t currentTime = AnimationUtils::currentAnimationTimeMillis() - mStartTime;
 
     if (currentTime == 0) {
         // Skip work but report that we're still going if we have a nonzero duration.
@@ -451,7 +459,7 @@ bool OverScroller::computeScrollOffset() {
     case SCROLL_MODE:{
            // Any scroller can be used for time, since they were started
            // together in scroll mode. We use X here.
-           const int64_t elapsedTime = SystemClock::uptimeMillis() - mScrollerX->mStartTime;
+           const int64_t elapsedTime = AnimationUtils::currentAnimationTimeMillis() - mScrollerX->mStartTime;
            const int duration = mScrollerX->mDuration;
            if (elapsedTime < duration) {
                const float q = mInterpolator->getInterpolation(float(elapsedTime) / duration);
@@ -543,7 +551,7 @@ void OverScroller::abortAnimation() {
 }
 
 int OverScroller::timePassed()const{
-   const int64_t time = SystemClock::uptimeMillis();
+   const int64_t time = AnimationUtils::currentAnimationTimeMillis();
    const int64_t startTime = std::min(mScrollerX->mStartTime, mScrollerY->mStartTime);
    return (int) (time - startTime);
 }

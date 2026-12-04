@@ -14,6 +14,7 @@
 //      http://www.apache.org/licenses/LICENSE-2.0
 #ifndef __CDROID_RESOURCESIMPL_H__
 #define __CDROID_RESOURCESIMPL_H__
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <memory>
@@ -33,6 +34,7 @@ class AssetManager;        // core — opaque (pointer member + params)
 class Asset;               // core — opaque (pointer return)
 class ResTable_config;     // androidfw — opaque (held via unique_ptr)
 class TypedValue;          // androidfw — opaque (pointer params)
+class Resources;           // content — opaque (loadFont wrapper param)
 class Drawable;            // GUI — opaque (pointer return)
 class ColorStateList;      // GUI — opaque (pointer return)
 class Typeface;
@@ -50,7 +52,7 @@ namespace cdroid {
 // ResourcesImpl: the ID-based resource facade over an AssetManager. AOSP's
 // internal ResourcesImpl layer; cdroid::Resources (resources.h) is the
 // public Resources subclass that overrides the GUI factories.
-class ResourcesImpl {
+class CDROID_PUBLIC_API ResourcesImpl {
 public:
     // `am` is NOT owned (must outlive this ResourcesImpl). If config/metrics are
     // null, defaults (zeroed config, density=1) are used.
@@ -93,6 +95,10 @@ public:
     // --- value resolution ---
     bool getValue(int id, TypedValue* outValue, bool resolveRefs) const;
     bool getValue(const std::string& name, TypedValue* outValue, bool resolveRefs) const;
+    // AOSP Resources.getValueForDensity: same as getValue but the config to
+    // match against is overridden with `density` (AssetManager2 GetResource's
+    // density_override).
+    bool getValueForDensity(int id, int density, TypedValue* outValue, bool resolveRefs) const;
 
     // --- typed getters (return defaults / 0 / "" on wrong type or not found) ---
     std::string getString(int id) const;        // UTF-8
@@ -143,6 +149,18 @@ public:
     virtual std::shared_ptr<ColorStateList> getColorStateList(int id, const void* themeEngine = nullptr) const;
     virtual std::shared_ptr<ComplexColor> loadComplexColor(int id, const void* themeEngine = nullptr) const;
     virtual Typeface*       getFont(int id) const;
+    // Test-only hooks into the drawable cache: shrink the byte budget so the
+    // LRU eviction path is observable on big hosts (the production budget is
+    // 1/16 RAM clamped [8,64]MB — framework drawables never fill it on x64).
+    uint64_t setDrawableCacheBudgetForTest(uint64_t bytes);
+    uint64_t drawableCacheBytesForTest() const;
+    size_t drawableCacheCountForTest() const;
+    // AOSP ResourcesImpl.loadFont(Resources, TypedValue, id): the font
+    // factory behind Resources::getFont — an .xml value is a <font-family>
+    // document (FontResourcesParser -> Typeface.createFromResources), any
+    // other string a raw font file. The wrapper Resources resolves the
+    // family's @font references through the right package's table.
+    virtual Typeface*       loadFont(const Resources* wrapper, const TypedValue& value, int id) const;
     virtual Movie*          getMovie(int id) const;
 
     // Inflation bridge: AOSP passes the Resources wrapper into loadDrawable so

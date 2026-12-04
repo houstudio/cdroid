@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_VIEWASSERTION_H
 #define CDROID_ESPRESSO_VIEWASSERTION_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.ViewAssertion — responsible for performing
@@ -15,7 +16,7 @@ namespace espresso {
 
 class NoMatchingViewException;
 
-class ViewAssertion {
+class CDROID_PUBLIC_API ViewAssertion {
 public:
     virtual ~ViewAssertion() = default;
 

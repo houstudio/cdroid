@@ -17,8 +17,10 @@
  *********************************************************************************/
 #ifndef __DECIMAL_FORMAT_SYMBOLS_H__
 #define __DECIMAL_FORMAT_SYMBOLS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <memory>
+#include <vector>
 #include <content/Locale.h>
 
 namespace cdroid{
@@ -29,7 +31,7 @@ namespace cdroid{
 // the engine's number_format drives the actual formatting) — this is the
 // read-only symbol face over the same CLDR data, as UTF-8 strings because the
 // separators can be multi-byte (ar decimal "٫", fr grouping U+202F).
-class DecimalFormatSymbols{
+class CDROID_PUBLIC_API DecimalFormatSymbols{
 public:
     DecimalFormatSymbols();
     explicit DecimalFormatSymbols(const Locale& locale);
@@ -41,10 +43,15 @@ public:
     // --- AOSP getters (string forms where CLDR symbols are multi-byte) ------
     std::string getZeroDigitString() const;     // first char of the digit set ("0" / "٠")
     std::string getDigitString() const;         // AOSP getDigit(): the locale digit char
+    const std::vector<std::string>& getDigitStrings() const;  // AOSP getDigitStrings(): all 10
     std::string getDecimalSeparatorString() const;
     std::string getGroupingSeparatorString() const;
     std::string getPercentString() const;       // AOSP getPercentString() (Android-added)
     std::string getMinusSignString() const;
+    // AOSP getPlusSignString(). Data seam: the number-format resource carries no
+    // plus-sign column (CLDR's is "+" for every shipped locale), so this is the
+    // constant — DecimalFormatSymbols.java reads it from ICU data.
+    std::string getPlusSignString() const;
 
     // Char getters (AOSP originals): the FIRST UTF-8 code point of the symbol,
     // or '\0' when the symbol is multi-byte (use the String form then).
@@ -60,6 +67,7 @@ private:
     std::string mGroupingSeparator;
     std::string mPercent;
     std::string mMinusSign;
+    std::vector<std::string> mDigits;   // AOSP getDigitStrings(): the 10-digit set
 };
 
 } // namespace cdroid

@@ -15,6 +15,7 @@
  */
 #ifndef __DOUGHNUT_CHART_H__
 #define __DOUGHNUT_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <widget/achart/chart/piemapper.h>
 #include <widget/achart/chart/roundchart.h>
@@ -23,7 +24,7 @@ namespace cdroid{
 /**
  * The doughnut chart rendering class.
  */
-class DoughnutChart :public RoundChart {
+class CDROID_PUBLIC_API DoughnutChart :public RoundChart {
 protected:
     /** The series dataset. */
     std::shared_ptr<MultipleCategorySeries> mDataset;

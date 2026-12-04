@@ -24,6 +24,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CHAIN_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CHAIN_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -34,7 +35,7 @@ class ConstraintWidgetContainer;
 class LinearSystem;
 class ChainHead;
 
-class Chain {
+class CDROID_PUBLIC_API Chain {
   public:
     // AndroidX core Chain.USE_CHAIN_OPTIMIZATION is false — the Direct.solveChain fast path
     // ships as dead code upstream too. Keeping this true made the port MORE aggressive than

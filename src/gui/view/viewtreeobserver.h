@@ -17,14 +17,16 @@
  *********************************************************************************/
 #ifndef __VIEW_TREE_OBSERVER_H__
 #define __VIEW_TREE_OBSERVER_H__
+#include <core/cdroidefs.h>
 #include <cairomm/region.h>
 #include <core/callbackbase.h>
 #include <core/rect.h>
+#include <algorithm>
 #include <vector>
 namespace cdroid{
 class View;
 class Context;
-class ViewTreeObserver{
+class CDROID_PUBLIC_API ViewTreeObserver{
 public:
     class OnWindowAttachListener:public EventSet{
     public:
@@ -62,18 +64,14 @@ public:
     typedef CallbackBase <void,InternalInsetsInfo&> OnComputeInternalInsetsListener;
     typedef CallbackBase <void> OnEnterAnimationCompleteListener;
 private:
-    std::vector <OnWindowFocusChangeListener> mOnWindowFocusListeners;
-    std::vector <OnWindowAttachListener> mOnWindowAttachListeners;
-    std::vector <OnGlobalFocusChangeListener> mOnGlobalFocusListeners;
-    std::vector <OnTouchModeChangeListener> mOnTouchModeChangeListeners;
-    std::vector <OnEnterAnimationCompleteListener> mOnEnterAnimationCompleteListeners;
 
-    std::vector <OnGlobalLayoutListener> mOnGlobalLayoutListeners;
-    std::vector <OnComputeInternalInsetsListener> mOnComputeInternalInsetsListeners;
-    std::vector <OnScrollChangedListener> mOnScrollChangedListeners;
-    std::vector <OnPreDrawListener> mOnPreDrawListeners;
-    std::vector <OnWindowShownListener> mOnWindowShownListeners;
-    std::vector <OnDrawListener> mOnDrawListeners;
+    // Pimpl: the CopyOnWriteArray<T> registry (12 listener slots) lives in
+    // the .cc — the header template put ~120 lines of type DIE into every
+    // TU including view.h (+~200KB x 147 TUs of debug info, Debug .so
+    // +6.24MB with ZERO function-body emission — pure type-graph cascade).
+    struct ListenerRegistry;
+    std::unique_ptr<ListenerRegistry> mListeners;
+    std::vector<Rect> mLastSystemGestureExclusionRects;   // dispatch dedup
 
     bool mInDispatchOnDraw;
     static bool sIllegalOnDrawModificationIsFatal;
@@ -81,6 +79,7 @@ private:
     bool mAlive;
 public:
     ViewTreeObserver(cdroid::Context* context);
+    ~ViewTreeObserver();   // out-of-line: unique_ptr<incomplete> idiom
     void merge(ViewTreeObserver& observer);
     void addOnWindowAttachListener(const OnWindowAttachListener& victim);
     void removeOnWindowAttachListener(const OnWindowAttachListener& victim);
@@ -100,6 +99,13 @@ public:
     void addOnScrollChangedListener(const OnScrollChangedListener& listener);
     void removeOnScrollChangedListener(const OnScrollChangedListener& victim);
     void addOnTouchModeChangeListener(const OnTouchModeChangeListener& listener);
+    /* Drop EVERY registered listener (no AOSP counterpart - GC world's
+     * owner never needs it). Ownership discipline: registered listeners may
+     * capture state that dies before the observer (AOSP leans on GC); a
+     * long-lived observer that must outlive its registrants clears between
+     * generations. The gui_test harness calls this between cases (AOSP's
+     * fresh-Activity-per-test parity). */
+    void clearAllListeners();
     void removeOnTouchModeChangeListener(const OnTouchModeChangeListener& victim);
     void addOnComputeInternalInsetsListener(const OnComputeInternalInsetsListener& listener);
     void removeOnComputeInternalInsetsListener(const OnComputeInternalInsetsListener& victim);
@@ -110,6 +116,16 @@ public:
     void kill();
     void dispatchOnWindowAttachedChange(bool attached);
     void dispatchOnWindowFocusChange(bool hasFocus);
+    /* AOSP ViewTreeObserver.addOnSystemGestureExclusionRectsChangedListener(
+     * Consumer<List<Rect>>) (:1007/:1021): notified with the window-coord
+     * aggregated rects whenever any view's exclusions change. */
+    using OnSystemGestureExclusionRectsChangedListener =
+            CallbackBase<void, const std::vector<Rect>&>;   // identity-comparable
+    void addOnSystemGestureExclusionRectsChangedListener(
+            const OnSystemGestureExclusionRectsChangedListener& listener);
+    void removeOnSystemGestureExclusionRectsChangedListener(
+            const OnSystemGestureExclusionRectsChangedListener& listener);
+    void dispatchOnSystemGestureExclusionRectsChanged(const std::vector<Rect>& rects);
     void dispatchOnGlobalFocusChange(View* oldFocus, View* newFocus);
     void dispatchOnGlobalLayout();
     bool hasOnPreDrawListeners();

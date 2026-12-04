@@ -11,6 +11,7 @@
 #include <navigation/navigatorprovider.h>
 #include <navigation/navdestination.h>
 #include <porting/cdlog.h>
+using namespace cdroid;
 
 
 int main(int argc, const char* argv[]){

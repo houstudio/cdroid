@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ATTRIBUTESET_H__
 #define __ATTRIBUTESET_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <memory>
@@ -36,7 +37,7 @@ using RefPtr = std::shared_ptr<T>;
 // pair. The base carries no storage: every lookup returns the empty default,
 // which also serves synthetic empty sets (AOSP constructs action views with a
 // null AttributeSet; CDROID passes one of these).
-class AttributeSet{
+class CDROID_PUBLIC_API AttributeSet{
 public:
     AttributeSet();
     virtual ~AttributeSet()=default;

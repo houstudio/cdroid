@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_BAR_MENU_BUILDER_H__
 #define __NAVIGATION_BAR_MENU_BUILDER_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.navigation.NavigationBarMenuBuilder -
 // a wrapper around MenuBuilder that flattens submenus into an ordered item
 // list and keeps content/visibility counts. CDROID substrate note: material's
@@ -29,7 +30,7 @@ class MenuBuilder;
 class MenuPresenter;
 class MenuItem;
 
-class NavigationBarMenuBuilder {
+class CDROID_PUBLIC_API NavigationBarMenuBuilder {
 private:
     MenuBuilder* mMenuBuilder;
     std::vector<MenuItem*> mItems;

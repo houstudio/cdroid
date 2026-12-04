@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GRAPH_CONTEXT_H__
 #define __GRAPH_CONTEXT_H__
+#include <core/cdroidefs.h>
 //#include <cdtypes.h>
 //#include <cdgraph.h>
 #include <cmath>
@@ -27,7 +28,7 @@
 #include <core/color.h>
 namespace cdroid{
 
-class Canvas:public Cairo::Context{
+class CDROID_PUBLIC_API Canvas:public Cairo::Context{
 protected:
     void*mHandle;
     friend class Window;
@@ -38,6 +39,7 @@ public:
     Canvas(unsigned int width,unsigned int height);
     ~Canvas();
     void*getHandler()const;
+    void*detachSurface();
     void get_text_size(const std::string&txt,int*w,int*h); 
     void draw_text(const Rect&rect,const std::string&text,int text_alignment=0);
     void set_color(uint8_t r,uint8_t g, uint8_t b,uint8_t a=255);

@@ -526,7 +526,10 @@ bool MessageQueue::hasMessages(const Handler* h, int what, void* object)const{  
 }
 
 bool MessageQueue::hasMessages(const Handler* h,const Runnable& r, void* object)const{  // :1628 (hasCallbacks)
-    if (h == nullptr) return false;
+    // A null-functor Runnable matches nothing — mirrors removeMessages' guard;
+    // without it, hasCallbacks(null-runnable) would true-match posted null
+    // callbacks now that default construction leaves the functor null.
+    if (h == nullptr || r == nullptr) return false;
     std::lock_guard<std::recursive_mutex> lock(mLock);
     Message* p = mMessages;
     while (p != nullptr) {

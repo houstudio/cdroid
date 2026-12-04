@@ -1,14 +1,18 @@
 out*
 /build/
 apps/*
+!apps/btdemo
 !apps/deskclock
+!apps/music
 !apps/printerdemo
+!apps/printtest
 !apps/preferencedemo
 !apps/remusic
 !apps/weardemos
 !apps/widgetsDemo
 !apps/createPrj.py
 !apps/samples
+!apps/navdemo*
 *.bak
 *.pak
 *.swp
@@ -29,3 +33,5 @@ CMakeFiles/
 CTestTestfile.cmake
 cmake_install.cmake
 CMakeCache.txt
+/apps/*/R.h
+/tests/gui/R.h

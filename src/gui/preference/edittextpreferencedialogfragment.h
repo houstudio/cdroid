@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_EDITTEXT_PREFERENCE_DIALOG_FRAGMENT_H__
 #define __CDROID_EDITTEXT_PREFERENCE_DIALOG_FRAGMENT_H__
+#include <core/cdroidefs.h>
 
 #include <preference/preferencedialogfragment.h>
 #include <preference/edittextpreference.h>
@@ -29,7 +30,7 @@ class EditText;
  * Port of androidx.preference.EditTextPreferenceDialogFragmentCompat (Compat
  * suffix dropped).
  */
-class EditTextPreferenceDialogFragment : public PreferenceDialogFragment {
+class CDROID_PUBLIC_API EditTextPreferenceDialogFragment : public PreferenceDialogFragment {
 public:
     static EditTextPreferenceDialogFragment* newInstance(const std::string& key);
 

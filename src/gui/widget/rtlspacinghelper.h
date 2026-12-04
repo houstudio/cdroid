@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __RTLSPACINGHELPER_H__
 #define __RTLSPACINGHELPER_H__
+#include <core/cdroidefs.h>
 #include <limits.h>
 namespace cdroid{
-class RtlSpacingHelper{
+class CDROID_PUBLIC_API RtlSpacingHelper{
 public:
     static constexpr int UNDEFINED = INT_MIN;
 private:

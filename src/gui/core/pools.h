@@ -1,11 +1,12 @@
 #ifndef __POOLS_H__
 #define __POOLS_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <mutex>
 #include <exception>
 #include <stdexcept>
 namespace cdroid{
-class Pools final{
+class CDROID_PUBLIC_API Pools final{
 private:
     Pools() =default;
 public:
@@ -46,7 +47,7 @@ public:
             if (isInPool(instance)) {
                 throw std::logic_error("Already in the pool!");
             }
-            if (mPoolSize < mPool.size()) {
+            if (mPoolSize < (int)mPool.size()) {
                 mPool[mPoolSize++] = instance;
                 return true;
             }

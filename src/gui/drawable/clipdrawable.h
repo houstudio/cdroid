@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __CLIP_DRAWABLE_H__
 #define __CLIP_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablewrapper.h>
 namespace cdroid{
 
-class ClipDrawable:public DrawableWrapper{
+class CDROID_PUBLIC_API ClipDrawable:public DrawableWrapper{
 private:
     static constexpr int MAX_LEVEL = 10000;
 public:

@@ -74,11 +74,9 @@ DWORD GFXUnlockSurface(HANDLE surface) {
     return 0;
 }
 
-DWORD GFXSurfaceSetOpacity(HANDLE surface,BYTE alpha) {
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
-}
 
-DWORD GFXFillRect(HANDLE surface,const GFXRect*rect,UINT color) {
+DWORD GFXFillRect(HANDLE surface,const GFXRect*rect,UINT color,GFXOp op) {
+    if (op == GOP_SRC_OVER) return E_ERROR;   /* no blending fill on this backend */
     NGLSURFACE*ngs=(NGLSURFACE*)surface;
     UINT x,y;
     GFXRect rec= {0,0,0,0};
@@ -150,7 +148,23 @@ DWORD GFXCreateSurface(HANDLE*surface,UINT width,UINT height,INT format,BOOL ish
     return E_OK;
 }
 
-DWORD GFXBlit(HANDLE dstsurface,int dx,int dy,HANDLE srcsurface,const GFXRect*srcrect) {
+DWORD GFXBlit(HANDLE dstsurface, const GFXRect* dstrect, HANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+    if (dstrect != NULL) {
+        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
+        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
+        if (dstrect->w != sw || dstrect->h != sh)
+            return E_ERROR;   /* scaling needs a scaler - not on this backend */
+    }
+
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
+           ))
+        return E_ERROR;   /* no scaler on this backend */
+    (void)opt;
     unsigned int x,y,sw,sh;
     NGLSURFACE*ndst=(NGLSURFACE*)dstsurface;
     NGLSURFACE*nsrc=(NGLSURFACE*)srcsurface;

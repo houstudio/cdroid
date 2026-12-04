@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_BAR_VIEW_H__
 #define __NAVIGATION_BAR_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.navigation.NavigationBarView - the
 // abstract base of BottomNavigationView. AOSP wiring: a MenuBuilder, a
 // NavigationBarPresenter and a (subclass-provided) NavigationBarMenuView.
@@ -36,7 +37,7 @@ class ColorStateList;
 class NavigationBarPresenter;
 class NavigationBarMenuView;
 
-class NavigationBarView : public FrameLayout {
+class CDROID_PUBLIC_API NavigationBarView : public FrameLayout {
 public:
     enum LabelVisibility{
         LABEL_VISIBILITY_AUTO = -1,

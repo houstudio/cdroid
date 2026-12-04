@@ -72,7 +72,7 @@ public:
 private:
     void requery() {
         String* value = mInput->getText().toString();
-        const std::string q = value ? value->str() : std::string();
+        const std::string q = value ? value->toUTF8() : std::string();
         delete value;
         std::string needle = q;
         std::transform(needle.begin(), needle.end(), needle.begin(), ::tolower);

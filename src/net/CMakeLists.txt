@@ -47,16 +47,18 @@ add_definitions(
     -DCONFIG_WPS=y
     -DCONFIG_WPS_NFC=y
     -DCONFIG_TLS_DEFAULT_CIPHERS="DEFAULT:!EXP:!LOW:3DES")
-if(ANDROID)
-    add_definitions(
-        -DAID_SYSTEM=1000  #/* system server */
-        -DAID_WIFI=1010  #/* wifi subsystem */
-        -DANDROID_SOCKET_NAMESPACE_RESERVED=1
-        )
+# Vendor wpa_ctrl library (unmodified wpa_supplicant sources). Android
+# swaps in the failing stub (wifi/wpa_ctrl_stub.c): the real sources need
+# libcutils + AOSP-private headers, and there is no wpa_supplicant on the
+# app side anyway — the framework's WifiManager is the stack there. T0
+# keeps cdnet linkable so app payloads degrade gracefully; the JNI
+# backend is the cdblue-pattern follow-up.
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    add_library(wpa_ctrl wifi/wpa_ctrl_stub.c)
+else()
+    add_library(wpa_ctrl wifi/wpa_ctrl.c wifi/utils/os_unix.c wifi/utils/wpabuf.c)
 endif()
-# Vendor wpa_ctrl library (unmodified wpa_supplicant sources).
-add_library(wpa_ctrl wifi/wpa_ctrl.c wifi/utils/os_unix.c wifi/utils/wpabuf.c)
-include_directories(wpa_ctrl PUBLIC
+target_include_directories(wpa_ctrl PUBLIC
    "wifi/utils"   "wifi"
    ${CDROID_INCLUDE_DIRS}
    ${CDROID_DEPINCLUDES}
@@ -70,9 +72,10 @@ target_compile_options(wpa_ctrl PUBLIC -Wall -Wextra -Wno-variadic-macros)
 #               shared android.net (NetworkInfo, IpConfiguration, ...)
 #   ethernet/   ethernet side (EthernetManager)
 #   wifi/       android.net.wifi (includes the wpa_ctrl backend)
-# Self-contained: does not link cdroid, so it can be consumed (and later
+# Rides on cdroid on Linux (see the cdnet block below); Android stays
+# standalone over the JNI backend.
 # graduated into src/gui/net) without touching other modules.
-add_library(cdnet
+set(CDNET_SOURCES
     wifi/supplicantclient.cc
     linkaddress.cc
     hexencoding.cc
@@ -101,8 +104,29 @@ add_library(cdnet
     wifi/nl80211radio.cc
     wifi/wparesponseparser.cc
     wifi/wifimanager.cc)
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    # the framework WifiManager over JNI — the wpa-vocabulary translator
+    # (see wifi/wifijni.h; the Linux backend stays SupplicantClient)
+    list(APPEND CDNET_SOURCES wifi/wifijni.cc)
+endif()
+add_library(cdnet ${CDNET_SOURCES})
 target_include_directories(cdnet PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cdnet PUBLIC wpa_ctrl pthread)
+# cdnet rides on cdroid (network stack above the core, no cycle): the
+# WifiManager's default EventDispatcher posts listener notifications to the
+# main Looper — the AOSP executor default (app main thread). cdroid's own
+# include dirs are PRIVATE, so the gui root is added explicitly here; the
+# link is PUBLIC so consumers resolve the symbols once.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+    target_include_directories(cdnet PRIVATE ${CMAKE_SOURCE_DIR}/src/gui)
+    target_link_libraries(cdnet PUBLIC cdroid)
+endif()
+# bionic's pthread lives in libc — there is no -lpthread stub in the NDK,
+# and the flag poisons every executable/payload link against cdnet
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    target_link_libraries(cdnet PUBLIC wpa_ctrl)
+else()
+    target_link_libraries(cdnet PUBLIC wpa_ctrl pthread)
+endif()
 
 add_executable(wpatest main.cc)
 target_link_libraries(wpatest cdnet)

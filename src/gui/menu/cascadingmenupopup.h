@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CASCADING_MENU_POPUP_H__
 #define __CASCADING_MENU_POPUP_H__
+#include <core/cdroidefs.h>
 #include <widget/listview.h>
 #include <widget/popupwindow.h>
 #include <menu/menupopup.h>
@@ -24,7 +25,7 @@
 namespace cdroid{
 class MenuAdapter;
 class MenuPopupWindow;
-class CascadingMenuPopup:public MenuPopup{// implements MenuPresenter, OnKeyListener,PopupWindow.OnDismissListener {
+class CDROID_PUBLIC_API CascadingMenuPopup:public MenuPopup{// implements MenuPresenter, OnKeyListener,PopupWindow.OnDismissListener {
 private:
     static constexpr int HORIZ_POSITION_LEFT = 0;
     static constexpr int HORIZ_POSITION_RIGHT = 1;
@@ -114,7 +115,7 @@ public:
     void setVerticalOffset(int y)override;
     void setShowTitle(bool showTitle) override;
 };
-class CascadingMenuPopup::CascadingMenuInfo {
+class CDROID_PUBLIC_API CascadingMenuPopup::CascadingMenuInfo {
 public:
     MenuPopupWindow* window;
     MenuAdapter* adapter;

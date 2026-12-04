@@ -21,6 +21,7 @@
 #include <utils/mathutils.h>
 #include <text/textutils.h>
 #include <porting/cdlog.h>
+#include <core/parcel.h>
 #include <sstream>
 
 namespace cdroid{
@@ -202,6 +203,10 @@ void MotionEvent::setSource(int32_t source){
 
 MotionEvent*MotionEvent::obtain(){
     MotionEvent*ev = PooledInputEventFactory::getInstance().createMotionEvent();
+    /* KeyEvent::obtain() idiom (keyevent.cc:80): a pooled (recycled) event
+     * must be reset for reuse - clears mRecycled (AOSP prepareForReuse,
+     * InputEvent.java:162-166) and re-sequences mSeq. */
+    ev->prepareForReuse();
     ev->mTransform.reset();
     ev->mPointerProperties.clear();
     ev->mSamplePointerCoords.clear();
@@ -266,8 +271,12 @@ MotionEvent* MotionEvent::obtain(nsecs_t downTime,nsecs_t eventTime, int action,
 }
 
 MotionEvent* MotionEvent::obtain(nsecs_t downTime, nsecs_t eventTime, int action, float x, float y, int metaState){
-    return obtain(downTime, eventTime, action, x, y, 1.f/*pressue*/, 1.f/*size*/,metaState,
-            1.f/*xPrecision*/, 1.f/*yPrecision*/, 0/*deviceId*/, 0/*edgeFlags*/,0/*source*/,0/*displayid*/);
+    /* AOSP delegates with InputDevice.SOURCE_CLASS_POINTER (MotionEvent.java
+     * :2303-2307 -> 12-field obtain): the 6-arg event IS pointer-sourced,
+     * so offsetLocation applies to getX before any setSource. */
+    return obtain(downTime, eventTime, action, x, y, 1.f/*pressure*/, 1.f/*size*/,metaState,
+            1.f/*xPrecision*/, 1.f/*yPrecision*/, 0/*deviceId*/, 0/*edgeFlags*/,
+            InputDevice::SOURCE_CLASS_POINTER,0/*displayid*/);
 }
 
 MotionEvent* MotionEvent::obtain(const MotionEvent& other) {
@@ -305,9 +314,33 @@ void MotionEvent::initialize(
         const PointerProperties* pointerProperties,
         const PointerCoords* pointerCoords) {
     InputEvent::initialize(0,deviceId, source,displayId);
+    /* AOSP MotionEvent.java:2340-2343 (initialize): ACTION_CANCEL implies
+     * FLAG_CANCELED at obtain time, not only via setAction. */
+    if (action == ACTION_CANCEL) {
+        flags |= FLAG_CANCELED;
+    }
     mAction = action;
     mActionButton = actionButton;
     mFlags = flags;
+    // android-36: PRIVATE_FLAG_SUPPORTS_ORIENTATION rides with the event
+    // when its pointer coords carry the orientation axis (InputReader sets
+    // it natively; the port derives it at initialize - nobody set it, so
+    // getOrientation() was a constant 0).
+    if (pointerCoords != nullptr) {
+        // BitSet64 is MSB-first (valueForBit = 0x8000.. >> n), NOT 1 << n.
+        const uint64_t orientationBit = BitSet64::valueForBit(AXIS_ORIENTATION);
+        for (size_t i = 0; i < pointerCount; i++) {
+            if (pointerCoords[i].bits & orientationBit) {
+                // android-16 JNI obtain sets BOTH private flags together
+                // (cdroidmaster-2c LineageOS cross-check): without the
+                // DIRECTIONAL twin, |orientation| > pi/2 read back as
+                // theta - pi on the public face.
+                mFlags |= PRIVATE_FLAG_SUPPORTS_ORIENTATION
+                        | PRIVATE_FLAG_SUPPORTS_DIRECTIONAL_ORIENTATION;
+                break;
+            }
+        }
+    }
     mEdgeFlags = edgeFlags;
     mMetaState = metaState;
     mButtonState = buttonState;
@@ -364,9 +397,11 @@ void MotionEvent::copyFrom(const MotionEvent& other, bool keepHistory) {
         const size_t pointerCount = other.getPointerCount();
         const size_t historySize = other.getHistorySize();
 
+        // Copy the CURRENT sample block to slots [0, N) (AOSP copyFrom): the old
+        // resize-then-append left default-ctor slots in the read positions.
         mSamplePointerCoords.resize(pointerCount);
-        for(int i=0;i<pointerCount;i++)
-            mSamplePointerCoords.emplace_back(other.mSamplePointerCoords.at(historySize*pointerCount+i));
+        for (size_t i = 0; i < pointerCount; i++)
+            mSamplePointerCoords[i] = other.mSamplePointerCoords.at(historySize * pointerCount + i);
     }
 }
 
@@ -564,6 +599,18 @@ bool MotionEvent::isHoverEvent()const{
     return getActionMasked() == ACTION_HOVER_ENTER
             || getActionMasked() == ACTION_HOVER_EXIT
             || getActionMasked() == ACTION_HOVER_MOVE;
+}
+
+void MotionEvent::setAction(int32_t action) {
+    /* AOSP MotionEvent.java:3649-3661: ACTION_CANCEL sets FLAG_CANCELED,
+     * any action other than ACTION_POINTER_UP clears it. */
+    const int32_t actionMasked = action & ACTION_MASK;
+    if (actionMasked == ACTION_CANCEL) {
+        mFlags |= FLAG_CANCELED;
+    } else if (actionMasked != ACTION_POINTER_UP) {
+        mFlags &= ~FLAG_CANCELED;
+    }
+    mAction = action;
 }
 
 void MotionEvent::offsetLocation(float xOffset, float yOffset) {
@@ -800,7 +847,10 @@ int MotionEvent::getHistoricalRawPointerCoords( size_t pointerIndex, size_t hist
         return -1;
     }
     if(historicalIndex==HISTORY_CURRENT){
-        pc = mSamplePointerCoords[pointerIndex];
+        // android-36: HISTORY_CURRENT is the CURRENT (last) sample, not the
+        // first (the old read left double-pointer cases with stale coords).
+        const size_t position = getHistorySize() * getPointerCount() + pointerIndex;
+        pc = mSamplePointerCoords[position];
     }else{
         const size_t position = historicalIndex * getPointerCount() + pointerIndex;
         pc = mSamplePointerCoords[position];
@@ -817,7 +867,11 @@ void MotionEvent::addBatch(nsecs_t eventTime, float x, float y, float pressure, 
     pc[0].setAxisValue(AXIS_PRESSURE,pressure);//pressure = pressure;
     pc[0].setAxisValue(AXIS_SIZE,size);//size = size;
     //nativeAddBatch(mNativePtr, eventTime * NS_PER_MS, pc, metaState);
-    addSample(eventTime * NS_PER_MS,pc);
+    // The AOSP multiply above is the Java->native (nanos) boundary; this
+    // port's mSampleEventTimes stores MILLISECONDS (getHistoricalEventTime
+    // returns the entry raw), so the batch must go in as-is - the old
+    // NS_PER_MS multiply made every scalar-addBatch sample 1e6x too large.
+    addSample(eventTime,pc);
     setMetaState(metaState|getMetaState());
 }
 
@@ -868,9 +922,12 @@ bool MotionEvent::addBatch(const MotionEvent& event){
                 event.getHistoricalPointerCoords(i, historyPos, pc[i]);
             }
 
-            const int64_t eventTimeNanos = event.getHistoricalEventTimeNanos(historyPos);
-            //nativeAddBatch(mNativePtr, eventTimeNanos, pc, metaState);
-            addSample(eventTimeNanos,pc);
+            // nativeAddBatch takes nanos (AOSP stores ns); THIS port's
+            // mSampleEventTimes stores MILLISECONDS - merge through the ms
+            // face so the array stays single-unit (the old code stored ns
+            // into the ms array: every merged sample 1e6x too large).
+            const int64_t eventTimeMs = event.getHistoricalEventTime(historyPos);
+            addSample(eventTimeMs,pc);
             setMetaState(metaState|getMetaState());
         }
     }
@@ -893,11 +950,20 @@ float MotionEvent::getHistoricalRawY(size_t pointerIndex, size_t historicalIndex
 }
 
 int MotionEvent::getPointerCoords(int pointerIndex,PointerCoords&pc)const{
-    return getHistoricalRawPointerCoords(pointerIndex,HISTORY_CURRENT,pc);
+    /* android-36 MotionEvent.getPointerCoords: the TRANSFORMED coordinates —
+     * nativeGetPointerCoords applies mTransform on the way out. The raw face
+     * is getHistoricalRawPointerCoords (getRawX/getRawY read it); returning
+     * the raw coords here left the CTS rotate-and-read case seeing its own
+     * inputs back (the parked skip's exact symptom). */
+    const int rc = getHistoricalRawPointerCoords(pointerIndex,HISTORY_CURRENT,pc);
+    calculateTransformedCoordsInPlace(pc, mSource, mFlags, mTransform);
+    return rc;
 }
 
 int MotionEvent::getHistoricalPointerCoords(size_t pointerIndex, size_t historicalIndex,PointerCoords&pc) const{
-    return getHistoricalRawPointerCoords(pointerIndex,historicalIndex,pc);
+    const int rc = getHistoricalRawPointerCoords(pointerIndex,historicalIndex,pc);
+    calculateTransformedCoordsInPlace(pc, mSource, mFlags, mTransform);
+    return rc;
 }
 
 float MotionEvent::getHistoricalAxisValue(int axis,size_t pointerIndex,size_t historicalIndex)const{
@@ -1214,5 +1280,97 @@ PointerCoords MotionEvent::calculateTransformedCoords(uint32_t source, int32_t f
     PointerCoords out = coords;
     calculateTransformedCoordsInPlace(out, source, flags, transform);
     return out;
+}
+
+void MotionEvent::writeToParcel(Parcel& dest, int flags) {
+    /* The legacy native layout's analog (see the header comment): token,
+     * pointers, samples with per-pointer coords, event-level tail. */
+    dest.writeInt(PARCEL_TOKEN_MOTION_EVENT);
+    const int pointerCount = (int)mPointerProperties.size();
+    dest.writeInt(pointerCount);
+    for (const PointerProperties& properties : mPointerProperties) {
+        dest.writeInt(properties.id);
+        dest.writeInt(properties.toolType);
+    }
+    const int sampleCount = (int)mSampleEventTimes.size();
+    dest.writeInt(sampleCount);
+    for (nsecs_t t : mSampleEventTimes) {
+        dest.writeLong(t);
+    }
+    for (size_t s = 0; s < mSampleEventTimes.size(); s++) {
+        for (int p = 0; p < pointerCount; p++) {
+            const PointerCoords& c = mSamplePointerCoords[s * pointerCount + p];
+            dest.writeFloat(c.getAxisValue(AXIS_X));
+            dest.writeFloat(c.getAxisValue(AXIS_Y));
+            dest.writeFloat(c.getAxisValue(AXIS_PRESSURE));
+            dest.writeFloat(c.getAxisValue(AXIS_SIZE));
+        }
+    }
+    dest.writeInt(mId);
+    dest.writeInt(mDeviceId);
+    dest.writeInt(mSource);
+    dest.writeInt(mDisplayId);
+    dest.writeInt(mAction);
+    dest.writeInt(mFlags);
+    dest.writeInt(mEdgeFlags);
+    dest.writeInt(mMetaState);
+    dest.writeInt(mButtonState);
+    dest.writeFloat(mXPrecision);
+    dest.writeFloat(mYPrecision);
+    dest.writeLong(mDownTime);
+}
+
+MotionEvent* MotionEvent::createFromParcel(Parcel& source) {
+    /* The CREATOR's body; the two count fields gate the CTS invalid-parcel
+     * pair (zero pointers / zero samples -> the house invalid_argument,
+     * AOSP's IllegalArgumentException from the native reader). */
+    const int token = source.readInt();
+    LOGW_IF(token != PARCEL_TOKEN_MOTION_EVENT, "MotionEvent parcel token %d", token);
+    const int pointerCount = source.readInt();
+    if (pointerCount < 1) {
+        throw std::invalid_argument("MotionEvent parcel: invalid pointer count "
+                + std::to_string(pointerCount));
+    }
+    std::vector<PointerProperties> properties(pointerCount);
+    for (int p = 0; p < pointerCount; p++) {
+        properties[p].id = source.readInt();
+        properties[p].toolType = source.readInt();
+    }
+    const int sampleCount = source.readInt();
+    if (sampleCount < 1) {
+        throw std::invalid_argument("MotionEvent parcel: invalid sample count "
+                + std::to_string(sampleCount));
+    }
+    std::vector<nsecs_t> sampleTimes(sampleCount);
+    for (int s = 0; s < sampleCount; s++) {
+        sampleTimes[s] = source.readLong();
+    }
+    std::vector<PointerCoords> sampleCoords((size_t)sampleCount * pointerCount);
+    for (size_t s = 0; s < (size_t)sampleCount; s++) {
+        for (int p = 0; p < pointerCount; p++) {
+            PointerCoords& c = sampleCoords[s * pointerCount + p];
+            c.setAxisValue(AXIS_X, source.readFloat());
+            c.setAxisValue(AXIS_Y, source.readFloat());
+            c.setAxisValue(AXIS_PRESSURE, source.readFloat());
+            c.setAxisValue(AXIS_SIZE, source.readFloat());
+        }
+    }
+    MotionEvent* ev = obtain();
+    ev->mId = source.readInt();
+    ev->mDeviceId = source.readInt();
+    ev->mSource = source.readInt();
+    ev->mDisplayId = source.readInt();
+    ev->mAction = source.readInt();
+    ev->mFlags = source.readInt();
+    ev->mEdgeFlags = source.readInt();
+    ev->mMetaState = source.readInt();
+    ev->mButtonState = source.readInt();
+    ev->mXPrecision = source.readFloat();
+    ev->mYPrecision = source.readFloat();
+    ev->mDownTime = source.readLong();
+    ev->mPointerProperties = std::move(properties);
+    ev->mSampleEventTimes = std::move(sampleTimes);
+    ev->mSamplePointerCoords = std::move(sampleCoords);
+    return ev;
 }
 }

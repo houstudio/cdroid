@@ -1,5 +1,6 @@
 #ifndef __PRE_COMPUTED_TEXT_H__
 #define __PRE_COMPUTED_TEXT_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <text/linebreakconfig.h>
 #include <text/spannablestring.h>
@@ -7,7 +8,7 @@
 namespace cdroid{
 class MeasuredParagraph;
 class TextDirectionHeuristic;
-class PrecomputedText :public Spannable {
+class CDROID_PUBLIC_API PrecomputedText :public Spannable {
 private:
     static constexpr char LINE_FEED = '\n';
 public:
@@ -52,6 +53,13 @@ public:
             this->measured = measured;
         }
     };
+    /* AOSP rides the GC for both the ctor's private text copy and the
+       measured paragraphs; C++ must free them. StaticLayout only BORROWS
+       the paragraphs during generate() (the ownsMeasuredParagraphs path
+       deletes its own). App-reachable: replacing a PrecomputedText
+       (TextView::setText swap deletes the old mText) leaked the whole
+       graph — valgrind, 96-block family. */
+    ~PrecomputedText();
 private:
     SpannableString* mText;
     int mStart;
@@ -126,6 +134,7 @@ public:
     }
     ///////////////////////////////////////////////////////////////////////////////////////////////
     void getChars(int start, int end, char16_t* dest, int destPos) const override;
+    const char16_t* u16data() const override { return mText ? mText->u16data() : nullptr; }
     size_t length() const override{
         return mText->length();
     }

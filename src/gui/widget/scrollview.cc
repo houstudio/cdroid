@@ -15,13 +15,16 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/scrollview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <view/focusfinder.h>
 #include <view/accessibility/accessibilitynodeinfo.h>
 #include <view/hapticscrollfeedbackprovider.h>
+#include <animation/animationutils.h>
 #include <porting/cdlog.h>
 namespace cdroid {
 using namespace cdroid::internal;
@@ -137,28 +140,36 @@ void ScrollView::initScrollView() {
 
 void ScrollView::addView(View* child) {
     if (getChildCount() > 0) {
-        LOGE("ScrollView can host only one direct child");
+        // 36 (ScrollView.java:393): a second direct child is a hard
+        // IllegalStateException, not a log-and-continue.
+        throw std::runtime_error("ScrollView can host only one direct child");
     }
     FrameLayout::addView(child);
 }
 
 void ScrollView::addView(View* child, int index) {
     if (getChildCount() > 0) {
-        LOGE("ScrollView can host only one direct child");
+        // 36 (ScrollView.java:393): a second direct child is a hard
+        // IllegalStateException, not a log-and-continue.
+        throw std::runtime_error("ScrollView can host only one direct child");
     }
     FrameLayout::addView(child, index);
 }
 
 void ScrollView::addView(View* child, ViewGroup::LayoutParams* params) {
     if (getChildCount() > 0) {
-        LOGE("ScrollView can host only one direct child");
+        // 36 (ScrollView.java:393): a second direct child is a hard
+        // IllegalStateException, not a log-and-continue.
+        throw std::runtime_error("ScrollView can host only one direct child");
     }
     FrameLayout::addView(child, params);
 }
 
 void ScrollView::addView(View* child, int index, ViewGroup::LayoutParams* params) {
     if (getChildCount() > 0) {
-        LOGE("ScrollView can host only one direct child");
+        // 36 (ScrollView.java:393): a second direct child is a hard
+        // IllegalStateException, not a log-and-continue.
+        throw std::runtime_error("ScrollView can host only one direct child");
     }
     FrameLayout::addView(child, index, params);
 }
@@ -976,7 +987,7 @@ void ScrollView::doScrollY(int delta) {
 }
 
 void ScrollView::smoothScrollBy(int dx, int dy) {
-    const int64_t duration = SystemClock::uptimeMillis() - mLastScroll;
+    const int64_t duration = AnimationUtils::currentAnimationTimeMillis() - mLastScroll;
     if (getChildCount() == 0) return;
     if (duration > ANIMATED_SCROLL_GAP) {
         const int height = getHeight() - mPaddingBottom - mPaddingTop;
@@ -997,7 +1008,7 @@ void ScrollView::smoothScrollBy(int dx, int dy) {
          }
         scrollBy(dx, dy);
     }
-    mLastScroll = SystemClock::uptimeMillis();
+    mLastScroll = AnimationUtils::currentAnimationTimeMillis();
 }
 
 void ScrollView::smoothScrollTo(int x, int y) {
@@ -1422,6 +1433,13 @@ void ScrollView::endDrag() {
     if (shouldDisplayEdgeEffects()) {
         mEdgeGlowTop->onRelease();
         mEdgeGlowBottom->onRelease();
+        /* AOSP 31+: kick the spring-back loop. Without this frame request,
+         * onRelease sets state=RECEDE but nobody schedules the next draw —
+         * the stretched content stays frozen until the next user touch
+         * ("can't spring back / can't operate" report). */
+        if (!mEdgeGlowTop->isFinished() || !mEdgeGlowBottom->isFinished()) {
+            postInvalidateOnAnimation();
+        }
     }
 
     /*if (mScrollStrictSpan != nullptr) {
@@ -1438,6 +1456,46 @@ void ScrollView::scrollTo(int x, int y){
         if (x != mScrollX || y != mScrollY) {
 	    FrameLayout::scrollTo(x, y);
         }
+    }
+}
+
+/* AOSP 31+ TYPE_STRETCH overscroll: the content follows the finger past
+ * the edge, then springs back. AOSP applies this via RenderNode stretch
+ * (a visual-only transform on the display list); CDROID's immediate-mode
+ * equivalent is a canvas translation before dispatchDraw - same visual
+ * result, same timing, same spring-back from EdgeEffect's physics.
+ * The offset is queried from the same EdgeEffect state machine that
+ * onPullDistance()/onRelease() already drive (fully AOSP-aligned). */
+float ScrollView::getOverscrollStretchOffset() {
+    if (!shouldDisplayEdgeEffects()) return 0;
+    /* Only in stretch mode: glow mode draws arcs, stretch translates
+     * content — never both simultaneously (the mode is system-wide). */
+    if (mEdgeGlowTop->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
+    /* AOSP 31+: EdgeEffect.draw() damps the normalized distance before
+     * applying it (dampStretchVector, EdgeEffect.java:646-659 + :831-838)
+     * with a full-view-size pixel budget, capping the pull at ~3.2% of the
+     * height. The raw getDistance()*height product exists in AOSP only in
+     * shouldAbsorb's velocity heuristic. Canvas translate stands in for
+     * RenderNode.stretch, so the damping lands here. */
+    if (!mEdgeGlowTop->isFinished() && mEdgeGlowTop->getDistance() > 0)
+        return mEdgeGlowTop->dampStretchVector(mEdgeGlowTop->getDistance()) * getHeight();
+    if (!mEdgeGlowBottom->isFinished() && mEdgeGlowBottom->getDistance() > 0)
+        return -mEdgeGlowBottom->dampStretchVector(mEdgeGlowBottom->getDistance()) * getHeight();
+    return 0;
+}
+
+void ScrollView::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) {
+        canvas.save();
+        canvas.translate(0, stretch);
+        FrameLayout::dispatchDraw(canvas);
+        canvas.restore();
+        /* postInvalidateOnAnimation (not invalidate): this runs inside the
+         * draw pass; post- is the safe scheduling form. */
+        postInvalidateOnAnimation();
+    } else {
+        FrameLayout::dispatchDraw(canvas);
     }
 }
 

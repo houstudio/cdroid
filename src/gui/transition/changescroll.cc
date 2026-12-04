@@ -26,6 +26,8 @@
 #include <transition/transitionutils.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeScroll, "android.transition.ChangeScroll");
+
 
 const std::vector<std::string> ChangeScroll::PROPERTIES = {PROPNAME_SCROLL_X, PROPNAME_SCROLL_Y};
 

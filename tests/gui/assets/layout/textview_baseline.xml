@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS tests/tests/widget/res/layout/textview_layout.xml:451-461, the
+     testBaseline textview_baseline block verbatim (firstBaselineToTopHeight/
+     lastBaselineToBottomHeight/lineHeight), lifted into its own compact
+     layout for the gui_test pak. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/textview_baseline"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/sample_text"
+        android:textSize="20dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:firstBaselineToTopHeight="@dimen/textview_firstBaselineToTopHeight"
+        android:lastBaselineToBottomHeight="@dimen/textview_lastBaselineToBottomHeight"
+        android:lineSpacingExtra="1dp"
+        android:lineSpacingMultiplier="0.5"
+        android:lineHeight="@dimen/textview_lineHeight" />
+
+</LinearLayout>

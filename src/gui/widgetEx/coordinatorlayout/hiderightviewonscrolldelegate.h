@@ -1,8 +1,9 @@
 #ifndef __HIDE_RIGHTVIEW_ONSCROLL_DELEGATE_H__
 #define __HIDE_RIGHTVIEW_ONSCROLL_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/coordinatorlayout/hideviewonscrolldelegate.h>
 namespace cdroid{
-class HideRightViewOnScrollDelegate:public HideViewOnScrollDelegate {
+class CDROID_PUBLIC_API HideRightViewOnScrollDelegate:public HideViewOnScrollDelegate {
 public:
     HideRightViewOnScrollDelegate() {}
 

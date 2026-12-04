@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __COMPOSE_ONPAGE_CHANGE_CALLBACK_H__
 #define __COMPOSE_ONPAGE_CHANGE_CALLBACK_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/viewpager2.h>
 namespace cdroid{
-class CompositeOnPageChangeCallback:public ViewPager2::OnPageChangeCallback {
+class CDROID_PUBLIC_API CompositeOnPageChangeCallback:public ViewPager2::OnPageChangeCallback {
 private:
     std::vector<OnPageChangeCallback> mCallbacks;
 public:

@@ -1,6 +1,7 @@
 #include <cdroid.h>
 #include <cdlog.h>
 #include <widget/candidateview.h>
+using namespace cdroid;
 
 int main(int argc,const char*argv[]){
     App app(argc,argv);

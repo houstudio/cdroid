@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __FAKE_DRAG_H__
 #define __FAKE_DRAG_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 class ViewPager2;
 namespace cdroid{
 class ScrollEventAdapter;
-class FakeDrag {
+class CDROID_PUBLIC_API FakeDrag {
 private:
     ViewPager2* mViewPager;
     ScrollEventAdapter* mScrollEventAdapter;

@@ -21,6 +21,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_DEPENDENCY_NODE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_DEPENDENCY_NODE_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -32,7 +33,7 @@ namespace cdroid {
 class WidgetRun;
 class DimensionDependency;
 
-class DependencyNode : public Dependency {
+class CDROID_PUBLIC_API DependencyNode : public Dependency {
 public:
     enum class Type {
         UNKNOWN, HORIZONTAL_DIMENSION, VERTICAL_DIMENSION,

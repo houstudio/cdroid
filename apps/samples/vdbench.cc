@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+using namespace cdroid;
 
 using cdroid::App;
 using cdroid::Canvas;

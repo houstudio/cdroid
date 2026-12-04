@@ -18,6 +18,7 @@
 #include <widgetEx/navigationview/navigationmenupresenter.h>
 #include <widgetEx/navigationview/navigationmenuitemview.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/textview.h>
 #include <widget/framelayout.h>
@@ -230,8 +231,14 @@ public:
                         ? mPresenter->mItemBackground->getConstantState()->newDrawable()
                         : nullptr);
                 if (mPresenter->mItemForeground != nullptr) {
+                    /* The displaced foreground on a rebound item view is OUR
+                     * previous per-bind clone (nothing else installs one);
+                     * View::setForeground is borrowed (BadgeUtils' detach-
+                     * and-reuse pattern must survive), so the displacer frees. */
+                    Drawable* displacedForeground = itemView->getForeground();
                     itemView->setForeground(
                             mPresenter->mItemForeground->getConstantState()->newDrawable());
+                    delete displacedForeground;
                 }
                 NavigationMenuTextItem* item = (NavigationMenuTextItem*)mItems.at(position);
                 itemView->setNeedsEmptyIcon(item->needsEmptyIcon);
@@ -470,6 +477,14 @@ public:
 // --- presenter ----------------------------------------------------------------
 
 NavigationMenuPresenter::~NavigationMenuPresenter(){
+    // Sever before freeing: mMenuView (a RecyclerView, deleted later with the
+    // NavigationView's view tree - this presenter dies in NavigationView's
+    // derived dtor body) still holds mAdapter, and the RV's teardown walk
+    // calls mAdapter->onViewDetachedFromWindow for every attached row.
+    // Same sever-then-free order the RV unbind paths use.
+    if (mMenuView != nullptr) {
+        mMenuView->setAdapter(nullptr);
+    }
     delete mAdapter;
 }
 

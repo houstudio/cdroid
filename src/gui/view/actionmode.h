@@ -1,5 +1,7 @@
 #ifndef __ACTIONMODE_H__
 #define __ACTIONMODE_H__
+#include <core/cdroidefs.h>
+#include <core/callbackbase.h>   // EventSet (listener identity across copies)
 #include <string>
 #include <functional>
 #include <core/rect.h>   // Rect (CRect<int> typedef, 不能前向声明)
@@ -8,15 +10,17 @@ class View;          // view/view.h (前向声明; 避免与 view.h 互含成环
 class Menu;          // menu/menu.h (Callback getMenu 用)
 class MenuItem;      // menu/menuitem.h
 class MenuInflater;  // menu/menuinflater.h
-class ActionMode {
+class CDROID_PUBLIC_API ActionMode {
 public:
     virtual ~ActionMode()=default;
     static constexpr int TYPE_PRIMARY = 0;
     static constexpr int TYPE_FLOATING = 1;
     static constexpr int DEFAULT_HIDE_DURATION = -1;
 private:
-    void* mTag;
-    bool mTitleOptionalHint;
+    // android-36 initializes both in the constructor (ActionMode.java):
+    // tag null, titleOptionalHint false.
+    void* mTag = nullptr;
+    bool mTitleOptionalHint = false;
     int mType = TYPE_PRIMARY;
 public:
     void setTag(void* tag) {
@@ -87,7 +91,12 @@ public:
         return true;
     }
 
-    struct Callback {
+    /* The house listener shape: EventSet base gives copies a comparable
+     * identity (setCustomSelectionActionModeCallback stores a copy; the
+     * getter must compare equal to the caller's original — the CTS
+     * SetAndGet pair's assertSame). Empty slots are the Java default
+     * methods' defaults (create/prepare true, the rest no-ops). */
+    struct Callback : public EventSet {
         std::function<bool(ActionMode&,Menu&)> onCreateActionMode;//(ActionMode& mode, Menu& menu);
 
         std::function<bool(ActionMode&,Menu&)>onPrepareActionMode;//(ActionMode& mode, Menu& menu);
@@ -108,7 +117,7 @@ public:
      * an app fails to provide a subclass of this class, a default implementation will be used.
      */
     class Callback2:public ActionMode::Callback {
-
+    public:
         /**
          * Called when an ActionMode needs to be positioned on screen, potentially occluding view
          * content. Note this may be called on a per-frame basis.
@@ -120,7 +129,8 @@ public:
          *          where the content in your app lives within the given view. This will be used
          *          to avoid occluding the given content Rect with the created ActionMode.
          */
-        // 实现见 actionmode.cc (需 View/Rect 完整定义, 不能留头里——否则 actionmode.h 又得含 view.h 成环)
+        // Defined out-of-line in view.cc: the body needs View's complete type
+        // (getWidth/getHeight), and this header must not include view.h (cycle).
         virtual void onGetContentRect(ActionMode& mode, View* view, Rect& outRect);
     };
 };

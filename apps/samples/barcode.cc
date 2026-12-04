@@ -1,6 +1,7 @@
 #include <cdroid.h>
 #include <widgetEx/barcodeview.h>
 #include <widgetEx/qrcodeview.h>
+using namespace cdroid;
 
 int main(int argc,const char*argv[]){
      App app(argc,argv);

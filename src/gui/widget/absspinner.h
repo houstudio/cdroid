@@ -17,10 +17,22 @@
  *********************************************************************************/
 #ifndef __ABS_SPINNER_H__
 #define __ABS_SPINNER_H__
+#include <core/cdroidefs.h>
 #include <widget/adapterview.h>
 #include <core/sparsearray.h>
 namespace cdroid{
-class AbsSpinner:public AdapterView{
+class CDROID_PUBLIC_API AbsSpinner:public AdapterView{
+public:
+    /* AOSP AbsSpinner.SavedState (36:384): selectedId + position. */
+    class SavedState:public View::BaseSavedState {
+    public:
+        long selectedId;
+        int position;
+        SavedState(Parcelable* superState):View::BaseSavedState(superState),
+                selectedId(INVALID_ROW_ID), position(INVALID_POSITION) {}
+        SavedState(Parcel& source);
+        void writeToParcel(Parcel& out,int flags)override;
+    };
 protected:
     class RecycleBin{
     private:
@@ -34,7 +46,7 @@ protected:
         void clear();
     };
     RecycleBin*mRecycler;
-    DataSetObserver* mDataSetObserver;
+    /* mDataSetObserver lives on AdapterView (value member) */
     int mHeightMeasureSpec;
     int mWidthMeasureSpec;
     int mSelectionLeftPadding;
@@ -49,6 +61,9 @@ protected:
     int getChildWidth(View* child);
     virtual int getChildHeight(View* child);
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
+    // The 2-arg animation step hides View::layout(l,t,r,b) in C++ - keep
+    // the position face visible (Java has no cross-signature hiding).
+    using View::layout;
     virtual void layout(int delta, bool animate)=0;
 public:
     AbsSpinner(Context*ctx);   // AOSP AbsSpinner(Context)
@@ -64,6 +79,8 @@ public:
     virtual void setSelectionInt(int position, bool animate);
     int pointToPosition(int x, int y);
     void requestLayout()override;
+    Parcelable* onSaveInstanceState()override;
+    void onRestoreInstanceState(Parcelable& state)override;
 };
 }/*endof namespace*/
 #endif

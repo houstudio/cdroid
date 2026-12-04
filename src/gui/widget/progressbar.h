@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __PROGRESS_BAR_H__
 #define __PROGRESS_BAR_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <core/sparsearray.h>
 #include <animation/objectanimator.h>
@@ -26,7 +27,21 @@ namespace cdroid{
 
 class NumberFormat;   // content/numberformat.h — the percent formatter below
 
-class ProgressBar:public View{
+class CDROID_PUBLIC_API ProgressBar:public View{
+public:
+    /* AOSP ProgressBar.SavedState (36:2256-2293): progress +
+     * secondaryProgress over View.BaseSavedState. */
+    class SavedState:public View::BaseSavedState {
+    public:
+        int progress;
+        int secondaryProgress;
+        SavedState(Parcelable* superState):View::BaseSavedState(superState),
+                progress(0), secondaryProgress(0) {}
+        SavedState(Parcel& source);
+        void writeToParcel(Parcel& out,int flags)override;
+    };
+    Parcelable* onSaveInstanceState()override;
+    void onRestoreInstanceState(Parcelable& state)override;
 private:
     static constexpr int MAX_LEVEL = 10000;
     static constexpr int TIMEOUT_SEND_ACCESSIBILITY_EVENT = 200;
@@ -49,8 +64,17 @@ private:
     Runnable mAccessibilityEventSender;
     Animator::AnimatorListener mAnimtorListener;
     class ProgressTintInfo*mProgressTintInfo;
-    ObjectAnimator*mLastProgressAnimator;
+    sp<ObjectAnimator>mLastProgressAnimator;
     const Interpolator* mInterpolator;
+public:
+    // android-36 public surface (was a private field): borrowed like the
+    // other global interpolators (see animation/interpolators.h).
+    void setInterpolator(const Interpolator* interpolator) { mInterpolator = interpolator; }
+    const Interpolator* getInterpolator() const { return mInterpolator; }
+    // AOSP 36:2023: setInterpolator(Context, @InterpolatorRes int) — loads the
+    // interpolator resource (AnimationUtils cache, borrowed) and forwards.
+    void setInterpolator(Context* context, int resId);
+private:
 
     void initProgressBar();
     void swapCurrentDrawable(Drawable*d);
@@ -80,6 +104,8 @@ protected:
     static constexpr int VERTICAL  = 1;
     int mMin;
     int mMax;
+    bool mMinInitialized = false;   // android-26+ setMin/setMax clamp dance
+    bool mMaxInitialized = false;
     int mMinWidth;
     int mMaxWidth;
     int mMinHeight;
@@ -120,6 +146,10 @@ public:
     ProgressBar(Context*ctx);
     ProgressBar(Context*ctx,const AttributeSet*attrs);
     ProgressBar(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    // AOSP 36:282: the 4-arg form is the attr-resolution body there; the
+    // port's 3-arg ctor owns that body, so this delegates (defStyleRes rides
+    // the widget-wide seam — the 3-arg resolves through defStyleAttr only).
+    ProgressBar(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~ProgressBar()override;
     void setMin(int value);
     void setMax(int value);
@@ -145,6 +175,9 @@ public:
     void incrementProgressBy(int diff);
     void incrementSecondaryProgressBy(int diff);
     bool isIndeterminate()const;
+    // AOSP 36:2412-2414: indeterminate + window-visible + shown (indeterminate
+    // bars are always animating, determinate ones never).
+    bool isAnimating()const;
     void setIndeterminate(bool indeterminate);
     void setMirrorForRtl(bool mirrorRtl);
     bool getMirrorForRtl()const;
@@ -166,6 +199,30 @@ public:
     const cdroid::RefPtr<ColorStateList>getSecondaryProgressTintList()const;
     void setSecondaryProgressTintMode(int tintMode);
     int getSecondaryProgressTintMode()const;
+
+    // AOSP android-36 indeterminate-tint family (ProgressBar.java:789/806 for
+    // the list pair, 822/860 for the mode pair): applies to the indeterminate
+    // drawable through applyIndeterminateTint().
+    void setIndeterminateTintList(const cdroid::RefPtr<ColorStateList>& tint);
+    const cdroid::RefPtr<ColorStateList> getIndeterminateTintList()const;
+    void setIndeterminateTintMode(int tintMode);
+    int getIndeterminateTintMode()const;
+
+    /* API-29 BlendMode twins of the four tint-mode pairs (ProgressBar.java:
+     * 839/876 indeterminate, 1149/1188 progress, 1266/1299 progress
+     * background, 1380/1419 secondary). CDROID has no BlendMode class: int
+     * faces carrying a BlendMode::Mode value (core/porterduff.h), -1 == null,
+     * same convention as Switch/CheckedTextView/ImageView/CompoundButton.
+     * The stored ordinal is the single source AOSP keeps (mXxxBlendMode);
+     * the PorterDuff faces bridge via BlendMode::toPorterDuffMode. */
+    void setIndeterminateTintBlendMode(int blendMode);
+    int getIndeterminateTintBlendMode()const;
+    void setProgressTintBlendMode(int blendMode);
+    int getProgressTintBlendMode()const;
+    void setProgressBackgroundTintBlendMode(int blendMode);
+    int getProgressBackgroundTintBlendMode()const;
+    void setSecondaryProgressTintBlendMode(int tintMode);
+    int getSecondaryProgressTintBlendMode()const;
     Drawable* getTintTarget(int layerId, bool shouldFallback);
     void setProgressDrawableTiled(Drawable* d);
     void drawableHotspotChanged(float x, float y)override;

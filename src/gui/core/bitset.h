@@ -1,5 +1,6 @@
 #ifndef __BITSET_H__
 #define __BITSET_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 
 #if defined(_MSC_VER)
@@ -25,7 +26,7 @@ inline int __builtin_ctzll(uint64_t x) {
 
 #endif
 
-struct BitSet32 {
+struct CDROID_PUBLIC_API BitSet32 {
     uint32_t value;
 
     inline BitSet32() : value(0UL) { }
@@ -164,7 +165,7 @@ private:
     }
 };
 
-struct BitSet64 {
+struct CDROID_PUBLIC_API BitSet64 {
     uint64_t value;
 
     inline BitSet64() : value(0ULL) { }

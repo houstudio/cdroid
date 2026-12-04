@@ -46,6 +46,7 @@ Swiper::Status sendLinearSwipe(UiController& uiController, const FloatCoord& sta
             if (!MotionEvents::sendMovement(uiController, *down.down, steps[i])) {
                 LOGE("Injection of move event as part of the swipe failed. Sending cancel event.");
                 MotionEvents::sendCancel(uiController, *down.down);
+                down.down->recycle();  // AOSP's finally: the FAILURE return recycles too
                 return Swiper::Status::FAILURE;
             }
 
@@ -60,6 +61,7 @@ Swiper::Status sendLinearSwipe(UiController& uiController, const FloatCoord& sta
         if (!MotionEvents::sendUp(uiController, *down.down, endCoordinates)) {
             LOGE("Injection of up event as part of the swipe failed. Sending cancel event.");
             MotionEvents::sendCancel(uiController, *down.down);
+            down.down->recycle();  // AOSP's finally: the FAILURE return recycles too
             return Swiper::Status::FAILURE;
         }
     } catch (...) {

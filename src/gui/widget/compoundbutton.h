@@ -17,12 +17,16 @@
  *********************************************************************************/
 #ifndef __COMPOUND_BUTTON_H__
 #define __COMPOUND_BUTTON_H__
+#include <core/cdroidefs.h>
 #include <widget/button.h>
 #include <widget/checkable.h>
 namespace cdroid{
-class CompoundButton:public Button,public Checkable{
+class CDROID_PUBLIC_API CompoundButton:public Button,public Checkable{
 public:
     DECLARE_UIEVENT(void,OnCheckedChangeListener,CompoundButton&view,bool);
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    Parcelable* onSaveInstanceState()override;      // AOSP public (CompoundButton.java:673)
+    void onRestoreInstanceState(Parcelable& state)override;   // :683
 private:
     Drawable* mButtonDrawable;
     cdroid::RefPtr<ColorStateList>mButtonTintList;
@@ -54,6 +58,7 @@ public:
     CompoundButton(Context*ctx);   // AOSP CompoundButton(Context)
     CompoundButton(Context*ctx,const AttributeSet*attrs);
     CompoundButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    CompoundButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~CompoundButton()override;
     void setButtonDrawable(int resid);
     void setButtonDrawable(Drawable*d);
@@ -83,6 +88,21 @@ public:
     /*OnCheckedChangeWidgetListener internal use(for radiogroup...)*/
     void setOnCheckedChangeWidgetListener(const OnCheckedChangeListener& listener);
     void drawableHotspotChanged(float x,float y)override;
+};
+
+/* AOSP CompoundButton.SavedState (CompoundButton.java:626): the checked
+ * flag that survives save/restore. */
+class CDROID_PUBLIC_API CompoundButton::SavedState:public View::BaseSavedState {
+public:
+    bool checked = false;
+    explicit SavedState(Parcelable* superState) : View::BaseSavedState(superState) {}
+    /* AOSP reads the boxed Boolean through in.readValue(null) — the port's
+     * parcel surface takes the bool directly (in-memory channel). */
+    explicit SavedState(Parcel& in) : View::BaseSavedState(in), checked(in.readBoolean()) {}
+    void writeToParcel(Parcel& out, int flags)override{
+        View::BaseSavedState::writeToParcel(out, flags);
+        out.writeBoolean(checked);
+    }
 };
 
 }

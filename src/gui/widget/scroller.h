@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __SCROLLER_H__
 #define __SCROLLER_H__
+#include <core/cdroidefs.h>
 #include <animation/interpolators.h>
 #include <core/context.h>
 #include <math.h>
 
 namespace cdroid{
 
-class Scroller {
+class CDROID_PUBLIC_API Scroller {
 private:
     const Interpolator* mInterpolator;
     int mMode;

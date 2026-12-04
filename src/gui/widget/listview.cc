@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/listview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/checkable.h>
 #include <view/focusfinder.h>
@@ -66,11 +68,28 @@ void ListView::initListView(const AttributeSet*attrs,int defStyleAttr) {
     setDivider(d);
     mHeaderDividersEnabled = ta->getBoolean(R::styleable::ListView_headerDividersEnabled,true);
     mFooterDividersEnabled = ta->getBoolean(R::styleable::ListView_footerDividersEnabled, true);
-    setDividerHeight(ta->getDimensionPixelSize(R::styleable::ListView_dividerHeight,0));
+    /* AOSP ListView ctor (36:258-266): an explicit dividerHeight overrides the
+     * divider's intrinsic height ONLY when the attribute is present and
+     * non-zero — the old unconditional setDividerHeight(default 0) stomped the
+     * intrinsic height to zero, so code-built lists drew no dividers. */
+    if (ta->hasValueOrEmpty(R::styleable::ListView_dividerHeight)) {
+        const int dividerHeight = ta->getDimensionPixelSize(R::styleable::ListView_dividerHeight, 0);
+        if (dividerHeight != 0) {
+            setDividerHeight(dividerHeight);
+        }
+    }
     }
 }
 
 ListView::~ListView() {
+    // The wrapped adapter is ours (AOSP GC); bases never deref mAdapter at
+    // destruction (~AdapterView's unregister is deliberately skipped, the
+    // alive-guard covers stale observer copies).
+    if (mOwnedHeaderWrap != nullptr && mAdapter == mOwnedHeaderWrap) {
+        delete mAdapter;
+        mAdapter = nullptr;
+        mOwnedHeaderWrap = nullptr;
+    }
     delete mDivider;
     delete mOverScrollHeader;
     delete mOverScrollFooter;
@@ -136,13 +155,14 @@ void ListView::addHeaderView(View* v,void* data, bool isSelectable) {
 
     // Wrap the adapter if it wasn't already wrapped.
     if (mAdapter != nullptr) {
-        if (nullptr==dynamic_cast<HeaderViewListAdapter*>(mAdapter)) {
+        if (mOwnedHeaderWrap == nullptr) {   // not already carrying our wrap
             wrapHeaderListAdapterInternal();
+            mOwnedHeaderWrap = mAdapter;
         }
 
         // In the case of re-adding a header view, or adding one later on,
         // we need to notify the observer.
-        if (mDataSetObserver ) mDataSetObserver->onChanged();
+        if (mAdapter) onAdapterDataChanged();
     }
 }
 
@@ -158,9 +178,7 @@ bool ListView::removeHeaderView(View* v) {
     if (mHeaderViewInfos.size()) {
         bool result = false;
         if (mAdapter != nullptr && ((HeaderViewListAdapter*) mAdapter)->removeHeader(v)) {
-            if (mDataSetObserver != nullptr) {
-                mDataSetObserver->onChanged();
-            }
+            if (mAdapter) onAdapterDataChanged();
             result = true;
         }
         removeFixedViewInfo(v, mHeaderViewInfos);
@@ -175,6 +193,7 @@ void ListView::removeFixedViewInfo(View* v, std::vector<FixedViewInfo*>& where) 
         FixedViewInfo* info = where[i];
         if (info->view == v) {
             where.erase(where.begin()+i);
+            delete info;   // AOSP GC; ours since addHeaderView/FooterView news it
             break;
         }
     }
@@ -194,13 +213,14 @@ void ListView::addFooterView(View* v,void* data, bool isSelectable) {
 
     // Wrap the adapter if it wasn't already wrapped.
     if (mAdapter != nullptr) {
-        if (nullptr==dynamic_cast<HeaderViewListAdapter*>(mAdapter)) {
+        if (mOwnedHeaderWrap == nullptr) {   // not already carrying our wrap
             wrapHeaderListAdapterInternal();
+            mOwnedHeaderWrap = mAdapter;
         }
 
         // In the case of re-adding a footer view, or adding one later on,
         // we need to notify the observer.
-        if (mDataSetObserver)mDataSetObserver->onChanged();
+        if (mAdapter) onAdapterDataChanged();
     }
 }
 
@@ -216,9 +236,7 @@ bool ListView::removeFooterView(View* v) {
     if (mFooterViewInfos.size() > 0) {
         bool result = false;
         if (mAdapter && ((HeaderViewListAdapter*) mAdapter)->removeFooter(v)) {
-            if (mDataSetObserver != nullptr) {
-                mDataSetObserver->onChanged();
-            }
+            if (mAdapter) onAdapterDataChanged();
             result = true;
         }
         removeFixedViewInfo(v, mFooterViewInfos);
@@ -228,16 +246,17 @@ bool ListView::removeFooterView(View* v) {
 }
 
 void ListView::setAdapter(Adapter* adapter) {
-    if (mAdapter  && mDataSetObserver ) {
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
-        mDataSetObserver = nullptr;
-    }
+    if (mAdapter) unregisterAdapterObserver();   // contract swap-path unregister
+    // AOSP drops the previous GC wrapper on re-set; capture ours by identity
+    // (mAdapter is reassigned below) and free it once the swap completes.
+    Adapter* oldWrappedAdapter = (mOwnedHeaderWrap != nullptr) ? mOwnedHeaderWrap : nullptr;
+    mOwnedHeaderWrap = nullptr;
 
     resetList();
     mRecycler->clear();
     if (mHeaderViewInfos.size() > 0|| mFooterViewInfos.size() > 0) {
         mAdapter = wrapHeaderListAdapterInternal(mHeaderViewInfos, mFooterViewInfos, adapter);
+        mOwnedHeaderWrap = mAdapter;
     } else {
         mAdapter = adapter;
     }
@@ -247,6 +266,7 @@ void ListView::setAdapter(Adapter* adapter) {
 
     // AbsListView#setAdapter will update choice mode states.
     AbsListView::setAdapter(adapter);
+    delete oldWrappedAdapter;   // ours alone; the DATA adapter is never here
 
     if (mAdapter != nullptr) {
         mAreAllItemsSelectable = mAdapter->areAllItemsEnabled();
@@ -254,8 +274,7 @@ void ListView::setAdapter(Adapter* adapter) {
         mItemCount = mAdapter->getCount();
         checkFocus();
 
-        mDataSetObserver = new AdapterDataSetObserver(this);
-        mAdapter->registerDataSetObserver(mDataSetObserver);
+        registerAdapterObserver(mAdapter);
 
         mRecycler->setViewTypeCount(mAdapter->getViewTypeCount());
 
@@ -1616,6 +1635,12 @@ bool ListView::onKeyDown(int keyCode,KeyEvent& event) {
     return commonKey(keyCode, 1, event);
 }
 
+bool ListView::onKeyUp(int keyCode,KeyEvent& event) {
+    // AOSP ListView.onKeyUp: commonKey re-lays-out pending data changes
+    // (its prologue) before AbsListView::onKeyUp runs the confirm-key click.
+    return commonKey(keyCode, 1, event);
+}
+
 bool ListView::onKeyMultiple(int keyCode, int repeatCount, KeyEvent& event) {
     return commonKey(keyCode, repeatCount, event);
 }
@@ -1855,7 +1880,7 @@ bool ListView::handleHorizontalFocusWithinListItem(int direction) {
             // list.  this is to acheive the overall goal of having
             // horizontal d-pad navigation remain in the current item.
             View* globalNextFocus = FocusFinder::getInstance().findNextFocus(
-                       (ViewGroup*) getRootView(), currentFocus, direction);
+                       getRootView(), currentFocus, direction);
             if (globalNextFocus != nullptr) {
                 return isViewAncestorOf(globalNextFocus, this);
             }
@@ -2458,6 +2483,7 @@ void ListView::drawOverscrollHeader(Canvas&canvas, Drawable* drawable,Rect& boun
     int span = bounds.height;//bottom - bounds.top;
     if (span < height) {
         bounds.top = bounds.bottom() - height;
+        bounds.height = height;   // the (l,t,r,b)->(l,t,w,h) translation lost this
     }
     drawable->setBounds(bounds);
     drawable->draw(canvas);
@@ -2482,7 +2508,7 @@ void ListView::drawOverscrollFooter(Canvas&canvas, Drawable* drawable,Rect& boun
 }
 
 void ListView::dispatchDraw(Canvas&canvas) {
-    //if (mCachingStarted) mCachingActive = true;
+    if (mCachingStarted) mCachingActive = true;
 
     // Draw the dividers
     int dividerHeight = mDividerHeight;
@@ -2518,18 +2544,18 @@ void ListView::dispatchDraw(Canvas&canvas) {
             effectivePaddingBottom = mListPadding.height;
         }
 
-        int listBottom = getWidth() - effectivePaddingBottom + mScrollY;
+        int listBottom = getHeight() - effectivePaddingBottom + mScrollY;
         if (!mStackFromBottom) {
             int bottom = 0;
 
             // Draw top divider or header for overscroll
             if (count > 0 && mScrollY < 0) {
                 if (mOverScrollHeader) {
-                    bounds.top = 0;
-                    bounds.height = mScrollY;
+                    bounds.top = mScrollY;
+                    bounds.height = -mScrollY;
                     drawOverscrollHeader(canvas, overscrollHeader, bounds);
                 } else if (drawDividers) {
-                    bounds.top = 0;
+                    bounds.top = -dividerHeight;
                     bounds.height = dividerHeight;
                     drawDivider(canvas, bounds, -1);
                 }
@@ -2638,7 +2664,7 @@ void ListView::dispatchDraw(Canvas&canvas) {
 
 bool ListView::drawChild(Canvas& canvas, View* child, int64_t drawingTime) {
     bool more = AbsListView::drawChild(canvas, child, drawingTime);
-    if (mCachingActive /*&& child->mCachingFailed*/) {
+    if (mCachingActive && child->mCachingFailed) {   // AOSP ListView.java:3612 — public field
         mCachingActive = false;
     }
     return more;
@@ -2649,7 +2675,7 @@ void ListView::drawDivider(Canvas&canvas,const Rect&bounds, int childIndex) {
     mDivider->draw(canvas);
 }
 
-Drawable*ListView::getDevider() {
+Drawable*ListView::getDivider()const {
     return mDivider;
 }
 
@@ -2663,12 +2689,14 @@ void ListView::setDivider(Drawable* divider) {
         delete mDivider;
     mDivider = divider;
     mDividerIsOpaque = divider == nullptr || divider->getOpacity() == PixelFormat::OPAQUE;
-    if(mAdapter && mItemCount)requestLayout();
+    requestLayout();   // AOSP: unconditional — a null/empty adapter still relayouts
     invalidate(true);
 }
 
 void ListView::setDividerHeight(int h) {
     mDividerHeight=h;
+    requestLayout();
+    invalidate();
 }
 
 int ListView::getDividerHeight()const {
@@ -2694,6 +2722,10 @@ bool ListView::areFooterDividersEnabled()const {
 }
 
 void ListView::setOverscrollHeader(Drawable* header) {
+    /* Guarded takeover (the dtor deletes - survey cat-1, item 2). */
+    if (mOverScrollHeader != header) {
+        delete mOverScrollHeader;
+    }
     mOverScrollHeader = header;
     if (mScrollY < 0) {
         invalidate(true);
@@ -2705,6 +2737,10 @@ Drawable* ListView::getOverscrollHeader()const {
 }
 
 void ListView::setOverscrollFooter(Drawable* footer) {
+    /* Guarded takeover - same shape as setOverscrollHeader. */
+    if (mOverScrollFooter != footer) {
+        delete mOverScrollFooter;
+    }
     mOverScrollFooter = footer;
     invalidate(true);
 }
@@ -2773,6 +2809,39 @@ void ListView::onFinishInflate() {
     }
 }
 
+View* ListView::findViewWithTagTraversal(void* tag) {
+    // AOSP ListView.java:3893-3923: children first, then any header and
+    // footer views that may be scrolled off (the tag twin of the id
+    // override above; found by CTS testFindViewWithTagTraversal - the
+    // header lives only in the info list until the next layout).
+    View* v = AbsListView::findViewWithTagTraversal(tag);
+    if (v == nullptr) {
+        v = findViewWithTagInHeadersOrFooters(mHeaderViewInfos, tag);
+        if (v != nullptr) {
+            return v;
+        }
+        v = findViewWithTagInHeadersOrFooters(mFooterViewInfos, tag);
+        if (v != nullptr) {
+            return v;
+        }
+    }
+    return v;
+}
+
+View* ListView::findViewWithTagInHeadersOrFooters(const std::vector<FixedViewInfo*>& where, void* tag) {
+    // AOSP ListView.java:3925-3941
+    for (FixedViewInfo* info : where) {
+        View* v = info->view;
+        if (v != nullptr) {
+            v = v->findViewWithTagTraversal(tag);
+            if (v != nullptr) {
+                return v;
+            }
+        }
+    }
+    return nullptr;
+}
+
 View* ListView::findViewTraversal(int id) {
     // First look in our children, then in any header and footer views that
     // may be scrolled off.
@@ -2832,20 +2901,6 @@ View* ListView::findViewByPredicateInHeadersOrFooters(const std::vector<FixedVie
     return nullptr;
 }
 
-View* ListView::findViewWithTagInHeadersOrFooters(std::vector<FixedViewInfo*>& where, void* tag) {
-    // Look in the passed in list of headers or footers for the view with the tag.
-    const size_t len = where.size();
-
-    for (size_t i = 0; i < len; i++) {
-        View* v = where.at(i)->view;
-
-        if (!v->isRootNamespace()) {
-            v = v->findViewWithTag(tag);
-            if (v)return v;
-        }
-    }
-    return nullptr;
-}
 
 int ListView::getHeightForPosition(int position) {
     int height = AbsListView::getHeightForPosition(position);
@@ -2870,7 +2925,7 @@ bool ListView::shouldAdjustHeightForDivider(int itemIndex) {
         if ((headerDividers || !isHeader) && (footerDividers || !isFooter)) {
             if (!mStackFromBottom) {
                 bool isLastItem = (itemIndex == (itemCount - 1));
-                if (!mOverScrollHeader || !isLastItem) {
+                if (!mOverScrollFooter || !isLastItem) {
                     int nextIndex = itemIndex + 1;
                     /* Draw dividers between enabled items, headers and/or footers
                      *when enabled and requested, and after the last enabled item.*/

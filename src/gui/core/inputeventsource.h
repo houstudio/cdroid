@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __INPUT_EVENT_SOURCE_H__
 #define __INPUT_EVENT_SOURCE_H__
+#include <core/cdroidefs.h>
 #include <cdinput.h>
 #include <queue>
 #include <string>
@@ -29,7 +30,7 @@
 
 namespace cdroid{
 
-class InputEventSource:public EventHandler{
+class CDROID_PUBLIC_API InputEventSource:public EventHandler{
 public:
     typedef std::function<void(bool)>ScreenSaver;
     /*Reader backend. Thread (default) = the dedicated evdev reader thread
@@ -68,6 +69,8 @@ private:
     /*Injected events (injectInputEvent) waiting for the main-looper drain —
       the InputDispatcher injection queue analog; guarded by mtxEvents.*/
     std::queue<InputEvent*> mInjectedEvents;
+    /*Drain scratch (handleEvents/clearEvents, both under mtxEvents).*/
+    std::vector<InputEvent*> mScratchEvents;
 private:
     std::shared_ptr<InputDevice>getDevice(int fd);
     void doEventsConsume();
@@ -120,6 +123,14 @@ public:
        CDROID drivers run on the UI thread and wait by pumping the looper,
        e.g. UiAutomation::executeAndWaitForEvent).*/
     bool injectInputEvent(InputEvent& event, int mode);
+    /*Deliver every pending injected event NOW (process + recycle — the exact
+      drain handleEvents() runs). For state readers that must observe the
+      post-injection UI deterministically: within one Looper iteration posted
+      runnables run BEFORE doEventHandlers drains mInjectedEvents, so a
+      runnable posted right after injectInputEvent would otherwise still see
+      the pre-injection state. Main-looper thread only (it dispatches into
+      the view tree via WindowManager::processEvent).*/
+    int flushInjectedEvents();
     /*Lookup an input device by id (== fd) WITHOUT creating it — a pure registry
       query, the equivalent of Android InputManagerGlobal.getInputDevice(id).
       Returns nullptr if no device with that id is registered (e.g. a synthetic

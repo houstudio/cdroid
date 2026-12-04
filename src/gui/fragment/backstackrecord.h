@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __BACKSTACKRECORD_H__
 #define __BACKSTACKRECORD_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.BackStackRecord. A concrete FragmentTransaction
  * that records ops and can commit them (and reverse them for popBackStack).
@@ -28,7 +29,7 @@
 #include <fragment/fragmentmanager.h>
 namespace cdroid{
 
-class BackStackRecord : public FragmentTransaction, public FragmentManager::OpGenerator{
+class CDROID_PUBLIC_API BackStackRecord : public FragmentTransaction, public FragmentManager::OpGenerator{
 public:
     explicit BackStackRecord(FragmentManager* manager);
 

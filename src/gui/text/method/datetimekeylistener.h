@@ -3,36 +3,43 @@
  *
  * For entering dates and times in the same text field.
  *
- * Phase-1: the compatibility (locale=null) path — Android's deprecated no-arg
- * ctor / getInstance(null), using the static CHARACTERS set (digits + am/pm +
- * ':', '/', '-', ' '). The locale-aware path (NumberKeyListener.addDigits /
- * addAmPmChars / addFormatCharsFromSkeleton, the mNeedsAdvancedInput ->
- * TYPE_CLASS_TEXT fallback) defers with the rest of the locale-aware
- * NumberKeyListener work; see numberkeylistener.h.
+ * The locale-aware path (DateTimeKeyListener(Locale), DateTimeKeyListener.java:73)
+ * builds the accepted characters from the locale's digits, its AM/PM markers,
+ * and the non-pattern characters of its "yMdhms"/"yMdHms" skeletons;
+ * locale=null is the deprecated compat path using the static CHARACTERS set.
  *
  * As with all KeyListener implementations, only hardware keyboards are concerned.
  */
 #ifndef CDROID_DATETIMEKEYLISTENER_H
 #define CDROID_DATETIMEKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/numberkeylistener.h>
 #include <string>
 
 namespace cdroid {
 
-class DateTimeKeyListener : public NumberKeyListener {
+class Locale;
+
+class CDROID_PUBLIC_API DateTimeKeyListener : public NumberKeyListener {
 public:
-    // The characters accepted by a date+time field (Android: CHARACTERS).
+    // The characters accepted by a date+time field (Android: the deprecated
+    // locale-independent CHARACTERS).
     static const std::u16string CHARACTERS;
 
-    // Cached singleton (Android's sInstance; never deleted).
+    // AOSP deprecated getInstance() == getInstance(null).
+    DateTimeKeyListener();
+    explicit DateTimeKeyListener(const Locale* locale);  // AOSP DateTimeKeyListener(Locale)
+
     static DateTimeKeyListener* getInstance();
+    static DateTimeKeyListener* getInstance(const Locale* locale);
 
     int getInputType() const override;
     std::u16string getAcceptedChars() const override;
 
 private:
-    static DateTimeKeyListener* sInstance;
+    std::u16string mCharacters;
+    bool mNeedsAdvancedInput = false;
 };
 
 } // namespace cdroid

@@ -1,6 +1,7 @@
 #include<cdroid.h>
 #include<animation/animations.h>
 #include<cdlog.h>
+using namespace cdroid;
 
 int main(int argc,const char*argv[]){
     App app(argc,argv);
