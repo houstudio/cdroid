@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __SCALE_GESTURE_DETECTOR_H__
 #define __SCALE_GESTURE_DETECTOR_H__
+#include <core/cdroidefs.h>
 #include <view/gesturedetector.h>
 namespace cdroid{
-class ScaleGestureDetector {
+class CDROID_PUBLIC_API ScaleGestureDetector {
 public:
     /**
      * The listener for receiving notifications when gestures occur.
@@ -107,6 +108,8 @@ private:
     bool inAnchoredScaleMode()const;
 public:
     ScaleGestureDetector(Context* context,const OnScaleGestureListener& listener);
+    /** android-36 ScaleGestureDetector.java:201 - the handler form. */
+    ScaleGestureDetector(Context* context,const OnScaleGestureListener& listener,Handler* handler);
     ~ScaleGestureDetector();
     /**
      * Accepts MotionEvents and dispatches events to a {@link OnScaleGestureListener}

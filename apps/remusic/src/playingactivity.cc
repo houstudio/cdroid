@@ -152,6 +152,7 @@ public:
         // lands in ~/Music and the library picks it up on the next scan.
         if (auto* down = findViewById(R::id::playing_down))
             down->setOnClickListener([this](View&) {
+#ifdef REMUSIC_ONLINE
                 const std::string url = MusicPlayer::getPath();
                 const bool online = url.compare(0, 7, "http://") == 0
                         || url.compare(0, 8, "https://") == 0;
@@ -163,6 +164,7 @@ public:
                         + " - " + MusicPlayer::getArtistName();
                 if (DownloadManager::get().addTask(url, name) != 0)
                     Toast::makeText(getContext(), "已加入下载队列,见下载管理")->show();
+#endif
             });
         for (int id : {R::id::playing_fav, R::id::playing_cmt})
             if (auto* v = findViewById(id)) v->setOnClickListener([](View&) {});
@@ -363,7 +365,7 @@ private:
                 // for the 306px disc box. (placeholder_disk_play_song is the
                 // DARK vinyl: faithful to RoundView.java, but it swaps the
                 // whole disc look to a black blob.)
-                else mDisc->setImageResource(R::mipmap::placeholder_disk_300);
+                else mDisc->setImageResource(R::drawable::placeholder_disk_300);
             }
         }
 #ifdef REMUSIC_ONLINE

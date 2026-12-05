@@ -15,6 +15,8 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/timezone.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/calendarviewlegacydelegate.h>
 #include <content/numberformat.h>
@@ -23,6 +25,7 @@
 #include <widget/calendarview.h>
 #include <text/textutils.h>
 #include <core/systemclock.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 #include <content/dateformatsymbols.h>
@@ -50,6 +53,13 @@ CalendarViewLegacyDelegate::CalendarViewLegacyDelegate(CalendarView* delegator, 
     mDelegator = delegator;
     mAdapter = nullptr;
     mPreviousScrollPosition =0;
+    /* Java null-defaults these view fields; the ctor-time setCurrentLocale
+       below runs its null guard on them BEFORE inflation wires the real
+       views (calendarviewlegacydelegate.cc:416) — uninitialized garbage
+       defeated the guard and crashed setUpHeader. */
+    mListView = nullptr;
+    mDayNamesHeader = nullptr;
+    mMonthName = nullptr;
     mScrollStateChangedRunnable = new ScrollStateRunnable(this);
     // The Java base ctor's setCurrentLocale(Locale.getDefault()) dispatches
     // virtually into our override; C++ base construction skips it, so re-run
@@ -122,6 +132,13 @@ CalendarViewLegacyDelegate::CalendarViewLegacyDelegate(CalendarView* delegator, 
 }
 
 CalendarViewLegacyDelegate::~CalendarViewLegacyDelegate(){
+    /* Contract teardown: the week list's AdapterView observer must come off
+     * the (still-live) adapter before this delegate dies, and the adapter
+     * itself is ours — it never was freed (a pre-existing leak the observer
+     * migration made visible). mListView is a child of the delegator's
+     * tree, alive here; setAdapter(nullptr) unregisters cleanly. */
+    if (mListView != nullptr) mListView->setAdapter(nullptr);
+    delete mAdapter;
     delete mSelectedDateVerticalBar;  // owned per CDROID drawable contract
     delete mScrollStateChangedRunnable;
 }
@@ -442,27 +459,22 @@ bool CalendarViewLegacyDelegate::isSameDate(Calendar& firstDate, Calendar& secon
 
 // Fires onSelectedDayChange when the adapter's selected day changes
 // (programmatic setDate/setSelectedDay -> notifyDataSetChanged). Mirrors AOSP.
-class CalendarViewLegacyDelegate::SelectedDayObserver : public DataSetObserver {
-    CalendarViewLegacyDelegate* const mDelegate;
-public:
-    SelectedDayObserver(CalendarViewLegacyDelegate* d) : mDelegate(d) {}
-    void onChanged() override {
-        if (mDelegate->mOnDateChangeListener) {
-            Calendar selectedDay = mDelegate->mAdapter->getSelectedDay();
-            mDelegate->mOnDateChangeListener(*mDelegate->mDelegator,
-                    selectedDay.get(Calendar::YEAR),
-                    selectedDay.get(Calendar::MONTH),
-                    selectedDay.get(Calendar::DAY_OF_MONTH));
-        }
-    }
-    void onInvalidated() override {}
-    void clearSavedState() override {}
-};
-
 void CalendarViewLegacyDelegate::setUpAdapter() {
     if (mAdapter == nullptr) {
         mAdapter = new WeeksAdapter(this,mContext);
-        mAdapter->registerDataSetObserver(new SelectedDayObserver(this));
+        /* Former SelectedDayObserver as a value-semantic callback; the
+         * delegate dtor detaches the list and frees the adapter. */
+        DataSetObserver selectedDayObserver;
+        selectedDayObserver.onChanged = [this]{
+            if (mOnDateChangeListener) {
+                Calendar selectedDay = mAdapter->getSelectedDay();
+                mOnDateChangeListener(*mDelegator,
+                        selectedDay.get(Calendar::YEAR),
+                        selectedDay.get(Calendar::MONTH),
+                        selectedDay.get(Calendar::DAY_OF_MONTH));
+            }
+        };
+        mAdapter->registerDataSetObserver(selectedDayObserver);
         mListView->setAdapter(mAdapter);
     }
 
@@ -667,8 +679,10 @@ int CalendarViewLegacyDelegate::getWeeksSinceMinDate(Calendar& date) {
     if (date.before(mMinDate)) {
         FATAL("fromDate:  + mMinDate.getTime()  does not precede toDate: + date.getTime()");
     }
-    int64_t endTimeMillis = date.getTimeInMillis() ;//+ date.getTimeZone().getOffset(date.getTimeInMillis());
-    int64_t startTimeMillis = mMinDate.getTimeInMillis() ;//+ mMinDate.getTimeZone().getOffset(mMinDate.getTimeInMillis());
+    // AOSP math runs on local millis (UTC + zone offset); the offset calls
+    // were commented out until Calendar carried a real TimeZone.
+    int64_t endTimeMillis = date.getTimeInMillis() + date.getTimeZone().getOffset(date.getTimeInMillis());
+    int64_t startTimeMillis = mMinDate.getTimeInMillis() + mMinDate.getTimeZone().getOffset(mMinDate.getTimeInMillis());
     int64_t dayOffsetMillis = (mMinDate.get(Calendar::DAY_OF_WEEK) - mFirstDayOfWeek) * MILLIS_IN_DAY;
     return (int) ((endTimeMillis - startTimeMillis + dayOffsetMillis) / MILLIS_IN_WEEK);
 }
@@ -838,14 +852,14 @@ void CalendarViewLegacyDelegate::WeekView::init(int weekNumber, int selectedWeek
     // Allocate space for caching the day numbers and focus values. Java did
     // new String[mNumCells] / new boolean[mNumCells]; size the vectors before
     // the indexed writes below (otherwise out-of-bounds UB).
-    mDayNumbers.assign(mNumCells, std::string());
+    mDayNumbers.assign(mNumCells, std::u16string());
     mFocusDay.assign(mNumCells, false);
 
     // If we're showing the week number calculate it based on Monday
     int i = 0;
     if (mCV->mShowWeekNumber) {
         // AOSP: String.format(Locale.getDefault(), "%d", week) — localized digits.
-        mDayNumbers[0] = formatDayWithLocale(mTempDate.get(Calendar::WEEK_OF_YEAR));
+        mDayNumbers[0] = TextUtils::utf8_utf16(formatDayWithLocale(mTempDate.get(Calendar::WEEK_OF_YEAR)));
         i++;
     }
 
@@ -864,9 +878,11 @@ void CalendarViewLegacyDelegate::WeekView::init(int weekNumber, int selectedWeek
         mHasUnfocusedDay &= !isFocusedDay;
         // do not draw dates outside the valid range to avoid user confusion
         if (mTempDate.before(mCV->mMinDate) || mTempDate.after(mCV->mMaxDate)) {
-            mDayNumbers[i] = "";
+            mDayNumbers[i] = std::u16string();
         } else {
-            mDayNumbers[i] = formatDayWithLocale(mTempDate.get(Calendar::DAY_OF_MONTH));
+            // transcode once per bind here (AOSP stores the formatted String);
+            // the draw loop reads u16 directly.
+            mDayNumbers[i] = TextUtils::utf8_utf16(formatDayWithLocale(mTempDate.get(Calendar::DAY_OF_MONTH)));
         }
         mTempDate.add(Calendar::DAY_OF_MONTH, 1);
     }
@@ -1041,11 +1057,10 @@ void CalendarViewLegacyDelegate::WeekView::drawWeekNumbersAndDates(Canvas& canva
     // Day numbers are rendered through mMonthNumDrawPaint (setTextAlign CENTER,
     // routes through minikin for font fallback), matching SimpleMonthView, instead
     // of direct cairo canvas text calls.
-    auto drawText = [this, &canvas, y](Paint& paint, int color, const std::string& text, int centerX) {
+    auto drawText = [this, &canvas, y](Paint& paint, int color, const std::u16string& text, int centerX) {
         paint.setColor(color);
-        const std::u16string u16 = TextUtils::utf8_utf16(text);
-        paint.drawTextRun(canvas, (const char16_t*) u16.c_str(),
-                0, u16.length(), 0, 0, centerX, y, false);
+        paint.drawTextRun(canvas, text.c_str(),
+                0, text.length(), 0, 0, centerX, y, false);
     };
 
     // AOSP: week numbers draw with mDrawPaint (centered, mDateTextSize, not bold);

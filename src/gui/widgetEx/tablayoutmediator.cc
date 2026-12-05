@@ -30,7 +30,6 @@ TabLayoutMediator::TabLayoutMediator(TabLayout* tabLayout, ViewPager2* viewPager
     mAttached = false;
     mViewPager= nullptr;
     mAdapter  = nullptr;
-    mPagerAdapterObserver = nullptr;
     mTabLayout = tabLayout;
     mViewPager = viewPager;
     mAutoRefresh = autoRefresh;
@@ -39,7 +38,11 @@ TabLayoutMediator::TabLayoutMediator(TabLayout* tabLayout, ViewPager2* viewPager
 }
 
 TabLayoutMediator::~TabLayoutMediator(){
-    delete mPagerAdapterObserver;
+    /* Phase-2 observer teardown: only lower the token — no unregister-forward
+     * (the old backstop deleted the heap observer without unregistering it
+     * either). detach() unregisters while the adapter is provably alive; a
+     * copy left behind fires as a no-op. */
+    *mObserverAlive = false;
     delete mOnPageChangeCallback;
 }
 
@@ -62,7 +65,17 @@ void TabLayoutMediator::attach() {
             mTabLayout->addOnTabSelectedListener(mOnTabSelectedListener);
 
             if (mAutoRefresh) {
-                mPagerAdapterObserver = new PagerAdapterObserver(this);
+                /* Wire the value observer (the former PagerAdapterObserver):
+                 * every adapter event repopulates the tabs. */
+                mPagerAdapterObserver = RecyclerView::AdapterDataObserver();
+                auto alive = mObserverAlive;
+                auto fire = [alive, this]{ if(!*alive) return; populateTabsFromPagerAdapter(); };
+                mPagerAdapterObserver.onChanged = fire;
+                mPagerAdapterObserver.onItemRangeChanged = [fire](int,int){ fire(); };
+                mPagerAdapterObserver.onItemRangeChangedPayload = [fire](int,int,void*){ fire(); };
+                mPagerAdapterObserver.onItemRangeInserted = [fire](int,int){ fire(); };
+                mPagerAdapterObserver.onItemRangeRemoved = [fire](int,int){ fire(); };
+                mPagerAdapterObserver.onItemRangeMoved = [fire](int,int,int){ fire(); };
                 mAdapter->registerAdapterDataObserver(mPagerAdapterObserver);
             }
             populateTabsFromPagerAdapter();
@@ -72,10 +85,11 @@ void TabLayoutMediator::attach() {
 }
 
 void TabLayoutMediator::detach() {
-    if (mAutoRefresh && mAdapter != nullptr) {
+    if (mAutoRefresh && mAdapter != nullptr && static_cast<bool>(mPagerAdapterObserver)) {
+        /* Swap path — the adapter is provably alive: unregister and reset to
+         * "absent" so a later attach() re-wires a fresh identity. */
         mAdapter->unregisterAdapterDataObserver(mPagerAdapterObserver);
-        delete mPagerAdapterObserver;
-        mPagerAdapterObserver = nullptr;
+        mPagerAdapterObserver = RecyclerView::AdapterDataObserver();
     }
 
     mTabLayout->removeOnTabSelectedListener(mOnTabSelectedListener);

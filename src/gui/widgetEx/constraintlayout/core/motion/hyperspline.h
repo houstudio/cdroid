@@ -23,12 +23,13 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_HYPER_SPLINE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_HYPER_SPLINE_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
 namespace cdroid {
 
-class HyperSpline {
+class CDROID_PUBLIC_API HyperSpline {
   public:
     // A natural cubic polynomial a + b*u + c*u^2 + d*u^3.
     class Cubic {

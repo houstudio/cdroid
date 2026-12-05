@@ -15,16 +15,21 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/daypickercalendardelegate.h>
+#include <memory>
+#include <view/accessibility/accessibilitynodeinfo.h>
 #include <widget/daypickerview.h>
 #include <widget/yearpickerview.h>
 #include <widget/viewanimator.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <view/layoutinflater.h>
 #include <view/view.h>
 #include <view/hapticfeedbackconstants.h>
 #include <core/systemclock.h>
+#include <content/dateformat.h>
 #include <content/simpledateformat.h>
 #include <content/typedarray.h>
 #include <drawable/colorstatelist.h>
@@ -74,14 +79,31 @@ DatePickerCalendarDelegate::DatePickerCalendarDelegate(DatePicker* delegator, Co
             setCurrentView(VIEW_MONTH_DAY);
         }
     };
+    // AOSP DatePickerCalendarDelegate.ClickActionDelegate
+    // (DatePickerCalendarDelegate.java:113/119): announces a labeled
+    // ACTION_CLICK so a screen reader says "select year" / "select day" on
+    // the calendar header.
+    struct ClickActionDelegate : public View::AccessibilityDelegate {
+        std::unique_ptr<AccessibilityNodeInfo::AccessibilityAction> mClickAction;
+        explicit ClickActionDelegate(Context* ctx, int resId)
+            : mClickAction(new AccessibilityNodeInfo::AccessibilityAction(
+                    AccessibilityNodeInfo::ACTION_CLICK, ctx->getString(resId))) {}
+        void onInitializeAccessibilityNodeInfo(View& host,
+                AccessibilityNodeInfo& info) override {
+            View::AccessibilityDelegate::onInitializeAccessibilityNodeInfo(host, info);
+            info.addAction(mClickAction.get());
+        }
+    };
     if (mHeaderYear) {
         mHeaderYear->setOnClickListener(headerClickListener);
-        // DEFERRED: setAccessibilityDelegate(ClickActionDelegate(context, R.string.select_year)).
+        mHeaderYear->setAccessibilityDelegate(std::make_shared<ClickActionDelegate>(
+                mContext, internal::R::string::select_year));
         mHeaderYear->setAccessibilityLiveRegion(View::ACCESSIBILITY_LIVE_REGION_POLITE);
     }
     if (mHeaderMonthDay) {
         mHeaderMonthDay->setOnClickListener(headerClickListener);
-        // DEFERRED: setAccessibilityDelegate(ClickActionDelegate(context, R.string.select_day)).
+        mHeaderMonthDay->setAccessibilityDelegate(std::make_shared<ClickActionDelegate>(
+                mContext, internal::R::string::select_day));
         mHeaderMonthDay->setAccessibilityLiveRegion(View::ACCESSIBILITY_LIVE_REGION_POLITE);
     }
 
@@ -412,9 +434,8 @@ void DatePickerCalendarDelegate::onConfigurationChanged(Configuration& newConfig
 }
 
 void DatePickerCalendarDelegate::onLocaleChanged(const Locale& locale) {
-    // Skeletons "EMMMd"/"y" are approximated with explicit patterns in
-    // onCurrentDateChanged (CDROID has no getBestDateTimePattern); the locale
-    // itself only selects the symbol tables inside SimpleDateFormat.
+    // AOSP onLocaleChanged(locale): the header skeletons re-resolve for the
+    // new locale in onCurrentDateChanged.
     (void)locale;
     if (mHeaderYear == nullptr) {
         // Abort, we haven't initialized yet. This method will get called
@@ -433,12 +454,13 @@ void DatePickerCalendarDelegate::onCurrentDateChanged() {
         return;
     }
 
-    // AOSP formats via skeletons "y" and "EMMMd" (DateFormat.getBestDateTimePattern);
-    // CDROID has no DTPG, so use the equivalent explicit en patterns and let
-    // SimpleDateFormat resolve the per-locale names.
-    SimpleDateFormat yearFormat("yyyy", mCurrentLocale);
+    // AOSP :320/:326 — the header formats come from the "y" and "EMMMd"
+    // skeletons (DTPG-lite resolves them per locale).
+    const std::string yearPattern = DateFormat::getBestDateTimePattern(mCurrentLocale, "y");
+    SimpleDateFormat yearFormat(yearPattern, mCurrentLocale);
     mHeaderYear->setText(yearFormat.format(mCurrentDate.getTimeInMillis()));
-    SimpleDateFormat monthDayFormat("EEE, MMM d", mCurrentLocale);
+    const std::string monthDayPattern = DateFormat::getBestDateTimePattern(mCurrentLocale, "EMMMd");
+    SimpleDateFormat monthDayFormat(monthDayPattern, mCurrentLocale);
     mHeaderMonthDay->setText(monthDayFormat.format(mCurrentDate.getTimeInMillis()));
 }
 

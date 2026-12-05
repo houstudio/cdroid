@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __PERSIAN_CALENDAR_H__
 #define __PERSIAN_CALENDAR_H__
+#include <core/cdroidefs.h>
 
 #include <core/calendar.h>
 
 namespace cdroid {
 
-class PersianCalendar : public Calendar {
+class CDROID_PUBLIC_API PersianCalendar : public Calendar {
 public:
     PersianCalendar();
     PersianCalendar(int year, int month, int date);

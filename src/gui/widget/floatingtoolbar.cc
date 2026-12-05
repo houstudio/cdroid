@@ -10,6 +10,7 @@
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <menu/submenu.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <algorithm>
 

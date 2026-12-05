@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __VIEW_INFO_STORE_H__
 #define __VIEW_INFO_STORE_H__
+#include <core/cdroidefs.h>
 #include <core/pools.h>
 #include <map>
 
 namespace cdroid{
-class ViewInfoStore {
+class CDROID_PUBLIC_API ViewInfoStore {
 protected:
     class InfoRecord {
         static constexpr int FLAG_DISAPPEARED = 1;
@@ -32,6 +33,11 @@ protected:
         static constexpr int FLAG_PRE_AND_POST = FLAG_PRE | FLAG_POST;
         static constexpr int FLAG_APPEAR_PRE_AND_POST = FLAG_APPEAR | FLAG_PRE | FLAG_POST;
         int flags;
+        /* Borrowed: every ItemHolderInfo is owned by the RecyclerView's
+         * per-layout arena (mItemHolderInfoArena) and stays aliased in the
+         * record even after a pop — process()'s DISAPPEARED branch re-reads
+         * the same preInfo that animateChange consumed (upstream's GC
+         * aliasing). Never delete through these. */
         RecyclerView::ItemAnimator::ItemHolderInfo* preInfo;
         RecyclerView::ItemAnimator::ItemHolderInfo* postInfo;
     private:
@@ -52,7 +58,12 @@ public:
 	    std::function<void(RecyclerView::ViewHolder*)>unused;//(RecyclerView::ViewHolder* holder);
     };
 private:
-    Pools::SimplePool<InfoRecord> mPool;
+    // Upstream: `static Pools.SynchronizedPool<InfoRecord> sPool(20)` — ONE
+    // pool for every RecyclerView in the process (single UI thread here, so
+    // no synchronization). Intentionally leaked (PooledInputEventFactory
+    // precedent): no store destructor can race static destruction, and the
+    // onDetach drain keeps its upstream shared-pool semantics.
+    static Pools::SimplePool<InfoRecord>& getPool();
 protected:
     std::unordered_map<RecyclerView::ViewHolder*, InfoRecord*> mLayoutHolderMap;
     LongSparseArray<RecyclerView::ViewHolder*> mOldChangedHolders;
@@ -76,7 +87,7 @@ protected:
     void addToPostLayout(RecyclerView::ViewHolder* holder, RecyclerView::ItemAnimator::ItemHolderInfo* info);
     void addToDisappearedInLayout(RecyclerView::ViewHolder* holder);
     void removeFromDisappearedInLayout(RecyclerView::ViewHolder* holder);
-    void process(ProcessCallback callback);
+    void process(const ProcessCallback& callback);
     void removeViewHolder(RecyclerView::ViewHolder* holder);
     void onDetach();
 public:

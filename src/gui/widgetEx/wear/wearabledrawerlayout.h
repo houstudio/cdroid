@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __WEARABLE_DRAWER_LAYOUT_H__
 #define __WEARABLE_DRAWER_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/viewdraghelper.h>
 #include <view/viewtreeobserver.h>
@@ -35,7 +36,7 @@ class NestedScrollingParentHelper;
  *  like ListView need android:nestedScrollingEnabled="true". This includes the main content in a
  *  WearableDrawerLayout, as well as the content inside of the drawers.
  *  androidx.wear.widget.drawer.WearableDrawerLayout.java (lines 102-1212). */
-class WearableDrawerLayout: public FrameLayout, public FlingWatcherFactory::FlingListener {
+class CDROID_PUBLIC_API WearableDrawerLayout: public FrameLayout, public FlingWatcherFactory::FlingListener {
 public:
     /** Listener for monitoring events about drawers. (lines 919-941) */
     class DrawerStateCallback {

@@ -19,15 +19,28 @@
 #include <widgetEx/recyclerview/viewinfostore.h>
 
 namespace cdroid{
-static constexpr int _Debug=1;
+static constexpr int _Debug=0;
 
-ViewInfoStore::ViewInfoStore():mPool(20){
+ViewInfoStore::ViewInfoStore(){
+}
+
+Pools::SimplePool<ViewInfoStore::InfoRecord>& ViewInfoStore::getPool() {
+    static Pools::SimplePool<InfoRecord>* sPool = new Pools::SimplePool<InfoRecord>(20);
+    return *sPool;
 }
 
 ViewInfoStore::~ViewInfoStore(){
+    clear();
+    drainInfoRecordCache();
 }
 
 void ViewInfoStore::clear() {
+    // InfoRecords are owned here (obtained via obtainInfoRecord); their
+    // ItemHolderInfos are borrowed from RecyclerView's per-layout arena and
+    // are NOT freed (upstream leans on GC for both).
+    for (auto& entry : mLayoutHolderMap) {
+        recycleInfoRecord(entry.second);
+    }
     mLayoutHolderMap.clear();
     mOldChangedHolders.clear();
 }
@@ -67,14 +80,20 @@ RecyclerView::ItemAnimator::ItemHolderInfo* ViewInfoStore::popFromLayoutStep(Rec
     InfoRecord* record = it->second;
     if ((record != nullptr) && (record->flags & flag) != 0) {
         record->flags &= ~flag;
-        RecyclerView::ItemAnimator::ItemHolderInfo* info;
+        RecyclerView::ItemAnimator::ItemHolderInfo* info = nullptr;
         if (flag == InfoRecord::FLAG_PRE) {
             info = record->preInfo;
         } else if (flag == InfoRecord::FLAG_POST) {
             info = record->postInfo;
         } else {
             LOGE("Must provide flag PRE or POST");
+            return nullptr;
         }
+        // AOSP keeps the field aliased on purpose: a record surviving with
+        // its other flag still set is re-read by process() (the DISAPPEARED
+        // branch passes the SAME preInfo object that animateChange already
+        // consumed — GC aliasing). The info is arena-owned by the RecyclerView
+        // here, so leaving the alias costs nothing and keeps that sharing.
         // if not pre-post flag is left, clear.
         if ((record->flags & (InfoRecord::FLAG_PRE | InfoRecord::FLAG_POST)) == 0) {
             mLayoutHolderMap.erase(it);
@@ -145,7 +164,7 @@ void ViewInfoStore::removeFromDisappearedInLayout(RecyclerView::ViewHolder* hold
     record->flags &= ~InfoRecord::FLAG_DISAPPEARED;
 }
 
-void ViewInfoStore::process(ProcessCallback callback) {
+void ViewInfoStore::process(const ProcessCallback& callback) {
     for(auto it = mLayoutHolderMap.begin();it!=mLayoutHolderMap.end();){
         RecyclerView::ViewHolder* viewHolder = it->first;
         InfoRecord* record = it->second;
@@ -179,8 +198,6 @@ void ViewInfoStore::process(ProcessCallback callback) {
         } else if (_Debug) {
             LOGE("record without any reasonable flag combination:/");
         }
-        delete record->preInfo;
-        delete record->postInfo;
         recycleInfoRecord(record);
     }
 }
@@ -195,8 +212,9 @@ void ViewInfoStore::removeViewHolder(RecyclerView::ViewHolder* holder) {
     auto it = mLayoutHolderMap.find(holder);
     if( it!= mLayoutHolderMap.end() ){
         InfoRecord*info = it->second;
-        if(info)
+        if(info) {
             recycleInfoRecord(info);
+        }
         mLayoutHolderMap.erase(it);
     }
 }
@@ -216,7 +234,7 @@ ViewInfoStore::InfoRecord::InfoRecord() {
 }
 
 ViewInfoStore::InfoRecord* ViewInfoStore::obtainInfoRecord() {
-    InfoRecord* record = mPool.acquire();
+    InfoRecord* record = getPool().acquire();
     if(record==nullptr)record = new InfoRecord();
     record->preInfo = nullptr;
     record->postInfo = nullptr;
@@ -228,7 +246,7 @@ void ViewInfoStore::recycleInfoRecord(InfoRecord* record) {
     record->flags = 0;
     record->preInfo = nullptr;
     record->postInfo= nullptr;
-    if(!mPool.release(record)){
+    if(!getPool().release(record)){
         delete record;/*outof pool*/
     }
 }
@@ -236,7 +254,7 @@ void ViewInfoStore::recycleInfoRecord(InfoRecord* record) {
 void ViewInfoStore::drainInfoRecordCache() {
     //noinspection StatementWithEmptyBody
     InfoRecord*info = nullptr;
-    while ((info=mPool.acquire())!=nullptr) { 
+    while ((info=getPool().acquire())!=nullptr) { 
         delete info;
     }
 }

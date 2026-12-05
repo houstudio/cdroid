@@ -119,7 +119,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
         setup.id.vendor = vendorId;
         setup.id.product = productId;
         if (deviceType == DeviceType::TOUCHSCREEN) {
-            uinput_abs_setup xAbsSetup;
+            uinput_abs_setup xAbsSetup{};
             xAbsSetup.code = ABS_MT_POSITION_X;
             xAbsSetup.absinfo.maximum = screenWidth - 1;
             xAbsSetup.absinfo.minimum = 0;
@@ -127,7 +127,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating touchscreen uinput x axis: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup yAbsSetup;
+            uinput_abs_setup yAbsSetup{};
             yAbsSetup.code = ABS_MT_POSITION_Y;
             yAbsSetup.absinfo.maximum = screenHeight - 1;
             yAbsSetup.absinfo.minimum = 0;
@@ -135,7 +135,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating touchscreen uinput y axis: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup majorAbsSetup;
+            uinput_abs_setup majorAbsSetup{};
             majorAbsSetup.code = ABS_MT_TOUCH_MAJOR;
             majorAbsSetup.absinfo.maximum = screenWidth - 1;
             majorAbsSetup.absinfo.minimum = 0;
@@ -143,7 +143,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating touchscreen uinput major axis: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup pressureAbsSetup;
+            uinput_abs_setup pressureAbsSetup{};
             pressureAbsSetup.code = ABS_MT_PRESSURE;
             pressureAbsSetup.absinfo.maximum = 255;
             pressureAbsSetup.absinfo.minimum = 0;
@@ -151,7 +151,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating touchscreen uinput pressure axis: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup slotAbsSetup;
+            uinput_abs_setup slotAbsSetup{};
             slotAbsSetup.code = ABS_MT_SLOT;
             slotAbsSetup.absinfo.maximum = MAX_POINTERS - 1;
             slotAbsSetup.absinfo.minimum = 0;
@@ -159,7 +159,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating touchscreen uinput slots: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup trackingIdAbsSetup;
+            uinput_abs_setup trackingIdAbsSetup{};
             trackingIdAbsSetup.code = ABS_MT_TRACKING_ID;
             trackingIdAbsSetup.absinfo.maximum = MAX_POINTERS - 1;
             trackingIdAbsSetup.absinfo.minimum = 0;
@@ -168,7 +168,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 return -1;
             }
         } else if (deviceType == DeviceType::STYLUS) {
-            uinput_abs_setup xAbsSetup;
+            uinput_abs_setup xAbsSetup{};
             xAbsSetup.code = ABS_X;
             xAbsSetup.absinfo.maximum = screenWidth - 1;
             xAbsSetup.absinfo.minimum = 0;
@@ -176,7 +176,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating stylus uinput x axis: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup yAbsSetup;
+            uinput_abs_setup yAbsSetup{};
             yAbsSetup.code = ABS_Y;
             yAbsSetup.absinfo.maximum = screenHeight - 1;
             yAbsSetup.absinfo.minimum = 0;
@@ -184,7 +184,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating stylus uinput y axis: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup tiltXAbsSetup;
+            uinput_abs_setup tiltXAbsSetup{};
             tiltXAbsSetup.code = ABS_TILT_X;
             tiltXAbsSetup.absinfo.maximum = 90;
             tiltXAbsSetup.absinfo.minimum = -90;
@@ -192,7 +192,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating stylus uinput tilt x axis: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup tiltYAbsSetup;
+            uinput_abs_setup tiltYAbsSetup{};
             tiltYAbsSetup.code = ABS_TILT_Y;
             tiltYAbsSetup.absinfo.maximum = 90;
             tiltYAbsSetup.absinfo.minimum = -90;
@@ -200,7 +200,7 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
                 LOGE("Error creating stylus uinput tilt y axis: %s", strerror(errno));
                 return -1;
             }
-            uinput_abs_setup pressureAbsSetup;
+            uinput_abs_setup pressureAbsSetup{};
             pressureAbsSetup.code = ABS_PRESSURE;
             pressureAbsSetup.absinfo.maximum = 255;
             pressureAbsSetup.absinfo.minimum = 0;
@@ -606,12 +606,12 @@ bool VirtualTouchscreen::writeTouchEvent(int32_t pointerId, int32_t toolType, in
     if (!writeInputEvent(EV_ABS, ABS_MT_POSITION_Y, locationY, eventTime)) {
         return false;
     }
-    if (!isnan(pressure)) {
+    if (!std::isnan(pressure)) {
         if (!writeInputEvent(EV_ABS, ABS_MT_PRESSURE, pressure, eventTime)) {
             return false;
         }
     }
-    if (!isnan(majorAxisSize)) {
+    if (!std::isnan(majorAxisSize)) {
         if (!writeInputEvent(EV_ABS, ABS_MT_TOUCH_MAJOR, majorAxisSize, eventTime)) {
             return false;
         }

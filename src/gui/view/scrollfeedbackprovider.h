@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __SCROLL_FEEDBACK_PROVIDER_H__
 #define __SCROLL_FEEDBACK_PROVIDER_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 class View;
 class ViewConfiguration;
-class ScrollFeedbackProvider {
+class CDROID_PUBLIC_API ScrollFeedbackProvider {
 public:
     virtual ~ScrollFeedbackProvider()=default;
     /**

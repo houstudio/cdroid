@@ -17,8 +17,14 @@
  *********************************************************************************/
 #ifndef __RECYCLER_VIEW_H__
 #define __RECYCLER_VIEW_H__
+#include <core/classloader.h>   // unified registry (REGISTER_LAYOUTMANAGER)
+#include <core/cdroidefs.h>
+#include <memory>
+#include <vector>
+#include <functional>
+
 #include <view/viewgroup.h>
-#include <widget/observable.h>
+#include <core/callbackbase.h>
 #include <widget/nestedscrollview.h>
 #include <widget/nestedscrollinghelper.h>
 #include <widgetEx/recyclerview/viewboundscheck.h>
@@ -32,7 +38,7 @@ class GapWorker;
 class GridLayoutManager;
 class RecyclerViewAccessibilityDelegate;
 
-class RecyclerView:public ViewGroup{
+class CDROID_PUBLIC_API RecyclerView:public ViewGroup{
 private:
     //static constexpr bool _Debug=false;
     static constexpr bool FORCE_INVALIDATE_DISPLAY_LIST = false;//Build.VERSION.SDK_INT == 18 || Build.VERSION.SDK_INT == 19 || Build.VERSION.SDK_INT == 20;
@@ -48,7 +54,6 @@ private:
     static constexpr float SCROLL_FRICTION = 0.015f;
     static constexpr float INFLEXION = 0.35f; // Tension lines cross at (INFLEXION, 1)
     static constexpr float DECELERATION_RATE = 2.3582018154259448f;//(float) (std::log(0.78) / std::log(0.9));
-    class RecyclerViewDataObserver;
     class ViewFlinger;
 protected:
     static bool sDebugAssertionsEnabled;
@@ -74,13 +79,44 @@ public:
     class FastScroller;
     class Adapter;
     class ViewHolder;
+    // androidx.recyclerview.widget.ListAdapter lives at RV scope: the bare
+    // name is taken by the android.widget ListAdapter typedef in
+    // widget/adapter.h (package nesting disambiguates the two upstreams).
+    template <class T> class ListAdapter;
     class Recycler;
     class State;
     class SavedState;
     class LayoutManager;
     class RecycledViewPool;
     class EdgeEffectFactory;
-    class AdapterDataObserver;
+    /* Value-semantic adapter-data observer — phase-2 of the DataSetObserver
+     * migration (the same idiom widget/adapter.h uses): EventSet gives copies
+     * a shared, comparable identity, so a stored copy unregisters its source
+     * while the callbacks stay plain std::function; no observer OBJECT is ever
+     * new'd or deleted. Hosts capture a liveness token inside the lambdas: a
+     * dead host no-ops instead of dangling (AOSP's GC-pinned reference, ported).
+     * Defined inline here because RecyclerView keeps it BY VALUE (mObserver),
+     * which needs the complete type at the member declaration.
+     * The payload variant member keeps AOSP's "default method falls back to
+     * the 2-arg hook" semantics — implemented by AdapterDataObservable, which
+     * fires the payload callback when set and the 2-arg one otherwise. */
+    class AdapterDataObserver:public EventSet{
+    public:
+        std::function<void()> onChanged;
+        std::function<void(int positionStart,int itemCount)> onItemRangeChanged;
+        std::function<void(int positionStart,int itemCount,void* payload)> onItemRangeChangedPayload;
+        std::function<void(int positionStart,int itemCount)> onItemRangeInserted;
+        std::function<void(int positionStart,int itemCount)> onItemRangeRemoved;
+        std::function<void(int fromPosition,int toPosition,int itemCount)> onItemRangeMoved;
+        std::function<void()> onStateRestorationPolicyChanged;
+        /* "Has at least one callback" — the registered sentinel for teardown
+         * paths (an observer wired for only some events must not read absent). */
+        explicit operator bool() const{
+            return onChanged || onItemRangeChanged || onItemRangeChangedPayload
+                || onItemRangeInserted || onItemRangeRemoved || onItemRangeMoved
+                || onStateRestorationPolicyChanged;
+        }
+    };
     class ItemDecoration;
     class OnItemTouchListener;
     friend GridLayoutManager;
@@ -137,9 +173,15 @@ public:
         void setRemoveDuration(long removeDuration);
         long getChangeDuration()const;
         void setChangeDuration(long changeDuration);
-        virtual ItemHolderInfo* recordPreLayoutInformation(State& state,ViewHolder& viewHolder, int changeFlags,std::vector<Object*>& payloads);
+        virtual ItemHolderInfo* recordPreLayoutInformation(State& state,ViewHolder& viewHolder, int changeFlags,std::vector<void*>& payloads);
         ItemHolderInfo* recordPostLayoutInformation(State& state,ViewHolder& viewHolder);
 
+        /* Lifetime contract (narrower than androidx, where GC keeps infos
+         * alive indefinitely): the ItemHolderInfo arguments below are owned
+         * by the RecyclerView's per-layout arena and die when the next
+         * dispatchLayoutStep1 begins. Implementations must consume them
+         * synchronously — copy out bounds/payloads, never stash the pointer
+         * or an interior pointer for later. */
         virtual bool animateDisappearance(ViewHolder& viewHolder,ItemHolderInfo& preLayoutInfo, ItemHolderInfo* postLayoutInfo)=0;
         virtual bool animateAppearance(ViewHolder& viewHolder,ItemHolderInfo* preLayoutInfo, ItemHolderInfo& postLayoutInfo)=0;
         virtual bool animatePersistence(ViewHolder& viewHolder,ItemHolderInfo& preLayoutInfo, ItemHolderInfo& postLayoutInfo)=0;
@@ -152,9 +194,9 @@ public:
         virtual void onAnimationFinished(ViewHolder& viewHolder);
         void dispatchAnimationStarted(ViewHolder& viewHolder);/*final*/
         virtual void onAnimationStarted(ViewHolder& viewHolder);
-        bool isRunning(ItemAnimatorFinishedListener listener);/*final*/
+        bool isRunning(const ItemAnimatorFinishedListener& listener);/*final*/
         virtual bool canReuseUpdatedViewHolder(ViewHolder& viewHolder);
-        virtual bool canReuseUpdatedViewHolder(ViewHolder& viewHolder,std::vector<Object*>& payloads);
+        virtual bool canReuseUpdatedViewHolder(ViewHolder& viewHolder,std::vector<void*>& payloads);
         void dispatchAnimationsFinished();/*final*/
         virtual ItemHolderInfo* obtainHolderInfo();
     };
@@ -162,6 +204,13 @@ public:
     protected:
         friend RecyclerView;
         RecyclerView::ViewHolder* mViewHolder;
+        /* "Parent-hung shell": while set, the LayoutParams owns the wrapper.
+         * Set when the recycler refuses a holder whose view is still
+         * attached (animation/transient state) and when a row is retired
+         * raw - upstream parks nothing there and lets GC eat the wrapper;
+         * the no-GC port hangs it on the view so both die together.
+         * Cleared whenever the holder regains a recycler home. */
+        bool mOwnsViewHolder = false;
         Rect mDecorInsets;
         bool mInsetsDirty = true;
         bool mPendingInvalidate = false;
@@ -171,6 +220,7 @@ public:
         LayoutParams(const ViewGroup::MarginLayoutParams& source);
         LayoutParams(const ViewGroup::LayoutParams& source);
         LayoutParams(const LayoutParams& source);
+        ~LayoutParams() override;
         bool viewNeedsUpdate()const;
         bool isViewInvalid()const;
         bool isItemRemoved()const;
@@ -184,16 +234,28 @@ public:
 public:/*public classes*/
     class OnScrollListener:public EventSet{
     public:
-        CallbackBase<void,RecyclerView&,int>onScrollStateChanged;//(RecyclerView& recyclerView, int newState){};
-        CallbackBase<void,RecyclerView&,int,int>onScrolled;//(RecyclerView& recyclerView, int dx, int dy){};
+        std::function<void(RecyclerView&,int)>onScrollStateChanged;//(RecyclerView& recyclerView, int newState){};
+        std::function<void(RecyclerView&,int,int)>onScrolled;//(RecyclerView& recyclerView, int dx, int dy){};
     };
     typedef CallbackBase<void,ViewHolder&>RecyclerListener;// onViewRecycled(ViewHolder& holder);
-    struct OnChildAttachStateChangeListener {
-        CallbackBase<void,View&>onChildViewAttachedToWindow;
-        CallbackBase<void,View&>onChildViewDetachedFromWindow;
+    /* androidx OnAdapterChangeListener (:533-537) — single callback, so the
+     * CallbackBase face (the viewtreeobserver.h single-callback convention):
+     * callable, bool-testable, identity-comparable for add/remove. Fired from
+     * setAdapterInternal when the adapter swaps. */
+    typedef CallbackBase<void,Adapter*,Adapter*> OnAdapterChangeListener;
+    struct OnChildAttachStateChangeListener:public EventSet {
+        std::function<void(View&)>onChildViewAttachedToWindow;
+        std::function<void(View&)>onChildViewDetachedFromWindow;
     };
     typedef CallbackBase<int,int,int>ChildDrawingOrderCallback;
     typedef std::function<View*(Recycler&,int,int)>ViewCacheExtension;
+    class OnItemTouchListener:public EventSet{
+    public:
+        /* Plain callables; identity comparison (==) is EventSet's job. */
+        std::function<bool(RecyclerView&,MotionEvent&)>onInterceptTouchEvent;//(RecyclerView& rv,MotionEvent& e);
+        std::function<void(RecyclerView&,MotionEvent&)>onTouchEvent;//(RecyclerView& rv,MotionEvent& e);
+        std::function<void(bool)>onRequestDisallowInterceptTouchEvent;//(bool disallowIntercept);
+    };
     /*class ViewCacheExtension {
     public:
         virtual View* getViewForPositionAndType(Recycler& recycler, int position,int type)=0;
@@ -203,7 +265,7 @@ private:/*private variables*/
     int mInterceptRequestLayoutDepth;
     int mEatenAccessibilityChangeFlags;
     AccessibilityManager* mAccessibilityManager;
-    std::vector<OnChildAttachStateChangeListener> mOnChildAttachStateListeners;
+    std::vector<OnChildAttachStateChangeListener>* mOnChildAttachStateListeners = nullptr;   // AOSP null-until-add (house rule: lazily allocated)
     int mLayoutOrScrollCounter = 0;
     int mDispatchScrollCounter = 0;
     EdgeEffectFactory* mEdgeEffectFactory;
@@ -227,14 +289,18 @@ private:/*private variables*/
     bool mLastAutoMeasureSkippedDueToExact;
     bool mLowResRotaryEncoderFeature;
     bool mClipToPadding;
+    /* Set at the first line of ~RecyclerView: the LayoutParams re-home
+     * path must stop pushing into mAbandonedHolders from then on (the
+     * sweep loops have run / the members are being destroyed). */
+    bool mInDestruction = false;
 
     OnScrollListener mScrollListener;
-    std::vector<OnScrollListener> mScrollListeners;
+    std::vector<OnScrollListener>* mScrollListeners = nullptr;   // AOSP null-until-add
+    std::vector<OnAdapterChangeListener>* mOnAdapterChangeListeners = nullptr;   // AOSP null-until-add
     ItemAnimator::ItemAnimatorListener mItemAnimatorListener;
     ChildDrawingOrderCallback mChildDrawingOrderCallback;
     mutable NestedScrollingChildHelper* mScrollingChildHelper;
     ScrollFeedbackProvider* mScrollFeedbackProvider;
- 
     int mMinMaxLayoutPositions[2];
     int mScrollOffset[2];
     int mScrollConsumed[2];
@@ -244,12 +310,59 @@ private:/*private variables*/
     int mLastAutoMeasureNonExactMeasuredWidth = 0;
     int mLastAutoMeasureNonExactMeasuredHeight = 0;
     
-    RecyclerViewDataObserver* mObserver;
+    /* Value-semantic adapter observer (the former RecyclerViewDataObserver
+     * nested class, collapsed — phase-2 observer migration): wired per live
+     * adapter by registerAdapterObserver() from setAdapterInternal. Copies
+     * handed out are death-guarded by mObserverAlive, lowered first at
+     * ~RecyclerView (the amended teardown rule: no unregister-forward — a
+     * copy left in an app-owned adapter that outlives this view no-ops). */
+    AdapterDataObserver mObserver;
+    std::shared_ptr<bool> mObserverAlive = std::make_shared<bool>(true);
     Recycler* mRecycler;
     SavedState* mPendingSavedState;
     AdapterHelper* mAdapterHelper;
     ChildHelper* mChildHelper;
     ViewInfoStore* mViewInfoStore;
+    /* Holders the recycler could not re-home (transient state / not
+     * recyclable): upstream drops them and lets the ItemAnimator finish
+     * path re-cycle them later, with GC as the backstop — the port must keep
+     * them owned in the meantime. Entries leave on the next successful
+     * recycleViewHolderInternal; ~RecyclerView frees the rest after the
+     * item animator is gone. */
+    std::vector<ViewHolder*> mAbandonedHolders;
+    /* Parent-hung-shell protocol: LayoutParams::mOwnsViewHolder and
+     * ViewHolder::mViewOwnedByParent are one ownership bit kept on both
+     * sides of the view<->wrapper pair; they must only ever move together
+     * through these helpers (a half-updated pair double-frees or orphans). */
+    void hangWrapperOnView(ViewHolder& holder);
+    void unhangWrapperFromView(ViewHolder& holder);
+    /* Holders the pool refused (full): freed next frame via
+     * drainOverflowHolders - never synchronously under the recycling call
+     * stack, which still touches the holder after putRecycledView returns. */
+    std::vector<ViewHolder*> mOverflowHolders;
+    bool mOverflowDrainPosted = false;
+    void drainOverflowHolders();
+    /* Rows stripped by removeAllViewsInLayout: RETIRED, not recycled. The
+     * app typically arms a delayed transition around that call (DeskClock's
+     * doAddLap); the transition's captured values, its per-frame property
+     * writes and the a11y tree keep referencing the rows for longer than any
+     * grace period. Upstream drops them for GC (never reused either); the
+     * no-GC equivalent is a TIME-BOUNDED keep-alive zone: rows parked more
+     * than RETIREMENT_GRACE_MS ago are reclaimed at the next
+     * removeAllViewsInLayout / by the dtor, so a long-lived RecyclerView
+     * cannot accumulate one subtree per clear. */
+    struct RetiredRow {
+        View* view;
+        int64_t parkedAtMs;   // SystemClock::elapsedRealtime() at park time
+    };
+    static constexpr int64_t RETIREMENT_GRACE_MS = 10000;
+    std::vector<RetiredRow> mRetiredViews;
+    /* Owns every ItemHolderInfo produced by record{Pre,Post}LayoutInformation
+     * during one layout pass (upstream leans on GC and aliases one info between
+     * the change animation and process()'s DISAPPEARED branch). ViewInfoStore
+     * and the animators only borrow; cleared at the head of the next
+     * dispatchLayoutStep1 and destroyed with the RecyclerView. */
+    std::vector<std::unique_ptr<ItemAnimator::ItemHolderInfo>> mItemHolderInfoArena;
     Runnable mItemAnimatorRunner;
     Runnable mUpdateChildViewsRunnable;
     void* /*ViewInfoStore_ProcessCallback*/ mViewInfoProcessCallback;
@@ -316,18 +429,40 @@ protected:
     Rect mTempRect2;
     RectF mTempRectF;
     Adapter* mAdapter;
-    std::unique_ptr<LayoutManager> mLayout;
+    /* Owned raw pointer (uniform owned-setter mode — see setLayoutManager);
+     * deleted in the dtor / on replacement. */
+    LayoutManager* mLayout = nullptr;
     RecyclerListener mRecyclerListener;
-    OnItemTouchListener* mInterceptingOnItemTouchListener;
-    std::vector<RecyclerListener>mRecyclerListeners;
+    /* Value copy of the listener currently intercepting the gesture
+     * (EventSet copies share the mID identity, so == and dispatch behave
+     * like the original). A raw pointer into mOnItemTouchListeners would
+     * dangle on vector growth/shuffle mid-gesture. "No interceptor" is the
+     * empty state of the callables themselves. */
+    OnItemTouchListener mInterceptingOnItemTouchListener;
+    std::vector<RecyclerListener>* mRecyclerListeners = nullptr;   // AOSP null-until-add
     std::vector<ItemDecoration*> mItemDecorations;
-    std::vector<OnItemTouchListener> mOnItemTouchListeners;
+    std::vector<OnItemTouchListener>* mOnItemTouchListeners = nullptr;   // AOSP null-until-add
     bool mIsAttached;
     bool mHasFixedSize;
     bool mEnableFastScroller;
     bool mFirstLayoutComplete;
     bool mLayoutWasDefered;
     bool mLayoutSuppressed;
+    // Focus-looping fix (androidx 1.4+). Upstream gates the family on
+    // SDK_INT >= 26; CDROID's view core is aligned to android-36, so the
+    // gate is open here. RUNTIME CAVEAT (do not blindly revert): entering
+    // the focus path before the first layout completes re-enters
+    // onLayoutChildrenInt from inside the window-activation focus request
+    // and corrupts the heap (weardemos startup, rc=139) - upstream has no
+    // first-layout guard because ViewRootImpl runs focus search after the
+    // first traversal, while CDROID's cdwindow activation calls
+    // addFocusables earlier. requestFocus's canRunFocusEnter therefore adds
+    // a documented mFirstLayoutComplete deviation.
+    static constexpr bool FOCUS_LOOPING_FIX_SUPPORTED = true;
+    bool mIsExpectingEnterFocusRequest = false;
+    bool mIsFocusLeaving = false;
+    bool mHasFocusEnterFailed = false;
+    Runnable mClearIsExpectingEnterFocusRequest;
     bool mAdapterUpdateDuringMeasure;
     bool mDataSetHasChangedAfterLayout = false;
     bool mDispatchItemsChangedEvent = false;
@@ -347,7 +482,7 @@ protected:
     // Refcounted: the ctor-created delegate is owned (freed with the last
     // ref); the setter's raw-pointer variant stays borrowed (AOSP contract).
     std::shared_ptr<RecyclerViewAccessibilityDelegate> mAccessibilityDelegate;
-    std::vector<ViewHolder*> mPendingAccessibilityImportanceChange;
+    std::vector<ViewHolder*>* mPendingAccessibilityImportanceChange = nullptr;   // AOSP null-until-use
 
     void initAdapterManager();
     Parcelable* onSaveInstanceState()override;
@@ -405,9 +540,23 @@ protected:
     void offsetPositionRecordsForMove(int from, int to);
     void offsetPositionRecordsForInsert(int positionStart, int itemCount);
     void offsetPositionRecordsForRemove(int positionStart, int itemCount,bool applyToPreLayout);
-    void viewRangeUpdate(int positionStart, int itemCount, Object* payload);
+    void viewRangeUpdate(int positionStart, int itemCount, void* payload);
     bool canReuseUpdatedViewHolder(ViewHolder& viewHolder);
     void processDataSetCompletelyChanged(bool dispatchItemsChanged);
+    /* Adapter-data hooks (the former RecyclerViewDataObserver overrides, now
+     * plain methods reached through the value observer's lambdas — phase-2
+     * observer migration, mirrors AdapterView::onAdapterDataChanged). */
+    void onAdapterDataChanged();
+    void onAdapterItemRangeChanged(int positionStart, int itemCount, void* payload);
+    void onAdapterItemRangeInserted(int positionStart, int itemCount);
+    void onAdapterItemRangeRemoved(int positionStart, int itemCount);
+    void onAdapterItemRangeMoved(int fromPosition, int toPosition, int itemCount);
+    void onAdapterStateRestorationPolicyChanged();
+    void triggerUpdateProcessor();
+    /* Wire the value observer onto a live adapter (reset identity, arm the
+     * death-guarded lambdas, register); the unregister side lives in
+     * setAdapterInternal where the old adapter is provably alive. */
+    void registerAdapterObserver(Adapter* adapter);
     void markKnownViewsInvalid();
 
     ViewHolder* findViewHolderForPosition(int position, bool checkNewPosition)const;
@@ -443,6 +592,11 @@ public:
     void swapAdapter(Adapter* adapter, bool removeAndRecycleExistingViews);
     void setAdapter(Adapter* adapter);
     Adapter* getAdapter();
+    // AOSP deskclock's first-lap clear strips the rows this way; without the
+    // override the raw ViewGroup path erased them unrecycled (lap-hammer P3:
+    // 12 holders / 2 cycles, whole row trees definite-lost). Routes through
+    // the recycler instead — the no-GC translation of androidx's behavior.
+    void removeAllViewsInLayout()override;
     void removeAndRecycleViews();
     void setRecyclerListener(const RecyclerListener& listener);
     void addRecyclerListener(const RecyclerListener& listener);
@@ -452,9 +606,11 @@ public:
     void addOnChildAttachStateChangeListener(const OnChildAttachStateChangeListener& listener);
     void removeOnChildAttachStateChangeListener(const OnChildAttachStateChangeListener& listener);
     void clearOnChildAttachStateChangeListeners();
-    void setLayoutManager(std::unique_ptr<LayoutManager> layout);
-    [[deprecated("This function is deprecated,USE std::unique_ptr version.")]]
-     void setLayoutManager(LayoutManager*layout);
+    /* Takes ownership (the RecyclerView owns and deletes the manager in
+     * its destructor / on replacement — the original owned mode; raw pointer
+     * keeps the whole setLayoutManager family uniform with the rest of the
+     * widget's owning setters). */
+    void setLayoutManager(LayoutManager*layout);
     LayoutManager* getLayoutManager()const;
     void setOnFlingListener(const OnFlingListener& onFlingListener);
     OnFlingListener getOnFlingListener();
@@ -477,6 +633,15 @@ public:
     void setOnScrollListener(const OnScrollListener& listener);
     void addOnScrollListener(const OnScrollListener& listener);
     void removeOnScrollListener(const OnScrollListener& listener);
+    // androidx :1490-1512 — adapter-swap notifications; do NOT swap adapters from the
+    // callback (infinite recursion, the upstream doc warning).
+    void addOnAdapterChangeListener(const OnAdapterChangeListener& listener);
+    void removeOnAdapterChangeListener(const OnAdapterChangeListener& listener);
+    void clearOnAdapterChangeListeners();
+    // androidx :2874-2881 — LayoutTransition is refused outright (item animations are
+    // ItemAnimator's job); only null passes through to the superclass. A REAL override:
+    // the port's ViewGroup::setLayoutTransition is virtual, like upstream (:5678).
+    void setLayoutTransition(LayoutTransition* transition) override;
     void clearOnScrollListeners();
     void scrollToPosition(int position);
     void jumpToPositionForSmoothScroller(int position);
@@ -507,15 +672,26 @@ public:
     void requestChildFocus(View* child, View* focused)override;
     bool requestChildRectangleOnScreen(View* child, Rect& rect, bool immediate)override;
     void addFocusables(std::vector<View*>& views, int direction, int focusableMode)override;
+    // Keep the one-argument/convenience requestFocus overloads visible: the
+    // override below would otherwise hide them (viewpager2 calls the 1-arg form).
+    using View::requestFocus;
+    bool requestFocus(int direction, Rect* previouslyFocusedRect)override;
     bool isAttachedToWindow()const override;
 
-    void addOnItemTouchListener(OnItemTouchListener listener);
-    void removeOnItemTouchListener(OnItemTouchListener listener);
+    void addOnItemTouchListener(const OnItemTouchListener& listener);
+    void removeOnItemTouchListener(const OnItemTouchListener& listener);
 
     bool onInterceptTouchEvent(MotionEvent& e)override;
     void requestDisallowInterceptTouchEvent(bool disallowIntercept)override;
     bool onTouchEvent(MotionEvent& e)override;
     bool onGenericMotionEvent(MotionEvent& event)override;
+    /* Ownership transfer for a temporary detach: ends animations and detaches
+     * the listener exactly like setItemAnimator(nullptr) would, but RETURNS
+     * the previous animator instead of freeing it - ownership moves to the
+     * caller (hand it back later via setItemAnimator, which takes ownership
+     * again). ViewPager2's transformer dance needs this seam: saving the raw
+     * pointer and then nulling let the takeover swap-free delete it. */
+    ItemAnimator* detachItemAnimator();
     void setItemAnimator(ItemAnimator* animator);
     ItemAnimator* getItemAnimator();
     bool isComputingLayout()const;
@@ -524,6 +700,8 @@ public:
     void requestLayout()override;
     void draw(Canvas& c)override;
     void onDraw(Canvas& c)override;
+    float getOverscrollStretchOffsetY();
+    float getOverscrollStretchOffsetX();
     LayoutParams* generateLayoutParams(const AttributeSet& attrs)const override;
     bool isAnimating()const;
     void invalidateItemDecorations();
@@ -571,7 +749,7 @@ public:
     bool dispatchNestedPreFling(float velocityX, float velocityY)override;
 };
 
-class RecyclerView::ViewFlinger{
+class CDROID_PUBLIC_API RecyclerView::ViewFlinger{
 private:
     friend RecyclerView;
     int mLastFlingX;
@@ -596,18 +774,7 @@ public:
     void stop();
 };
 
-class RecyclerView::AdapterDataObserver{
-public:
-    virtual void onChanged();
-    virtual void onItemRangeChanged(int positionStart, int itemCount);
-    virtual void onItemRangeChanged(int positionStart, int itemCount,Object* payload);
-    virtual void onItemRangeInserted(int positionStart, int itemCount);
-    virtual void onItemRangeRemoved(int positionStart, int itemCount);
-    virtual void onItemRangeMoved(int fromPosition, int toPosition, int itemCount);
-    virtual void onStateRestorationPolicyChanged();
-};
-
-class RecyclerView::Adapter{
+class CDROID_PUBLIC_API RecyclerView::Adapter{
 public:
     enum StateRestorationPolicy {
         /**
@@ -636,7 +803,7 @@ public:
     virtual ~Adapter();
     virtual ViewHolder*onCreateViewHolder(ViewGroup* parent, int viewType)=0;
     virtual void onBindViewHolder(ViewHolder& holder, int position)=0;
-    void onBindViewHolder(ViewHolder& holder, int position,std::vector<Object*>& payloads);
+    void onBindViewHolder(ViewHolder& holder, int position,std::vector<void*>& payloads);
     int findRelativeAdapterPositionIn(Adapter&,const ViewHolder&,int localPosition)const;
     ViewHolder*createViewHolder(ViewGroup* parent, int viewType);
     void bindViewHolder(ViewHolder& holder, int position);
@@ -650,15 +817,20 @@ public:
     virtual void onViewAttachedToWindow(ViewHolder& holder);
     virtual void onViewDetachedFromWindow(ViewHolder& holder);
     bool hasObservers()const;
-    void registerAdapterDataObserver(AdapterDataObserver* observer);
-    void unregisterAdapterDataObserver(AdapterDataObserver* observer);
+    /* Value-semantic registration (phase-2 observer migration, mirrors
+     * widget/adapter.h): the caller keeps its own copy; unregister matches by
+     * EventSet identity. Legacy pointer call sites fail to compile — a pointer
+     * never binds to the const& (the deliberate loud failure for the old
+     * self-registering multiple-inheritance adapters). */
+    void registerAdapterDataObserver(const AdapterDataObserver& observer);
+    void unregisterAdapterDataObserver(const AdapterDataObserver& observer);
     virtual void onAttachedToRecyclerView(RecyclerView& recyclerView);
     virtual void onDetachedFromRecyclerView(RecyclerView& recyclerView);
     virtual void notifyDataSetChanged()final;
     virtual void notifyItemChanged(int position)final;
-    virtual void notifyItemChanged(int position,Object* payload)final;
+    virtual void notifyItemChanged(int position,void* payload)final;
     virtual void notifyItemRangeChanged(int positionStart, int itemCount)final;
-    virtual void notifyItemRangeChanged(int positionStart, int itemCount,Object* payload)final;
+    virtual void notifyItemRangeChanged(int positionStart, int itemCount,void* payload)final;
     virtual void notifyItemInserted(int position)final;
     virtual void notifyItemMoved(int fromPosition, int toPosition)final;
     virtual void notifyItemRangeInserted(int positionStart, int itemCount)final;
@@ -669,7 +841,7 @@ public:
     bool canRestoreState();
 };
 
-class RecyclerView::ItemDecoration{
+class CDROID_PUBLIC_API RecyclerView::ItemDecoration{
 public:
     // Ownership protocol: while registered, the decoration is owned by its
     // RecyclerView (the RV frees it in its own dtor). Destructing it early
@@ -691,14 +863,7 @@ private:
     friend class RecyclerView;
 };
 
-class RecyclerView::OnItemTouchListener:public EventSet{
-public:
-    CallbackBase<bool,RecyclerView&,MotionEvent&>onInterceptTouchEvent;//(RecyclerView& rv,MotionEvent& e);
-    CallbackBase<void,RecyclerView&,MotionEvent&>onTouchEvent;//(RecyclerView& rv,MotionEvent& e);
-    CallbackBase<void,bool>onRequestDisallowInterceptTouchEvent;//(bool disallowIntercept);
-};
-
-class RecyclerView::LayoutManager{
+class CDROID_PUBLIC_API RecyclerView::LayoutManager{
 private:
     friend GapWorker;
     friend RecyclerView;
@@ -724,6 +889,11 @@ protected:
     ViewBoundsCheck* mHorizontalBoundCheck;
     ViewBoundsCheck* mVerticalBoundCheck;
     SmoothScroller* mSmoothScroller;
+    /* Scroller that finished (stop() ran) but is still owned by us: freed on
+     * the next startSmoothScroll swap or in ~LayoutManager — never inside
+     * SmoothScroller::stop(), which keeps touching members after the stop
+     * callback returns. */
+    SmoothScroller* mRetiredSmoothScroller = nullptr;
     bool mRequestedSimpleAnimations = false;
     bool mIsAttachedToWindow = false;
     bool mAutoMeasure = false;
@@ -867,6 +1037,9 @@ public:
     int getLeftDecorationWidth(View* child) const;
     int getRightDecorationWidth(View* child) const;
     virtual View* onFocusSearchFailed(View* focused, int direction,Recycler& recycler,State& state);
+    /** Called when the RecyclerView gains focus from outside, giving the LayoutManager a
+     chance to request focus on the correct child for the direction focus is entering. */
+    virtual View* onFocusEnter(int direction, Recycler& recycler, State& state);
     virtual View* onInterceptFocusSearch(View* focused, int direction);
     virtual bool requestChildRectangleOnScreen(RecyclerView& parent,View& child,const Rect& rect, bool immediate);
     virtual bool requestChildRectangleOnScreen(RecyclerView& parent,View& child,const Rect& rect, bool immediate,bool focusedChildVisible);
@@ -879,7 +1052,7 @@ public:
     virtual void onItemsAdded(RecyclerView& recyclerView, int positionStart,int itemCount);
     virtual void onItemsRemoved(RecyclerView& recyclerView, int positionStart,int itemCount);
     virtual void onItemsUpdated(RecyclerView& recyclerView, int positionStart,int itemCount);
-    virtual void onItemsUpdated(RecyclerView& recyclerView, int positionStart,int itemCount,Object* payload);
+    virtual void onItemsUpdated(RecyclerView& recyclerView, int positionStart,int itemCount,void* payload);
     virtual void onItemsMoved(RecyclerView& recyclerView, int from, int to,int itemCount);
     virtual int computeHorizontalScrollExtent(State& state);
     virtual int computeHorizontalScrollOffset(State& state);
@@ -910,7 +1083,7 @@ public:
     static Properties getProperties(Context* context,const AttributeSet* attrs,int defStyleAttr, int defStyleRes);
 };
 
-class RecyclerView::EdgeEffectFactory {
+class CDROID_PUBLIC_API RecyclerView::EdgeEffectFactory {
 public:
     friend RecyclerView;
     static constexpr int DIRECTION_LEFT = 0;
@@ -921,7 +1094,7 @@ protected:
     virtual EdgeEffect* createEdgeEffect(RecyclerView& view,int direction);
 };
 
-class RecyclerView::RecycledViewPool{
+class CDROID_PUBLIC_API RecyclerView::RecycledViewPool{
 private:
     friend RecyclerView::Recycler;
 protected:
@@ -948,14 +1121,19 @@ protected:
     ScrapData* getScrapDataForType(int viewType);
     void attachForPoolingContainer(Adapter*adapter);
     void detachForPoolingContainer(Adapter*adapter, bool isBeingReplaced);
+    /* Pool-overflow destination: set by the owning Recycler; receives holders
+     * the pool cannot take so they are freed a frame later, never under the
+     * recycling call stack that still uses them. */
+    std::function<void(ViewHolder*)> mOverflowSink;
 public:
-    // AOSP default is 5. TEMPORARY MITIGATION (dedicated study pending):
-    // pool overflow DELETES the ViewHolder+itemView, while a live transition
-    // clone (default Fade on fragment replace) still holds those views in its
-    // captured startValues -> UAF at preDraw. A larger default keeps typical
-    // screens (the 14-row Settings root) from spilling; the overflow-delete
-    // vs transition-lifetime problem itself is tracked for a proper fix.
-    static constexpr int DEFAULT_MAX_SCRAP = 32;
+    // AOSP default, restored 2026-09-29: the leak families that forced the
+    // temporary =32 (changed-scrap harvest 383ce84f2, removeAllViewsInLayout
+    // recycling 0fb96039c, abandoned-holder adoption) are closed and the
+    // deskclock baseline is 256B. Pool overflow still DELETEs the holder
+    // (the no-GC translation of "drop it"); if the transition-clone-holds-
+    // views UAF ever resurfaces, the fix belongs at that delete site, not
+    // here.
+    static constexpr int DEFAULT_MAX_SCRAP = 5;
     RecycledViewPool();
     virtual ~RecycledViewPool();
     void clear();
@@ -965,13 +1143,12 @@ public:
     void putRecycledView(ViewHolder* scrap);
 };
 
-class RecyclerView::Recycler{
+class CDROID_PUBLIC_API RecyclerView::Recycler{
 private:
     friend GapWorker;
     friend RecyclerView;
     RecyclerView*mRV;
     static constexpr int DEFAULT_CACHE_SIZE = 2;
-    std::vector<ViewHolder*> mUnmodifiableAttachedScrap;
     int mRequestedCacheMax = DEFAULT_CACHE_SIZE;
     RecyclerView::ViewCacheExtension mViewCacheExtension;
 
@@ -983,9 +1160,19 @@ private:
 protected:
     int mViewCacheMax = DEFAULT_CACHE_SIZE;
     std::vector<ViewHolder*> mAttachedScrap;
+    /* Java: mUnmodifiableAttachedScrap = Collections.unmodifiableList(
+     * mAttachedScrap) — a read-only view. The const-reference member is the
+     * C++ counterpart: bound at construction, never rebindable, callers can
+     * only read through it. (Reference member: Recycler is non-copyable by
+     * design — one instance per RecyclerView.) */
+    const std::vector<ViewHolder*>& mUnmodifiableAttachedScrap = mAttachedScrap;
     std::vector<ViewHolder*>* mChangedScrap;
     std::vector<ViewHolder*> mCachedViews;
     RecycledViewPool* mRecyclerPool;
+    /* True for the lazily self-created pool (ours to free), false for one
+     * injected via setRecycledViewPool - the caller keeps owning it, which
+     * is what makes sharing a pool across RecyclerViews safe. */
+    bool mRecyclerPoolOwned = false;
     void updateViewCacheSize();
     bool validateViewHolderForOffsetPosition(ViewHolder* holder);
     View* getViewForPosition(int position, bool dryRun);
@@ -1027,25 +1214,27 @@ public:
     virtual ~Recycler();
     void clear();
     void setViewCacheSize(int viewCount);
-    std::vector<ViewHolder*> getScrapList();
+    const std::vector<ViewHolder*>& getScrapList() const;
     void bindViewToPosition(View* view, int position);
     int convertPreLayoutPositionToPostLayout(int position);
     View* getViewForPosition(int position);
     void recycleView(View* view);
 };
 
-class RecyclerView::ViewHolder{
+class CDROID_PUBLIC_API RecyclerView::ViewHolder{
 private:
     friend ChildHelper;
     friend GapWorker;
     friend RecyclerView;
     friend RecyclerView::ItemAnimator;
+    friend class RecyclerView::RecycledViewPool;  // pops clear mInRecycler
+    friend class RecyclerView::LayoutParams;  // ~LayoutParams re-homes a hung shell
     int mFlags;
     int mIsRecyclableCount = 0;
     int mWasImportantForAccessibilityBeforeHidden=View::IMPORTANT_FOR_ACCESSIBILITY_AUTO;
     bool mInChangeScrap = false;
     Recycler* mScrapContainer = nullptr;
-    static std::vector<Object*> FULLUPDATE_PAYLOADS;
+    static std::vector<void*> FULLUPDATE_PAYLOADS;
 
     void createPayloadsIfNeeded();
     void onEnteredHiddenState(RecyclerView& parent);
@@ -1079,9 +1268,19 @@ protected:
     ViewHolder* mShadowingHolder;
     RecyclerView* mNestedRecyclerView;
     RecyclerView* mOwnerRecyclerView;
-    std::vector<Object*> mPayloads;
-    std::vector<Object*>* mUnmodifiedPayloads;
+    std::vector<void*> mPayloads;
+    std::vector<void*>* mUnmodifiedPayloads;
     RecyclerView::Adapter* mBindingAdapter;
+    /* No-GC reentrancy guard: true while the holder sits in a recycler
+     * container (mCachedViews / pool / mAbandonedHolders / overflow zone).
+     * Upstream survives double-recycle on GC reference semantics; the port
+     * would double-insert and (pool full) delete-then-use. */
+    bool mInRecycler = false;
+    /* Mirror of LayoutParams::mOwnsViewHolder: the wrapper is hung on its
+     * view's LayoutParams and will be freed from ~LayoutParams, while the
+     * itemView itself is owned (and destroyed) by whoever holds it attached
+     * - ~ViewHolder must not delete it in that case. */
+    bool mViewOwnedByParent = false;
 public:
     View*itemView;
 public:
@@ -1106,9 +1305,9 @@ public:
     bool isAdapterPositionUnknown()const;
     void setFlags(int flags, int mask);
     void addFlags(int flags);
-    void addChangePayload(Object* payload);
+    void addChangePayload(void* payload);
     void clearPayload();
-    std::vector<Object*>* getUnmodifiedPayloads();
+    std::vector<void*>* getUnmodifiedPayloads();
     void resetInternal();
     bool isUpdated()const;
     /**
@@ -1146,7 +1345,7 @@ public:
     bool isRemoved()const;
 };
 
-class RecyclerView::SmoothScroller{
+class CDROID_PUBLIC_API RecyclerView::SmoothScroller{
 public:
     class Action;
     friend RecyclerView;
@@ -1185,7 +1384,7 @@ public:
     void instantScrollToPosition(int position);
 };
 
-class RecyclerView::SmoothScroller::Action{
+class CDROID_PUBLIC_API RecyclerView::SmoothScroller::Action{
 public:
     static constexpr int UNDEFINED_DURATION = RecyclerView::UNDEFINED_DURATION;
     friend RecyclerView::SmoothScroller;
@@ -1217,34 +1416,46 @@ public:
     void update(int dx,int dy,int duration,const Interpolator* interpolator);
 };
 
-class RecyclerView::AdapterDataObservable:public Observable<AdapterDataObserver> {
+/* Phase-2 observer migration: the observable owns its observers BY VALUE
+ * (EventSet identity) — the former Observable<T> template had exactly this
+ * one user in the tree and is retired with it. Dispatch snapshots the list
+ * and reverse-marches it (AOSP Observable.notifyCallbacks); the snapshot
+ * also removes the old reverse-.at(i) re-entrancy hazard, where a
+ * lower-index unregister during a callback could shrink the vector under
+ * the cursor and throw. */
+class CDROID_PUBLIC_API RecyclerView::AdapterDataObservable{
+private:
+    // Upstream holds Java references (stable addresses, GC-kept through
+    // mid-notify unregister). The no-GC translation: heap slots via unique_ptr
+    // (stable across erase) + a retirement graveyard so unregistering the
+    // currently-dispatching observer cannot free it under its own functor.
+    // Snapshots then cost N*8 raw pointers, not N*248B value copies.
+    std::vector<std::unique_ptr<AdapterDataObserver>> mObservers;
+    std::vector<std::unique_ptr<AdapterDataObserver>> mRetiredObservers;
+    // Nested-notify guard: an observer callback may synchronously notify
+    // again; sweeping graves at each notify ENTRY would free observers an
+    // outer snapshot still holds (AOSP leans on GC there). Gate the sweep to
+    // the OUTERMOST notify's exit instead.
+    int mNotifyDepth = 0;
+    struct NotifyScope {
+        AdapterDataObservable& host;
+        explicit NotifyScope(AdapterDataObservable& h) : host(h) { ++host.mNotifyDepth; }
+        ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }
+    };
 public:
     bool hasObservers()const;
+    void registerObserver(const AdapterDataObserver& observer);
+    void unregisterObserver(const AdapterDataObserver& observer);
     void notifyChanged();
     void notifyStateRestorationPolicyChanged();
     void notifyItemRangeChanged(int positionStart, int itemCount);
-    void notifyItemRangeChanged(int positionStart, int itemCount,Object* payload);
+    void notifyItemRangeChanged(int positionStart, int itemCount,void* payload);
     void notifyItemRangeInserted(int positionStart, int itemCount);
     void notifyItemRangeRemoved(int positionStart, int itemCount);
     void notifyItemMoved(int fromPosition, int toPosition);
 };
 
-class RecyclerView::RecyclerViewDataObserver:public RecyclerView::AdapterDataObserver{
-private:
-    RecyclerView*mRV;
-protected:
-    void triggerUpdateProcessor();
-public:
-    RecyclerViewDataObserver(RecyclerView*rv);
-    void onChanged()override;
-    void onItemRangeChanged(int positionStart, int itemCount, Object* payload)override;
-    void onItemRangeInserted(int positionStart, int itemCount)override;
-    void onItemRangeRemoved(int positionStart, int itemCount)override;
-    void onItemRangeMoved(int fromPosition, int toPosition, int itemCount)override;
-    void onStateRestorationPolicyChanged()override;
-};
-
-class RecyclerView::SavedState:public AbsSavedState{
+class CDROID_PUBLIC_API RecyclerView::SavedState:public AbsSavedState{
 protected:
     Parcelable*mLayoutState;
     friend RecyclerView;
@@ -1255,7 +1466,7 @@ public:
     void copyFrom(SavedState&other);
 };
 
-class RecyclerView::State{
+class CDROID_PUBLIC_API RecyclerView::State{
 protected:
     friend GapWorker;
     friend RecyclerView;
@@ -1279,7 +1490,7 @@ protected:
     int mRemainingScrollVertical;    
     int mTargetPosition = RecyclerView::NO_POSITION;
 private:
-    SparseArray<Object*> mData;
+    SparseArray<void*> mData;
 protected:
     void assertLayoutStep(int accepted);
     //State& reset();
@@ -1290,8 +1501,8 @@ public:
     bool willRunPredictiveAnimations()const;
     bool willRunSimpleAnimations()const;
     void remove(int resourceId);
-    Object* get(int resourceId)const;
-    void put(int resourceId, Object* data);
+    void* get(int resourceId)const;
+    void put(int resourceId, void* data);
     int getTargetScrollPosition()const;
     bool hasTargetScrollPosition()const;
     bool didStructureChange()const;
@@ -1301,4 +1512,21 @@ public:
 };
 
 }/*endof namespace*/
+
+/* One-line LayoutManager registration, colocated with the manager's own .cc —
+ * app-defined managers register where they live, not inside RecyclerView.
+ * Upstream reflects the 4-arg ctor (Context, AttributeSet, defStyleAttr,
+ * defStyleRes); the key is the androidx full name getFullClassName() builds
+ * ('.'-relative and bare names resolve there, as before). Rides the SAME
+ * ClassLoader registry as the widget and Behavior families (core/classloader.h). */
+#define REGISTER_LAYOUTMANAGER(Class, key)                                              \
+    static const bool cdroid_lm_##__COUNTER__ = [](){                                  \
+        cdroid::ClassLoader<cdroid::RecyclerView::LayoutManager,                       \
+                cdroid::Context*, const cdroid::AttributeSet*, int, int>::instance()   \
+            .registerFunction(key,                                                     \
+                [](cdroid::Context* c, const cdroid::AttributeSet* a, int da, int dr)  \
+                        -> cdroid::RecyclerView::LayoutManager* {                       \
+                    return new Class(c, a, da, dr); });                                 \
+        return true; }()
+
 #endif/*__RECYCLER_VIEW_H__*/

@@ -17,11 +17,14 @@
  *********************************************************************************/
 #ifndef __LAYOUT_ANIMATION_CONTROLLER_H__
 #define __LAYOUT_ANIMATION_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <animation/animation.h>
+// sp<Animation> mAnimation below — the refcounted holder seam.
+#include <utils/StrongPointer.h>
 
 namespace cdroid{
 class View;
-class LayoutAnimationController{
+class CDROID_PUBLIC_API LayoutAnimationController{
 public:
     static constexpr int ORDER_NORMAL  = 0;
     static constexpr int ORDER_REVERSE = 1;
@@ -29,11 +32,10 @@ public:
     class AnimationParameters {
     /* The number of children in the view group containing the view to which
      * these parameters are attached.*/
-    public: int count;
-
-    /** The index of the view to which these parameters are attached in its
-     * containing view group.*/
-    public: int index;
+    public:
+        int count;
+        int index;
+        virtual ~AnimationParameters() = default;
     };
 private:
     float mDelay;
@@ -41,7 +43,7 @@ private:
     int64_t mDuration;
     int64_t mMaxDelay; 
 protected:
-    Animation* mAnimation;
+    sp<Animation> mAnimation;
     const Interpolator* mInterpolator;
 
     virtual int64_t getDelayForView(View* view);

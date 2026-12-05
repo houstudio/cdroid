@@ -23,6 +23,7 @@
 #include <content/Locale.h>
 #include <content/numberformat.h>
 #include <core/context.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <text/textutils.h>
 #include <cmath>

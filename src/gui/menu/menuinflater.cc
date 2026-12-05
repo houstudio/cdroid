@@ -26,7 +26,9 @@
 #include <view/actionprovider.h>
 #include <view/layoutinflater.h>
 #include <content/typedarray.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <porting/cdlog.h>
 namespace cdroid{
@@ -46,6 +48,11 @@ MenuInflater::MenuInflater(Context* context, void* realOwner) {
 }
 
 void MenuInflater::inflate(int menuRes, Menu* menu) {
+    // AOSP throws NPE when the menu is null; the port would dereference it
+    // deep in MenuState::addItem.
+    if (menu == nullptr) {
+        throw std::invalid_argument("menu must not be null");
+    }
     // Suppress per-add item-change dispatch while inflating (the AOSP panel
     // idiom wraps inflate this way): menu->add() and the item attr writes in
     // MenuState::setItem each notify, and an eager presenter rebuild in the
@@ -262,8 +269,8 @@ void MenuInflater::MenuState::readItem(const AttributeSet& attrs) {
     const int order = a->getInt(R::styleable::MenuItem_orderInCategory, groupOrder);
     itemCategoryOrder = (category & Menu::CATEGORY_MASK) | (order & Menu::USER_MASK);
 
-    itemTitle = a->getText(R::styleable::MenuItem_title);
-    itemTitleCondensed = a->getText(R::styleable::MenuItem_titleCondensed);
+    itemTitle = a->getString(R::styleable::MenuItem_title);   // cold utf8-stored menu chain
+    itemTitleCondensed = a->getString(R::styleable::MenuItem_titleCondensed);   // cold utf8-stored menu chain
 
     itemIconResId = a->getResourceId(R::styleable::MenuItem_icon, 0);
 
@@ -306,14 +313,19 @@ void MenuInflater::MenuState::readItem(const AttributeSet& attrs) {
 
     const bool hasActionProvider = !itemActionProviderClassName.empty();
     if (hasActionProvider && itemActionViewLayout == 0 && itemActionViewClassName.empty()) {
-        //itemActionProvider = newInstance(itemActionProviderClassName,ACTION_PROVIDER_CONSTRUCTOR_SIGNATURE,mActionProviderConstructorArguments);
+        // Class.forName(...).newInstance() (MenuInflater.java:448), (Context) signature.
+        itemActionProvider = ClassLoader<ActionProvider, Context*>::instance()
+                .create(itemActionProviderClassName, mContext).release();
+        if (itemActionProvider == nullptr)
+            LOGW("Cannot instantiate action provider class: %s",
+                 itemActionProviderClassName.c_str());
     } else {
         LOGW_IF(hasActionProvider,"Ignoring attribute 'actionProviderClass'. Action view already specified.");
         itemActionProvider = nullptr;
     }
 
-    itemContentDescription = a->getText(R::styleable::MenuItem_contentDescription);
-    itemTooltipText = a->getText(R::styleable::MenuItem_tooltipText);
+    itemContentDescription = a->getString(R::styleable::MenuItem_contentDescription);   // cold utf8-stored menu chain
+    itemTooltipText = a->getString(R::styleable::MenuItem_tooltipText);   // cold utf8-stored menu chain
 
     itemAdded = false;
 }

@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widgetEx/tablayout/tablayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <widget/framework_styleable.h>
 #include <core/build.h>
@@ -149,8 +151,13 @@ TabLayout::~TabLayout(){
     delete mTabSelectedIndicator;
     delete mScrollAnimator;
     delete mAdapterChangeListener;
-    delete mPagerAdapterObserver;
     delete mTabIndicatorInterpolator;
+    // Contract teardown: unregister our (this-capturing) observer copy from
+    // the pager adapter, which outlives this view.
+    if (mPagerAdapter != nullptr && mPagerAdapterObserver) {
+        mPagerAdapter->unregisterDataSetObserver(mPagerAdapterObserver);
+        mPagerAdapterObserver = DataSetObserver();
+    }
 }
 
 void TabLayout::initTabLayout(){
@@ -173,7 +180,7 @@ void TabLayout::initTabLayout(){
     mTabIndicatorTimeInterpolator = FastOutSlowInInterpolator::Instance;
     mTabIndicatorInterpolator = nullptr;
     mTabIndicatorGravity  = INDICATOR_GRAVITY_BOTTOM;
-    mPagerAdapterObserver = nullptr;
+    mPagerAdapterObserver = DataSetObserver();
     mAdapterChangeListener= nullptr;
     mTabSelectedIndicator = nullptr;
     mRequestedTabMinWidth = INVALID_WIDTH;
@@ -316,6 +323,9 @@ bool TabLayout::onTouchEvent(MotionEvent& event) {
 }
 
 void TabLayout::addOnTabSelectedListener(const OnTabSelectedListener& listener){
+    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
+    // +133/h creep class).
+    if (std::find(mSelectedListeners.begin(), mSelectedListeners.end(), listener) != mSelectedListeners.end()) return;
     mSelectedListeners.push_back(listener);
 }
 
@@ -326,12 +336,28 @@ void TabLayout::removeOnTabSelectedListener(const OnTabSelectedListener& listene
     }
 }
 
+// Upstream: private static final Pools.Pool<Tab> tabPool = new Pools.SynchronizedPool<>(16)
+// (TabLayout.java:204). The static pool dtor frees its contents at exit.
+Pools::SynchronizedPool<TabLayout::Tab> TabLayout::sTabPool(16);
+
 void TabLayout::clearOnTabSelectedListeners() {
     mSelectedListeners.clear();
 }
 
+TabLayout::Tab* TabLayout::createTabFromPool(){
+    Tab* tab = sTabPool.acquire();
+    if (tab == nullptr) {
+        tab = new Tab();
+    }
+    return tab;
+}
+
+bool TabLayout::releaseFromTabPool(Tab* tab){
+    return sTabPool.release(tab);
+}
+
 TabLayout::Tab* TabLayout::newTab(){
-    Tab* tab =new Tab();
+    Tab* tab = createTabFromPool();//TabLayout.java:1006 newTab -> createTabFromPool
     tab->mParent = this;
     tab->mView = createTabView(tab);
     if (tab->mId != View::NO_ID) {
@@ -364,7 +390,9 @@ void TabLayout::removeTabAt(int position){
     Tab* removedTab =(position<mTabs.size()&&position>=0)?mTabs.at(position):nullptr;
     if (removedTab) {
         removedTab->reset();
-        delete removedTab;
+        // Upstream reset()+releaseFromTabPool() (TabLayout.java:1082-1084); the
+        // pool drops the tab when full (GC's role upstream).
+        if (!releaseFromTabPool(removedTab)) delete removedTab;
         mTabs.erase(mTabs.begin()+position);
     }
 
@@ -394,7 +422,8 @@ void TabLayout::removeAllTabs(){
     while (!mTabs.empty()){
         auto it= mTabs.begin();
         Tab* tab = (*it);
-        delete tab;
+        tab->reset();// upstream resets before pool release (TabLayout.java:1113-1115)
+        if (!releaseFromTabPool(tab)) delete tab;
         mTabs.erase(it);
     }
     mSelectedTab = nullptr;
@@ -431,13 +460,16 @@ void TabLayout::setSelectedTabIndicator(Drawable*tabSelectedIndicator){
         tabSelectedIndicator = new GradientDrawable();
         ((GradientDrawable*)tabSelectedIndicator)->setColor(0xFFFFFFFF);
     }
-    //if(mTabSelectedIndicator!=tabSelectedIndicator){
-    delete mTabSelectedIndicator;
-    mTabSelectedIndicator = tabSelectedIndicator;//->mutate();
-    setTint(mTabSelectedIndicator,mTabSelectedIndicatorColor);
-    const int indicatorHeight = mTabIndicatorHeight == -1 ? mTabSelectedIndicator->getIntrinsicHeight() : mTabIndicatorHeight;
-    mSlidingTabIndicator->setSelectedIndicatorHeight(indicatorHeight);
-    mSlidingTabIndicator->postInvalidateOnAnimation();
+    /* Identity guard restored (was commented out - survey latent-UAF):
+     * re-feeding the live indicator must not free it. */
+    if(mTabSelectedIndicator!=tabSelectedIndicator){
+        delete mTabSelectedIndicator;
+        mTabSelectedIndicator = tabSelectedIndicator;//->mutate();
+        setTint(mTabSelectedIndicator,mTabSelectedIndicatorColor);
+        const int indicatorHeight = mTabIndicatorHeight == -1 ? mTabSelectedIndicator->getIntrinsicHeight() : mTabIndicatorHeight;
+        mSlidingTabIndicator->setSelectedIndicatorHeight(indicatorHeight);
+        mSlidingTabIndicator->postInvalidateOnAnimation();
+    }
 }
 
 void TabLayout::setSelectedTabIndicator(int res){
@@ -679,18 +711,21 @@ int TabLayout::getTabScrollRange() {
 }
 
 void TabLayout::setPagerAdapter(PagerAdapter* adapter,bool addObserver){
-    if (mPagerAdapter  && mPagerAdapterObserver) {
+    /* Former PagerAdapterObserver as value-semantic callbacks: all three
+     * events (incl. the old clearSavedState, now folded in) repopulate. */
+    if (mPagerAdapter && static_cast<bool>(mPagerAdapterObserver)) {
         // If we already have a PagerAdapter, unregister our observer
         mPagerAdapter->unregisterDataSetObserver(mPagerAdapterObserver);
+        mPagerAdapterObserver = DataSetObserver();
     }
 
     mPagerAdapter = adapter;
 
     if (addObserver && adapter != nullptr) {
         // Register our observer on the new adapter
-        if (mPagerAdapterObserver == nullptr) {
-            mPagerAdapterObserver = new PagerAdapterObserver(this);
-        }
+        mPagerAdapterObserver = DataSetObserver();
+        mPagerAdapterObserver.onChanged     = [this]{ populateFromPagerAdapter(); };
+        mPagerAdapterObserver.onInvalidated = [this]{ populateFromPagerAdapter(); };
         adapter->registerDataSetObserver(mPagerAdapterObserver);
     }
 
@@ -726,7 +761,7 @@ void TabLayout::updateAllTabs(){
 }
 
 TabLayout::TabView*TabLayout::createTabView(TabLayout::Tab* tab){
-    TabView* tabView =nullptr;// mTabViewPool != null ? mTabViewPool.acquire() : null;
+    TabView* tabView = mTabViewPool.acquire();//TabLayout.java:1721 tabViewPool.acquire()
     if (tabView == nullptr) {
         tabView = new TabView(getContext(),nullptr,this);
     }
@@ -877,8 +912,9 @@ void TabLayout::removeTabViewAt(int position){
     mSlidingTabIndicator->removeViewAt(position);
     if (view) {
         view->reset();
-        delete view;
-        //mTabViewPool.release(view);
+        // Upstream reset()+tabViewPool.release() (TabLayout.java:1910-1911);
+        // the pool frees the view when full (GC's role upstream).
+        if (!mTabViewPool.release(view)) delete view;
     }
     requestLayout();
 }
@@ -1140,7 +1176,7 @@ DECLARE_WIDGET2(TabItem, "com.google.android.material.tabs.TabLayout$TabItem");
 
 TabLayout::TabItem::TabItem(Context* context,const AttributeSet* attrs):View(context,attrs){
     auto ta = context->obtainStyledAttributes(attrs, R::styleable::TabItem);
-    mText = ta->getText(R::styleable::TabItem_text);
+    mText = ta->getString(R::styleable::TabItem_text);   // cold utf8-stored chain
     mIcon = ta->getDrawable(R::styleable::TabItem_icon);
     mCustomLayout = ta->getResourceId(R::styleable::TabItem_layout, 0);
     LOGV("%s,%p",mText.c_str(),mIcon);
@@ -1223,19 +1259,29 @@ void TabLayout::Tab::setPosition(int position){
     mPosition = position;
 }
 
-std::string TabLayout::Tab::getText()const{
+const std::u16string& TabLayout::Tab::getTextU16()const{
     return mText;
 }
 
-TabLayout::Tab& TabLayout::Tab::setText(const std::string&text){
+std::string TabLayout::Tab::getText()const{
+    return TextUtils::utf16_utf8(mText);   // boundary conversion
+}
+
+TabLayout::Tab& TabLayout::Tab::setText(const std::u16string&text){
     mText = text;
+    updateView();
+    return *this;
+}
+
+TabLayout::Tab& TabLayout::Tab::setText(const std::string&text){
+    mText = TextUtils::utf8_utf16(text);   // boundary conversion
     updateView();
     return *this;
 }
 
 TabLayout::Tab& TabLayout::Tab::setText(int resId){
     LOGE_IF(mParent==nullptr,"Tab not attached to a TabLayout");
-    return setText(mParent->getContext()->getString(resId));
+    return setText(mParent->getContext()->getText(resId));   // u16 door
 }
 
 void TabLayout::Tab::select() {
@@ -1282,6 +1328,7 @@ void TabLayout::Tab::updateView() {
 }
 
 void TabLayout::Tab::reset() {
+    mId     = View::NO_ID;// upstream resets the id too (TabLayout.java:2508)
     mParent = nullptr;
     mView   = nullptr;
     mTag    = nullptr;
@@ -2022,22 +2069,6 @@ void TabLayout::TabLayoutOnPageChangeListener::doPageSelected(int position){
                 && (mPreviousScrollState == ViewPager::SCROLL_STATE_IDLE);
         mTabLayout->selectTab(mTabLayout->getTabAt(position), updateIndicator);
     }
-}
-
-TabLayout::PagerAdapterObserver::PagerAdapterObserver(TabLayout*tab){
-    mTabLayout = tab;
-}
-
-void TabLayout::PagerAdapterObserver::onChanged(){
-    mTabLayout->populateFromPagerAdapter();
-}
-
-void TabLayout::PagerAdapterObserver::onInvalidated(){
-    mTabLayout->populateFromPagerAdapter();
-}
-
-void TabLayout::PagerAdapterObserver::clearSavedState(){
-    mTabLayout->populateFromPagerAdapter();
 }
 
 TabLayout::AdapterChangeListener::AdapterChangeListener(TabLayout* tabLayout){

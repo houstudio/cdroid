@@ -69,15 +69,17 @@ ActivityTransitionCoordinator::ActivityTransitionCoordinator(Window* host, Windo
       mCallerLiveness(caller ? caller->getSceneLiveness() : std::shared_ptr<bool>()) {
     // Capture the exit scene NOW (the caller's pixels/bounds at startActivity — AOSP captures
     // before the new window covers it; no caller redraw can interleave on this same stack).
-    // The host tree is built (its ctor ran) though not yet laid out, so each pair is resolved
-    // by name FIRST — findViewByTransitionName walks the tree, no bounds needed — and only
-    // matching pairs are captured: a launch whose target has no matching transitionName
-    // rasterizes nothing on the open path (AOSP times out and falls back the same way).
+    // The HOST side must NOT be resolved here: this ctor runs before the host's onCreate
+    // inflates its content, so a name-existence check now drops every shared element that
+    // onCreate inflates (the normal AOSP pattern) and the scene never flies. Capture every
+    // caller-side pair unconditionally (AOSP accepts the same exit-scene cost) and let
+    // prepareEnter — which runs at the first traversal, post-inflation — resolve names;
+    // nothing resolving there falls back to the window-level enter (AOSP timeout/fallback).
     for (const auto& p : sharedElements) {
         if (!p.first || p.second.empty()) continue;
-        if (findViewByTransitionName(host, p.second) == nullptr) continue;
         SharedElementSource src;
         src.view = p.first;
+        src.alive = p.first->getAliveFlag();   // per-view guard (see header)
         src.name = p.second;
         int loc[2] = {0, 0};
         p.first->getLocationOnScreen(loc);
@@ -118,7 +120,30 @@ ActivityTransitionCoordinator::~ActivityTransitionCoordinator() {
             overlay->remove(fl.ghost);
             delete fl.ghost;
         }
-        for (SharedElementSource& src : mSources) revealView(src.view);
+        for (SharedElementSource& src : mSources) {
+            if (!src.alive.expired()) revealView(src.view);
+        }
+    }
+    /* Torn down MID-ENTER-FLIGHT (a second setSharedElementEnter, or teardown
+     * while ghosts are airborne): mTornDown suppresses the animator's end
+     * callback, so finishFlight never lands — without this synchronous
+     * landing the hidden targets stay INVISIBLE forever, the content children
+     * stick at a mid-flight alpha, and the enter ghosts rot in the overlay. */
+    if (!mFlightsInCaller && !mSceneFlights.empty()) {
+        ViewGroupOverlay* hostOverlay = mHost ? mHost->getOverlay() : nullptr;
+        for (SceneFlight& fl : mSceneFlights) {
+            if (hostOverlay) {
+                hostOverlay->remove(fl.ghost);
+                delete fl.ghost;
+            }
+        }
+        for (const auto& ht : mHiddenTargets) {
+            if (!ht.second.expired()) revealView(ht.first);
+        }
+        for (const ChildAlpha& ca : mChildAlphas) {
+            if (ca.alive.expired()) continue;
+            ca.view->setAlpha(ca.base);
+        }
     }
     mSceneFlights.clear();
 }
@@ -146,7 +171,7 @@ bool ActivityTransitionCoordinator::prepareEnter() {
         // settles). Pre-draw, so the very first frame never shows it un-ghosted.
         target->setTransitionVisibility(View::INVISIBLE);
         addFlight(mHost, src.snapshot, from, to);
-        mHiddenTargets.push_back(target);
+        mHiddenTargets.emplace_back(target, target->getAliveFlag());
     }
     // Each ghost holds its own RefPtr to its surface and the return flight re-captures
     // fresh pixels, so the source-side snapshots are never read again — release them now
@@ -163,7 +188,7 @@ bool ActivityTransitionCoordinator::prepareEnter() {
     // via the window background transition; deviation noted).
     for (int i = 0; i < mHost->getChildCount(); i++) {
         View* child = mHost->getChildAt(i);
-        mChildAlphas.push_back(child->getAlpha());
+        mChildAlphas.push_back({child, child->getAliveFlag(), child->getAlpha()});
         child->setAlpha(0.f);
     }
     startFlightAnimator(true, std::function<void()>());
@@ -181,6 +206,11 @@ bool ActivityTransitionCoordinator::startReturn(const std::function<void()>& onE
     const int cl = mCaller->getLeft(), ct = mCaller->getTop();
     bool any = false;
     for (SharedElementSource& src : mSources) {
+        /* View-level liveness FIRST: the caller window being alive says
+         * nothing about this view (CDROID deletes removed views — Fragment
+         * teardown, adapter churn — with no unregister hook; AOSP's GC
+         * reference made the bare pointer safe). */
+        if (src.alive.expired()) continue;
         if (!src.view || !src.view->isAttachedToWindow()) continue;
         View* mine = findViewByTransitionName(mHost, src.name);
         if (!mine || mine->getWidth() <= 0 || mine->getHeight() <= 0) continue;
@@ -242,10 +272,16 @@ void ActivityTransitionCoordinator::startFlightAnimator(bool enter,
             fl.ghost->layout(r.left, r.top, r.right() - r.left, r.bottom() - r.top);
         }
         if (enter && !mChildAlphas.empty()) {
-            const size_t n = std::min(mChildAlphas.size(), (size_t)mHost->getChildCount());
-            for (size_t i = 0; i < n; i++) {
-                const float base = mChildAlphas[i];
-                mHost->getChildAt((int)i)->setAlpha(base + (1.f - base) * f);
+            /* Each child fades 0 -> ITS OWN base: alpha(f) = base * f.
+             * The old base + (1-base)*f contradicted the 0 pre-set — a
+             * base=1 child was fully lit at the first tick (no fade) and
+             * a base<1 child landed at 1 (permanent distortion). Keyed by
+             * VIEW (with liveness), not index: children added/removed
+             * mid-flight must neither receive another's base nor stick at
+             * a mid-flight value. */
+            for (const ChildAlpha& ca : mChildAlphas) {
+                if (ca.alive.expired()) continue;
+                ca.view->setAlpha(ca.base * f);
             }
         }
     });
@@ -281,12 +317,29 @@ void ActivityTransitionCoordinator::finishFlight(bool enter) {
         } // else (return flight, caller gone): the caller's tree already freed the ghost
     }
     if (enter) {
-        // Landing: reveal the real targets at their final bounds, land the fade at 1.
-        for (View* t : mHiddenTargets) revealView(t);
-        const size_t n = std::min(mChildAlphas.size(), (size_t)mHost->getChildCount());
-        for (size_t i = 0; i < n; i++) mHost->getChildAt((int)i)->setAlpha(1.f);
+        // Landing: reveal the real targets at their final bounds; the fade
+        // lands each child at its OWN recorded base (a blanket 1.f is what
+        // permanently distorted children that started translucent). Both
+        // loops are view-keyed with per-view liveness — a target or child
+        // deleted mid-flight must not be touched, and survivors keep their
+        // own recorded values.
+        for (const auto& ht : mHiddenTargets) {
+            if (!ht.second.expired()) revealView(ht.first);
+        }
+        for (const ChildAlpha& ca : mChildAlphas) {
+            if (ca.alive.expired()) continue;
+            ca.view->setAlpha(ca.base);
+        }
     } else {
-        for (SharedElementSource& src : mSources) revealView(src.view);
+        /* Return flight: the mSources views live in the CALLER's tree — the
+         * window token AND the per-view flag must hold before ANY touch:
+         * the window being alive says nothing about a view deleted inside
+         * it (Fragment teardown, adapter churn — no unregister hook). */
+        if (!mCallerLiveness.expired()) {
+            for (SharedElementSource& src : mSources) {
+                if (!src.alive.expired()) revealView(src.view);
+            }
+        }
     }
     mSceneFlights.clear();
     mHiddenTargets.clear();

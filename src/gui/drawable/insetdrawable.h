@@ -17,16 +17,21 @@
  *********************************************************************************/
 #ifndef __INSET_DRAWABLE_H__
 #define __INSET_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablewrapper.h>
 
 namespace cdroid{
 
-class InsetDrawable:public DrawableWrapper{
+class CDROID_PUBLIC_API InsetDrawable:public DrawableWrapper{
 private:
     class InsetValue{
     public:
-        float mFraction;
-        int mDimension;
+        /* AOSP's InsetValue fields are final and always constructor-set; the
+         * inflate path builds unset values first (theme attrs resolve later),
+         * so zero-default here — an unset inset reads as 0, like AOSP's
+         * absent dimension/fraction attributes. */
+        float mFraction = 0.f;
+        int mDimension = 0;
         int getDimension(int boundSize)const;
         void set(float,int);
         void set(float);

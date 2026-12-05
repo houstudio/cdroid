@@ -29,6 +29,7 @@
 #include <widget/scrollview.h>
 #include <widget/linearlayout.h>
 #include <widget/textview.h>
+using namespace cdroid;
 
 using cdroid::Fragment;
 using cdroid::FragmentActivity;

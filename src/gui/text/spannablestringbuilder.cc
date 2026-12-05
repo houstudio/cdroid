@@ -3,6 +3,7 @@
 #include <text/inputfilter.h>
 #include <text/textwatcher.h>
 #include <porting/cdlog.h>
+#include <algorithm>
 #include <unordered_set>
 namespace cdroid{
 // Mutable SpannableStringBuilder: builder-style mutable spannable (similar to Android's SpannableStringBuilder)
@@ -13,15 +14,103 @@ SpannableStringBuilder::SpannableStringBuilder(const std::u16string& text)
 SpannableStringBuilder::SpannableStringBuilder(const CharSequence*text)
     :SpannableStringInternal(text,0,text?(int)text->length():0,false){
 }
-    
+
+SpannableStringBuilder::SpannableStringBuilder(const CharSequence*source, int start, int end)
+    :SpannableStringInternal(source,start,end,false){
+}
+
+std::vector<const ParcelableSpan*> SpannableStringBuilder::getSpans(
+        int queryStart, int queryEnd, const SpanFilter& kind,
+        bool sortByInsertionOrder) const {
+    /* AOSP SpannableStringBuilder.getSpans(queryStart, queryEnd, kind,
+       sortByInsertionOrder) (@hide). sort=true is exactly the public 3-arg
+       result (heap sort by priority DESC, insertion ASC — the inherited
+       stable hoist over insertion-ordered storage gives the same total
+       order), so delegate. sort=false skips the heap sort and returns the
+       interval-tree walk order: AOSP keeps its span ARRAY sorted by start
+       (restoreInvariants invariant 1 — a stable insertion sort, so equal
+       starts keep insertion order) and the in-order tree walk visits it
+       ascending while hoisting each priority span ahead of the first
+       strictly-lower priority collected so far. The flat vector reproduces
+       that observationally: collect the matches (vector order = insertion
+       order), stable-sort by start, then run the same hoist as the 3-arg
+       path. */
+    if (sortByInsertionOrder) {
+        return SpannableStringInternal::getSpans(queryStart, queryEnd, kind);
+    }
+
+    struct Match {
+        const ParcelableSpan* span;
+        int start;
+        int priority;
+    };
+    std::vector<Match> matches;
+    for (const auto& r : mSpans) {
+        if (r.start > queryEnd || r.end < queryStart) {
+            continue;
+        }
+        if (r.start != r.end && queryStart != queryEnd) {
+            if (r.start == queryEnd || r.end == queryStart) {
+                continue;
+            }
+        }
+        if (!kind.test(r.span)) {
+            continue;
+        }
+        matches.push_back({r.span, r.start, (int)(r.flags & Spanned::SPAN_PRIORITY)});
+    }
+
+    // Stable by start; vector order is insertion order, so equal starts keep
+    // insertion order (AOSP's stable insertion sort invariant).
+    std::stable_sort(matches.begin(), matches.end(),
+                     [](const Match& a, const Match& b) { return a.start < b.start; });
+
+    std::vector<const ParcelableSpan*> result;
+    result.reserve(matches.size());
+    /* Parallel priority array (stack-SBO): getSpanFlags() is an O(n) reverse
+     * scan — one per comparison made the hoist quadratic. */
+    int prioStack[16];
+    std::vector<int> prioHeap;
+    bool prioOnStack = true;
+    for (const auto& m : matches) {
+        // Priority spans jump ahead of the first strictly-lower priority;
+        // zero-priority (and equal-priority) spans append — stable hoist.
+        if (prioOnStack && result.size() >= 16) {
+            prioHeap.assign(prioStack, prioStack + result.size());
+            prioOnStack = false;
+        }
+        const int* prio = prioOnStack ? prioStack : prioHeap.data();
+        size_t d = 0;
+        while (d < result.size() && m.priority <= prio[d]) d++;
+        if (prioOnStack) {
+            for (size_t j = result.size(); j > d; j--) prioStack[j] = prioStack[j - 1];
+            prioStack[d] = m.priority;
+        } else {
+            prioHeap.insert(prioHeap.begin() + d, m.priority);
+        }
+        result.insert(result.begin() + d, m.span);
+    }
+    return result;
+}
+
 void SpannableStringBuilder::setSpan(const ParcelableSpan* what, int start, int end, int flags) {
     if (!what) return;
+    /* AOSP SpannableStringBuilder.setSpan -> checkRange("setSpan", start, end)
+     * (:686, SpannableStringInternal.checkRange:482-505): out-of-range span
+     * bounds THROW IndexOutOfBoundsException - the old port-side clamping
+     * silently accepted them, which is exactly what the CTS
+     * setSelection(-1) arms catch (EditText.setSelection delegates to
+     * Selection -> setSpan on the Editable). */
     const int len = (int)mText.length();
-    if (start < 0) start = 0;
-    if (end < 0) end = 0;
-    if (start > len) start = len;
-    if (end > len) end = len;
-    if (start > end) { const int t = start; start = end; end = t; }
+    if (end < start) {
+        throw std::out_of_range("setSpan has end before start");
+    }
+    if (start > len || end > len) {
+        throw std::out_of_range("setSpan ends beyond length " + std::to_string(len));
+    }
+    if (start < 0 || end < 0) {
+        throw std::out_of_range("setSpan starts before 0");
+    }
     // Android allows zero-length (point) spans — selection cursors rely on them.
     // Update in place if the span is already present (Android does this); this
     // also prevents a duplicate owned pointer that would double-free on destroy.
@@ -43,21 +132,39 @@ void SpannableStringBuilder::setSpan(const ParcelableSpan* what, int start, int 
 }
 
 void SpannableStringBuilder::removeSpan(const ParcelableSpan* what) {
-    // Fire sendSpanRemoved for each matching record (Android fires it per span),
-    // then drop it. disposeSpan frees owned spans and no-ops borrowed ones
-    // (NoCopySpan, e.g. Selection markers). Loop covers legacy duplicate records.
-    bool removed = false;
+    // AOSP: removeSpan(what) == removeSpan(what, 0) — always notify.
+    removeSpan(what, 0);
+}
+
+void SpannableStringBuilder::removeSpan(const ParcelableSpan* what, int flags) {
+    // AOSP removeSpan(i, flags) (SSB.java:478-503): the span record is removed
+    // and invariants restored BEFORE sendSpanRemoved fires, so watchers observe
+    // getSpanStart/End(what) == -1 and getSpanFlags(what) == 0 inside the
+    // callback (Selection.removeSelection relies on this to deliver
+    // onSelectionChanged(-1, -1)). The object free (disposeSpan) stays after
+    // the notification: Java keeps the span alive for watchers via GC.
+    // A removal carrying SPAN_INTERMEDIATE detaches silently while the record
+    // disposal itself always happens. Loop covers legacy duplicate records.
+    std::vector<SpanRecord> removedRecords;
     for (auto it = mSpans.begin(); it != mSpans.end();) {
         if (it->span == what) {
-            sendSpanRemoved(what, it->start, it->end);
-            disposeSpan(*it);
+            removedRecords.push_back(*it);
             it = mSpans.erase(it);
-            removed = true;
         } else {
             ++it;
         }
     }
-    if (removed) ++mMutationEpoch;
+    if (!removedRecords.empty()) {
+        ++mMutationEpoch;
+        if ((flags & Spanned::SPAN_INTERMEDIATE) == 0) {
+            for (const auto& rec : removedRecords) {
+                sendSpanRemoved(what, rec.start, rec.end);
+            }
+        }
+        for (auto& rec : removedRecords) {
+            disposeSpan(rec);
+        }
+    }
 }
 
 void SpannableStringBuilder::adjustSpansForReplace(int start, int end, int delta) {

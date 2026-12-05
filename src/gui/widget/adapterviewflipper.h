@@ -17,9 +17,10 @@
 + *********************************************************************************/
 #ifndef __ADAPTER_VIEW_FLIPPER_H__
 #define __ADAPTER_VIEW_FLIPPER_H__
+#include <core/cdroidefs.h>
 #include <widget/adapterviewanimator.h>
 namespace cdroid{
-class AdapterViewFlipper:public AdapterViewAnimator {
+class CDROID_PUBLIC_API AdapterViewFlipper:public AdapterViewAnimator {
 private:
     static constexpr int DEFAULT_INTERVAL = 10000;
     int mFlipInterval = DEFAULT_INTERVAL;
@@ -29,6 +30,10 @@ private:
     bool mVisible = false;
     bool mAdvancedByHost = false;
     Runnable mFlipRunnable;
+public:
+    /* Same dtor guard as ViewFlipper: a directly-deleted flipper must pull
+     * its pending delayed post before the captured `this` dies. */
+    ~AdapterViewFlipper() override;
 private:
     void updateRunning(bool flipNow);
 protected:
@@ -59,7 +64,7 @@ public:
     void setAutoStart(bool autoStart);
     bool isAutoStart() const;
 
-    void fyiWillBeAdvancedByHostKThx() ;//override;
+    void fyiWillBeAdvancedByHostKThx() override;
     std::string getAccessibilityClassName() const override;
 };
 }/*endof namespace*/

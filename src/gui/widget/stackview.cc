@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/imageview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/stackview.h>
 namespace cdroid{
@@ -24,6 +25,43 @@ using namespace cdroid::internal;
 DECLARE_WIDGET2(StackView, "android.widget.StackView");
 
 std::shared_ptr<StackView::HolographicHelper> StackView::sHolographicHelper;
+
+/* AOSP animates the private StackSlider by name (StackView.java:258
+ * ofPropertyValuesHolder(animationSlider, ofFloat("YProgress", ...)) — Java
+ * reflection reaches the slider's public setYProgress/setXProgress). The
+ * bindings are local classes inside this member function (the slider is a
+ * private nested class; a member's local classes share its access); the
+ * borrowed singletons are function-local statics, referenced by the
+ * resolver without capture (static storage outlives the call). The holders
+ * carry this private resolver — a StackSlider is never a View-family
+ * target, so its string form must never reach the View-family default. */
+PropertyValuesHolder* StackView::sliderHolder(const std::string& name, float value) {
+    class YProp : public Property {
+    public:
+        YProp():Property("YProgress",FLOAT_TYPE){}
+        void set(void*obj,const AnimateValue& v)const override{
+            ((StackSlider*)obj)->setYProgress(GET_VARIANT(v,float)); }
+        AnimateValue get(void*obj)const override
+            { return ((StackSlider*)obj)->getYProgress(); }
+    };
+    class XProp : public Property {
+    public:
+        XProp():Property("XProgress",FLOAT_TYPE){}
+        void set(void*obj,const AnimateValue& v)const override{
+            ((StackSlider*)obj)->setXProgress(GET_VARIANT(v,float)); }
+        AnimateValue get(void*obj)const override
+            { return ((StackSlider*)obj)->getXProgress(); }
+    };
+    static const YProp YPROGRESS;
+    static const XProp XPROGRESS;
+    PropertyValuesHolder* h = PropertyValuesHolder::ofFloat(name, {value});
+    h->setPropertyResolver([](void*, const std::string& n)->const Property* {
+        if (n == "YProgress") return &YPROGRESS;
+        if (n == "XProgress") return &XPROGRESS;
+        return nullptr;
+    });
+    return h;
+}
 
 StackView::StackView(Context*ctx)
     :StackView(ctx,nullptr){}
@@ -52,12 +90,12 @@ void StackView::initStackView() {
 
     mVelocityTracker = nullptr;
     mHighlight = new ImageView(getContext());
-    mHighlight->setLayoutParams(new LayoutParams(mHighlight));
-    addViewInLayout(mHighlight, -1, new LayoutParams(mHighlight));
+    mHighlight->setLayoutParams(new LayoutParams(mHighlight, this));
+    addViewInLayout(mHighlight, -1, new LayoutParams(mHighlight, this));
 
     mClickFeedback = new ImageView(getContext());
-    mClickFeedback->setLayoutParams(new LayoutParams(mClickFeedback));
-    addViewInLayout(mClickFeedback, -1, new LayoutParams(mClickFeedback));
+    mClickFeedback->setLayoutParams(new LayoutParams(mClickFeedback, this));
+    addViewInLayout(mClickFeedback, -1, new LayoutParams(mClickFeedback, this));
     mClickFeedback->setVisibility(INVISIBLE);
 
     mStackSlider = new StackSlider(this);
@@ -77,11 +115,31 @@ void StackView::initStackView() {
 }
 
 StackView::~StackView(){
+    /* Pull any outstanding slide-out alpha post before dying - its target
+     * frame may already be gone (the base flush freed it) or may outlive
+     * this StackView in teardown order. (No-op once detached — the queued
+     * entry self-defends through the base View alive flag; see the header
+     * note on mPendingSlideOutClear.) */
+    removeCallbacks(mPendingSlideOutClear);
     if(mVelocityTracker){
         mVelocityTracker->recycle();
         mVelocityTracker = nullptr;
     }
+    releaseSnapBack();
     delete mStackSlider;
+}
+
+void StackView::releaseSnapBack() {
+    /* Kill the outstanding snap-back pair before swapping in a new one (or
+     * at teardown). cancel() detaches the animator from the frame callbacks
+     * synchronously, then both die - the slider is the animator's target. */
+    if (mSnapBackAnimator != nullptr) {
+        mSnapBackAnimator->cancel();
+        delete mSnapBackAnimator;
+        mSnapBackAnimator = nullptr;
+    }
+    delete mSnapBackSlider;
+    mSnapBackSlider = nullptr;
 }
 
 void StackView::transformViewForTransition(int fromIndex, int toIndex, View* view, bool animate) {
@@ -107,16 +165,25 @@ void StackView::transformViewForTransition(int fromIndex, int toIndex, View* vie
         animationSlider->setView(view);
 
         if (animate) {
-            PropertyValuesHolder* slideInY = PropertyValuesHolder::ofFloat("YProgress",{0.0f});
-            PropertyValuesHolder* slideInX = PropertyValuesHolder::ofFloat("XProgress",{0.0f});
+            PropertyValuesHolder* slideInY = sliderHolder("YProgress", 0.0f);
+            PropertyValuesHolder* slideInX = sliderHolder("XProgress", 0.0f);
             ObjectAnimator* slideIn = ObjectAnimator::ofPropertyValuesHolder(animationSlider,{slideInX, slideInY});
             slideIn->setDuration(duration);
-            slideIn->setInterpolator(new LinearInterpolator());
+            slideIn->setInterpolator(LinearInterpolator::Instance);
+            /* AOSP lets GC reclaim the StackSlider temporary once the
+             * animator finishes; C++ frees it from the end listener (fires
+             * on both natural end and cancel, exactly once either way). */
+            Animator::AnimatorListener sliderCleanup;
+            sliderCleanup.onAnimationEnd = [animationSlider](Animator&, bool) {
+                delete animationSlider;
+            };
+            slideIn->addListener(sliderCleanup);
             ((StackFrame*) view)->setSliderAnimator(slideIn);
             slideIn->start();
         } else {
             animationSlider->setYProgress(0.f);
             animationSlider->setXProgress(0.f);
+            delete animationSlider;   // used synchronously, done
         }
     } else if ((fromIndex == 1) && (toIndex == 0)) {
         // Slide item out
@@ -126,16 +193,22 @@ void StackView::transformViewForTransition(int fromIndex, int toIndex, View* vie
         StackSlider* animationSlider = new StackSlider(mStackSlider);
         animationSlider->setView(view);
         if (animate) {
-            PropertyValuesHolder* slideOutY = PropertyValuesHolder::ofFloat("YProgress",{1.0f});
-            PropertyValuesHolder* slideOutX = PropertyValuesHolder::ofFloat("XProgress",{0.0f});
+            PropertyValuesHolder* slideOutY = sliderHolder("YProgress", 1.0f);
+            PropertyValuesHolder* slideOutX = sliderHolder("XProgress", 0.0f);
             ObjectAnimator* slideOut = ObjectAnimator::ofPropertyValuesHolder(animationSlider,{slideOutX, slideOutY});
             slideOut->setDuration(duration);
-            slideOut->setInterpolator(new LinearInterpolator());
+            slideOut->setInterpolator(LinearInterpolator::Instance);
+            Animator::AnimatorListener sliderCleanup;
+            sliderCleanup.onAnimationEnd = [animationSlider](Animator&, bool) {
+                delete animationSlider;
+            };
+            slideOut->addListener(sliderCleanup);
             ((StackFrame*) view)->setSliderAnimator(slideOut);
             slideOut->start();
         } else {
             animationSlider->setYProgress(1.0f);
             animationSlider->setXProgress(0.f);
+            delete animationSlider;   // used synchronously, done
         }
     } else if (toIndex == 0) {
         // Make sure this view that is "waiting in the wings" is invisible
@@ -153,9 +226,34 @@ void StackView::transformViewForTransition(int fromIndex, int toIndex, View* vie
         view->setVisibility(VISIBLE);
     } else if (toIndex == -1) {
         if (animate) {
-            postDelayed([view]() {
-                view->setAlpha(0);
-            }, STACK_RELAYOUT_DURATION);
+            /* AOSP StackView.java:306-310 posts an anonymous
+             * `view.setAlpha(0)` on STACK_RELAYOUT_DURATION and lets GC pin
+             * the demoted view until it fires. C++ has no GC: the animator's
+             * flush can delete that frame inside the 100ms window
+             * (back-to-back showNext/setDisplayedChild), so the runnable
+             * lives in the StackView member slot (GC-equivalent ownership)
+             * and every re-arm plus the StackView dtor pull the previous
+             * post first - a fresh temporary lambda could never be pulled
+             * back by removeCallbacks (functor-identity matching). */
+            removeCallbacks(mPendingSlideOutClear);
+            /* The guard rides the FRAME's alive flag — the dereferenced
+             * object itself, not this StackView (neighbor review: a parent
+             * flag misses the detached-but-alive window, where a second
+             * showOnly's flush deletes the frame while the parent lives and
+             * the queued closure would pass the parent gate into freed
+             * memory). AOSP's anonymous Runnable captures the view for GC to
+             * pin; the frame's base View liveness handle is the no-GC
+             * counterpart: frame alive <=> dereferenceable, and every death
+             * order (parent dtor chain, flush delete, same-address reuse —
+             * the old control block locks null) collapses the flag first.
+             * The dtor's removeCallbacks stays as belt only. */
+            auto frameAlive = view->getAliveFlag();
+            mPendingSlideOutClear = [frameAlive, view]() {
+                if (auto flag = frameAlive.lock()) {
+                    if (*flag) view->setAlpha(0);
+                }
+            };
+            postDelayed(mPendingSlideOutClear, STACK_RELAYOUT_DURATION);
         } else {
             view->setAlpha(0.f);
         }
@@ -260,6 +358,18 @@ void StackView::showPrevious() {
     AdapterViewAnimator::showPrevious();
 }
 
+void StackView::applyTransformForChildAtIndex(View* child, int relativeIndex) {
+    /* AOSP StackView.java:531 is an empty override; the C++ port gives it
+     * the pre-delete job (header note): the base flush calls this with
+     * relativeIndex == -1 right before freeing the frame, so the pending
+     * slide-out alpha post this class armed for that frame comes out of
+     * the queue first. Other indices are the "child being added" path -
+     * AOSP's empty body. */
+    if (relativeIndex == -1) {
+        removeCallbacks(mPendingSlideOutClear);
+    }
+}
+
 void StackView::showOnly(int childIndex, bool animate) {
     AdapterViewAnimator::showOnly(childIndex, animate);
 
@@ -319,21 +429,37 @@ void StackView::updateChildTransforms() {
 StackView::StackFrame::StackFrame(Context* context):FrameLayout(context){
 }
 
+StackView::StackFrame::~StackFrame() {
+    /* AOSP relies on GC for these weak-held animators; the frame is the
+     * C++ owner (header comment). cancel() first: a running animator must
+     * detach from the frame callbacks before dying. */
+    cancelTransformAnimator();
+    cancelSliderAnimator();
+}
+
 void StackView::StackFrame::setTransformAnimator(ObjectAnimator* oa) {
+    if (transformAnimator != nullptr && transformAnimator != oa) {
+        transformAnimator->cancel();
+        delete transformAnimator;
+    }
     transformAnimator = oa;
 }
 
 void StackView::StackFrame::setSliderAnimator(ObjectAnimator* oa) {
+    if (sliderAnimator != nullptr && sliderAnimator != oa) {
+        sliderAnimator->cancel();
+        delete sliderAnimator;
+    }
     sliderAnimator = oa;
 }
 
 bool StackView::StackFrame::cancelTransformAnimator() {
     if (transformAnimator != nullptr) {
         ObjectAnimator* oa = transformAnimator;
-        if (oa != nullptr) {
-            oa->cancel();
-            return true;
-        }
+        transformAnimator = nullptr;   // AOSP nulls the weak ref...
+        oa->cancel();
+        delete oa;                     // ... GC reclaims it there
+        return true;
     }
     return false;
 }
@@ -341,10 +467,10 @@ bool StackView::StackFrame::cancelTransformAnimator() {
 bool StackView::StackFrame::cancelSliderAnimator() {
     if (sliderAnimator != nullptr) {
         ObjectAnimator* oa = sliderAnimator;
-        if (oa != nullptr) {
-            oa->cancel();
-            return true;
-        }
+        sliderAnimator = nullptr;
+        oa->cancel();
+        delete oa;
+        return true;
     }
     return false;
 }
@@ -354,9 +480,6 @@ FrameLayout* StackView::getFrameForChild() {
     StackFrame* fl = new StackFrame(mContext);
     fl->setPadding(mFramePadding, mFramePadding, mFramePadding, mFramePadding);
     return fl;
-}
-
-void StackView::applyTransformForChildAtIndex(View* child, int relativeIndex) {
 }
 
 void StackView::dispatchDraw(Canvas& canvas) {
@@ -691,11 +814,16 @@ void StackView::handlePointerUp(MotionEvent& ev) {
         }
 
         StackSlider* animationSlider = new StackSlider(mStackSlider);
-        PropertyValuesHolder* snapBackY = PropertyValuesHolder::ofFloat("YProgress",{finalYProgress});
-        PropertyValuesHolder* snapBackX = PropertyValuesHolder::ofFloat("XProgress",{0.f});
+        PropertyValuesHolder* snapBackY = sliderHolder("YProgress", finalYProgress);
+        PropertyValuesHolder* snapBackX = sliderHolder("XProgress", 0.f);
         ObjectAnimator* pa = ObjectAnimator::ofPropertyValuesHolder(animationSlider,{snapBackX, snapBackY});
         pa->setDuration(duration);
-        pa->setInterpolator(new LinearInterpolator());
+        pa->setInterpolator(LinearInterpolator::Instance);
+        /* AOSP leaves `pa` untracked (GC reclaims). C++: the StackView owns
+         * the one outstanding snap-back pair - see releaseSnapBack(). */
+        releaseSnapBack();
+        mSnapBackAnimator = pa;
+        mSnapBackSlider = animationSlider;
         pa->start();
     } else if (mSwipeGestureType == GESTURE_SLIDE_DOWN) {
         // Didn't swipe down far enough, snap back up
@@ -708,10 +836,13 @@ void StackView::handlePointerUp(MotionEvent& ev) {
         }
 
         StackSlider* animationSlider = new StackSlider(mStackSlider);
-        PropertyValuesHolder* snapBackY = PropertyValuesHolder::ofFloat("YProgress",{finalYProgress});
-        PropertyValuesHolder* snapBackX = PropertyValuesHolder::ofFloat("XProgress", {0.0f});
+        PropertyValuesHolder* snapBackY = sliderHolder("YProgress", finalYProgress);
+        PropertyValuesHolder* snapBackX = sliderHolder("XProgress", 0.0f);
         ObjectAnimator* pa = ObjectAnimator::ofPropertyValuesHolder(animationSlider,{snapBackX, snapBackY});
         pa->setDuration(duration);
+        releaseSnapBack();
+        mSnapBackAnimator = pa;
+        mSnapBackSlider = animationSlider;
         pa->start();
     }
 
@@ -909,7 +1040,7 @@ StackView::LayoutParams* StackView::createOrReuseLayoutParams(View* v) {
         lp->width = 0;
         return lp;
     }
-    return new LayoutParams(v);
+    return new LayoutParams(v, this);
 }
 
 void StackView::onLayout(bool changed, int left, int top, int right, int bottom) {
@@ -919,12 +1050,12 @@ void StackView::onLayout(bool changed, int left, int top, int right, int bottom)
     for (int i = 0; i < childCount; i++) {
         View* child = getChildAt(i);
 
-        int childRight = mPaddingLeft + child->getMeasuredWidth();
-        int childBottom = mPaddingTop + child->getMeasuredHeight();
         LayoutParams* lp = (LayoutParams*) child->getLayoutParams();
 
+        /* AOSP passes (left, top, right, bottom); CDROID's View::layout is
+         * (left, top, width, height) — translate, keep the measured size. */
         child->layout(mPaddingLeft + lp->horizontalOffset, mPaddingTop + lp->verticalOffset,
-                childRight + lp->horizontalOffset, childBottom + lp->verticalOffset);
+                child->getMeasuredWidth(), child->getMeasuredHeight());
 
     }
     onLayout();
@@ -1081,8 +1212,8 @@ bool StackView::goBackward() {
     return false;
 }
 
-bool StackView::performAccessibilityActionInternal(int action, Bundle& arguments) {
-    if (AdapterViewAnimator::performAccessibilityActionInternal(action, &arguments)) {
+bool StackView::performAccessibilityActionInternal(int action, Bundle* arguments) {
+    if (AdapterViewAnimator::performAccessibilityActionInternal(action, arguments)) {
         return true;
     }
     if (!isEnabled()) {
@@ -1115,23 +1246,30 @@ bool StackView::performAccessibilityActionInternal(int action, Bundle& arguments
 
 //////////////////////////////////////////////////////////////////////////////////////////
 
-StackView::LayoutParams::LayoutParams(View* view)
+StackView::LayoutParams::LayoutParams(View* view, StackView* stackView)
   :ViewGroup::LayoutParams(0, 0){
     width = 0;
     height = 0;
     horizontalOffset = 0;
     verticalOffset = 0;
     mView = view;
-    mStackView = nullptr;
+    /* Java fields default to null; this ctor never gets a view to remember,
+     * and setOffsets() dereferences mView - an uninitialized pointer crashed
+     * the first transform. */
+    mStackView = stackView;   // AOSP inner class captures StackView.this
 }
 
-StackView::LayoutParams::LayoutParams(Context* c,const AttributeSet& attrs)
+StackView::LayoutParams::LayoutParams(Context* c,const AttributeSet& attrs, StackView* stackView)
     :ViewGroup::LayoutParams(c, attrs){
     horizontalOffset = 0;
     verticalOffset = 0;
     width = 0;
     height = 0;
-    mStackView = nullptr;
+    /* Java fields default to null; this ctor never gets a view to remember,
+     * and setOffsets() dereferences mView - an uninitialized pointer crashed
+     * the first transform. */
+    mView = nullptr;
+    mStackView = stackView;   // AOSP inner class captures StackView.this
 }
 
 void StackView::LayoutParams::invalidateGlobalRegion(View* v, Rect r) {
@@ -1151,10 +1289,11 @@ void StackView::LayoutParams::invalidateGlobalRegion(View* v, Rect r) {
         }
         firstPass = false;
         p = (View*) p->getParent();
-        parentRect.set(p->getScrollX(), p->getScrollY(),
-                p->getWidth() + p->getScrollX(), p->getHeight() + p->getScrollY());
+        /* AOSP Rect.set takes (l,t,r,b); CDROID's is (l,t,w,h) - Java's
+         * right = width + scrollX collapses to plain width here. */
+        parentRect.set(p->getScrollX(), p->getScrollY(), p->getWidth(), p->getHeight());
         p->invalidate(globalInvalidateRect.left, globalInvalidateRect.top,
-                globalInvalidateRect.width, globalInvalidateRect.width);
+                globalInvalidateRect.width, globalInvalidateRect.height);
     }
 
     p->invalidate(globalInvalidateRect.left, globalInvalidateRect.top,
@@ -1189,28 +1328,23 @@ void StackView::LayoutParams::setOffsets(int newHorizontalOffset, int newVertica
         int right = std::max(mView->getRight() + horizontalOffsetDelta, mView->getRight());
         int top = std::min(mView->getTop() + verticalOffsetDelta, mView->getTop());
         int bottom = std::max(mView->getBottom() + verticalOffsetDelta, mView->getBottom());
-#if 0
-        invalidateRectf.set(left, top, right-left, bottom-top);
 
-        float xoffset = -invalidateRectf.left;
-        float yoffset = -invalidateRectf.top;
-        invalidateRectf.offset(xoffset, yoffset);
-        mView->getMatrix().transform_rectangle(invalidateRectf);
-        invalidateRectf.offset(-xoffset, -yoffset);
+        /* AOSP maps a RectF through the view matrix, then floors/ceils the
+         * edges into the integer invalidateRect. Matrix only transforms
+         * cairo rectangles, so the mapRect step rides a Cairo::Rectangle. */
+        const float xoffset = -(float) left;
+        const float yoffset = -(float) top;
+        Cairo::Rectangle mapped = { (float) left + xoffset, (float) top + yoffset,
+                (float) (right - left), (float) (bottom - top) };
+        mView->getMatrix().transform_rectangle(mapped);
+        mapped.x -= xoffset;
+        mapped.y -= yoffset;
 
-        invalidateRect.set((int) std::floor(invalidateRectf.left),
-                (int) std::floor(invalidateRectf.top),
-                (int) std::ceil(invalidateRectf.width),
-                (int) std::ceil(invalidateRectf.height));
-#else
-        Rect rctmp={left, top, right-left, bottom-top};
-        int xoffset=-rctmp.left;
-        int yoffset=-rctmp.top;
-        rctmp.offset(xoffset,yoffset);
-        mView->getMatrix().transform_rectangle((Cairo::RectangleInt&)rctmp);
-        rctmp.offset(-xoffset,-xoffset);
-        invalidateRect = rctmp;
-#endif
+        invalidateRect.set((int) std::floor(mapped.x),
+                (int) std::floor(mapped.y),
+                (int) std::ceil(mapped.x + mapped.width) - (int) std::floor(mapped.x),
+                (int) std::ceil(mapped.y + mapped.height) - (int) std::floor(mapped.y));
+
         invalidateGlobalRegion(mView, invalidateRect);
     }
 }
@@ -1238,38 +1372,19 @@ Bitmap StackView::HolographicHelper::createResOutline(View* v, int color) {
 }
 
 Bitmap StackView::HolographicHelper::createOutline(View* v, int type, int color) {
-    /*mHolographicPaint.setColor(color);
-    if (type == RES_OUT) {
-        mBlurPaint.setMaskFilter(mSmallBlurMaskFilter);
-    } else if (type == CLICK_FEEDBACK) {
-        mBlurPaint.setMaskFilter(mLargeBlurMaskFilter);
-    }*/
-
-    if (v->getMeasuredWidth() == 0 || v->getMeasuredHeight() == 0) {
-        return nullptr;
-    }
-
-    /*Bitmap bitmap = Bitmap.createBitmap(v.getResources().getDisplayMetrics(),
-            v.getMeasuredWidth(), v.getMeasuredHeight(), Bitmap.Config.ARGB_8888);
-    mCanvas->setBitmap(bitmap);*/
-
-    float rotationX = v->getRotationX();
-    float rotation = v->getRotation();
-    float translationY = v->getTranslationY();
-    float translationX = v->getTranslationX();
-    v->setRotationX(0);
-    v->setRotation(0);
-    v->setTranslationY(0);
-    v->setTranslationX(0);
-    v->draw(*mCanvas);
-    v->setRotationX(rotationX);
-    v->setRotation(rotation);
-    v->setTranslationY(translationY);
-    v->setTranslationX(translationX);
-
-    //drawOutline(*mCanvas, bitmap);
-    //mCanvas->setBitmap(nullptr);
-    return nullptr;//bitmap;
+    /* DEFERRED: the outline glow needs BlurMaskFilter / TableMaskFilter /
+     * PorterDuff DST_OUT (see the commented family in the ctor and in
+     * drawOutline below) — none ported yet, so the whole body stays a
+     * faithful stub: the highlight gets no overlay image and the slide
+     * animation runs without the holographic edge. (The pre-wave code
+     * called v->draw() through a never-constructed Canvas* member — nullptr
+     * deref, SIGSEGV on every showNext; that crash is gone with the body.)
+     * When the mask-filter family lands, translate AOSP's reusable
+     * mCanvas.setBitmap() as a fresh ImageSurface+Canvas pair per call. */
+    (void)v;
+    (void)type;
+    (void)color;
+    return nullptr;
 }
 
 void StackView::HolographicHelper::drawOutline(Canvas& dest, Bitmap src) {

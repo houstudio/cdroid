@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __ANIMATION_DRAWABLE_H__
 #define __ANIMATION_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablecontainer.h>
 namespace cdroid{
-class AnimationDrawable:public DrawableContainer,public Animatable{
+class CDROID_PUBLIC_API AnimationDrawable:public DrawableContainer,public Animatable{
 private:
     class AnimationState:public DrawableContainer::DrawableContainerState{
     public:

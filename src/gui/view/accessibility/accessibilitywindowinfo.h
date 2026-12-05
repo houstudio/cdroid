@@ -1,11 +1,12 @@
 #ifndef __ACCESSIBILITY_WINDOW_INFO_H__
 #define __ACCESSIBILITY_WINDOW_INFO_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <core/pools.h>
 #include <view/accessibility/accessibilitynodeinfo.h>
 namespace cdroid{
-class AccessibilityWindowInfo{// implements Parcelable {
+class CDROID_PUBLIC_API AccessibilityWindowInfo{// implements Parcelable {
 private:
     static constexpr bool Debug = false;
     static constexpr int BOOLEAN_PROPERTY_ACTIVE = 1 << 0;

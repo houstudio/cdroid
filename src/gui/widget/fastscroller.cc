@@ -15,8 +15,10 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/fastscroller.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/listview.h>
 #include <widget/headerviewlistadapter.h>
@@ -41,6 +43,7 @@ FastScroller::FastScroller(AbsListView* listView, int styleResId){
     mScaledTouchSlop = ViewConfiguration::get(context).getScaledTouchSlop();
     mScrollBarStyle  = listView->getScrollBarStyle();
 
+    mShowingPrimary = false;
     mEnabled  = false;
     mLongList = false;
     mAlwaysShow = false;
@@ -89,6 +92,19 @@ FastScroller::FastScroller(AbsListView* listView, int styleResId){
 }
 
 FastScroller::~FastScroller(){
+    *mAliveFlag = false;   // FIRST: any queued mDeferHide copy becomes a no-op
+    /* Best-effort cancel of the pending auto-hide runnable. postAutoHide queues
+     * mDeferHide (FADE_TIMEOUT) on the host list; without this, a
+     * FastScroller torn down inside that window left the message queued and
+     * a later pump ran setState() on the freed scroller - the deterministic
+     * full-battery crash at DatePickerCtsAttached.EnterKey (a preceding
+     * suite's AbsListView died with the fade pending; EnterKey's pumps
+     * drained the stale message). The posted-lambda-outlives-owner family.
+     * mList (the host list) is still alive here - this dtor runs from its
+     * teardown chain. */
+    if (mList != nullptr) {
+        mList->removeCallbacks(mDeferHide);
+    }
     delete mDecorAnimation;
     delete mPreviewAnimation;
     // Detach our overlay views first (remove ≠ delete), then free what we
@@ -145,7 +161,10 @@ void FastScroller::updateAppearance() {
     mSecondaryText->setPadding(padding, padding, padding, padding);
 
     refreshDrawablePressedState();
-    mDeferHide=[this](){setState(STATE_NONE);};
+    /* Guarded: a queued copy can outlive this scroller (detach clears the
+     * host's mAttachInfo, leaving View::removeCallbacks unable to reach the
+     * real queue) - the alive flag makes the stale delivery a no-op. */
+    mDeferHide=[this, alive = mAliveFlag](){ if (!*alive) return; setState(STATE_NONE); };
 }
 
 void FastScroller::setStyle(int styleResId) {
@@ -831,8 +850,10 @@ bool FastScroller::transitionPreviewLayout(int sectionIndex) {
     resizePreview->setDuration(DURATION_RESIZE);
 
     mPreviewAnimation = new AnimatorSet();
-    AnimatorSet::Builder* builder = mPreviewAnimation->play(hideShowing);
-    builder->with(showTarget).with(resizePreview);
+    /* play() hands back the transient helper by value (AOSP java:403-408):
+     * a named handle — the conditional scale chains below still ride it. */
+    AnimatorSet::Builder builder = mPreviewAnimation->play(hideShowing);
+    builder.with(showTarget).with(resizePreview);
 
     // The current preview size is unaffected by hidden or showing. It's
     // used to set starting scales for things that need to be scaled down.
@@ -846,7 +867,7 @@ bool FastScroller::transitionPreviewLayout(int sectionIndex) {
         target->setScaleX((float) previewWidth / targetWidth);
         Animator* scaleAnim = animateScaleX(target, 1.f);
         scaleAnim->setDuration(DURATION_RESIZE);
-        builder->with(scaleAnim);
+        builder.with(scaleAnim);
     } else {
         target->setScaleX(1.f);
     }
@@ -857,7 +878,7 @@ bool FastScroller::transitionPreviewLayout(int sectionIndex) {
         float scale = (float) targetWidth / showingWidth;
         Animator* scaleAnim = animateScaleX(showing, scale);
         scaleAnim->setDuration(DURATION_RESIZE);
-        builder->with(scaleAnim);
+        builder.with(scaleAnim);
     }
     mPreviewAnimation->start();
     return TextUtils::isEmpty(text);
@@ -1192,14 +1213,18 @@ bool FastScroller::isPointInsideY(float y) {
 
 Animator* FastScroller::groupAnimatorOfFloat(const std::string&propName, float value,const std::vector<View*>&views){
     AnimatorSet* animSet = new AnimatorSet();
-    AnimatorSet::Builder* builder = nullptr;
-
+    bool first = true;
+    /* The helper is a by-value transient now (AOSP java:403-408): keep the
+     * LAST one alive across the loop — its node chain is the set's graph;
+     * earlier copies are plain two-pointer handles, safe to drop. */
+    AnimatorSet::Builder builder(nullptr, nullptr);
     for (int i = int(views.size() - 1); i >= 0; i--) {
         Animator* anim = ObjectAnimator::ofFloat(views[i],propName, {value});
-        if (builder == nullptr) {
+        if (first) {
             builder = animSet->play(anim);
+            first = false;
         } else {
-            builder->with(anim);
+            builder.with(anim);
         }
     }
     return animSet;

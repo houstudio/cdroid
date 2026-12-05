@@ -24,13 +24,14 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_SPLINE_SET_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_SPLINE_SET_H
+#include <core/cdroidefs.h>
 #include <memory>
 #include <string>
 #include <vector>
 #include <widgetEx/constraintlayout/core/motion/curvefit.h>
 namespace cdroid {
 class TypedValues;
-class SplineSet {
+class CDROID_PUBLIC_API SplineSet {
   public:
     virtual ~SplineSet() = default;
     void setPoint(int position, float value);

@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __SPACE_H__
 #define __SPACE_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 
 namespace cdroid{
 
-class Space:public View{
+class CDROID_PUBLIC_API Space:public View{
 private:
     static int getDefaultSize2(int size, int measureSpec);
 protected:
@@ -30,6 +31,7 @@ public:
     Space(Context*ctx);   // AOSP Space(Context)
     Space(Context*context,const AttributeSet* attrs);
     Space(Context*context,const AttributeSet* attrs,int defStyleAttr);
+    Space(Context*context,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     void draw(Canvas&)override;
 };
 

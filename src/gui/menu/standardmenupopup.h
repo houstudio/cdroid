@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __STANDARD_MENU_POPUP_H__
 #define __STANDARD_MENU_POPUP_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <widget/listview.h>
 #include <menu/menupopup.h>
 namespace cdroid{
 class MenuAdapter;
 class MenuPopupWindow;
-class StandardMenuPopup:public MenuPopup{//implements OnDismissListener, OnItemClickListener,MenuPresenter, OnKeyListener {
+class CDROID_PUBLIC_API StandardMenuPopup:public MenuPopup{//implements OnDismissListener, OnItemClickListener,MenuPresenter, OnKeyListener {
 private:
     Context* mContext;
     MenuBuilder* mMenu;

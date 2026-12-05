@@ -42,18 +42,34 @@ InputEventConsistencyVerifier::~InputEventConsistencyVerifier(){
         keyState = tmp->next;
         delete tmp;
     }
+    /* The history ring holds pool-owned copies (finishEvent's
+     * mCurrentEvent->copy()); AOSP's GC reclaimed them together with the
+     * verifier — with no GC, a verifier dying with a live ring (e.g. the
+     * GestureDetector of a view killed mid-gesture, a swipe-dismissed wear
+     * drawer) leaks every slot. Return them to the pool. */
+    for (InputEvent* event : mRecentEvents) {
+        if (event != nullptr) {
+            event->recycle();
+        }
+    }
 }
 
 /**
  * Determines whether the instrumentation should be enabled.
  * @return True if it should be enabled.
  */
+/* AOSP: IS_ENG_BUILD — eng builds only, effectively opt-in. The old port
+ * gate (!NDEBUG) turned the verifier on for EVERY debug run, paying its
+ * per-event history copy on the touch hot path and surfacing the leak class
+ * its history ring carried; strictly opt-in now (--input-consistency). */
+static bool sInstrumentationEnabled = false;
+
 bool InputEventConsistencyVerifier::isInstrumentationEnabled() {
-#if !defined(NDEBUG)
-    return true;//IS_ENG_BUILD;
-#else
-    return false;
-#endif
+    return sInstrumentationEnabled;
+}
+
+void InputEventConsistencyVerifier::setInstrumentationEnabled(bool enabled) {
+    sInstrumentationEnabled = enabled;
 }
 
 void InputEventConsistencyVerifier::reset() {

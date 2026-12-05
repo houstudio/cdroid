@@ -18,9 +18,11 @@
 #include <iomanip>
 #include <text/textwatcher.h>
 #include <text/editable.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <text/textutils.h>
 #include <utils/mathutils.h>
+#include <view/accessibility/accessibilitymanager.h>
 #include <widget/timepicker.h>
 #include <widget/timepickerclockdelegate.h>
 #include <widget/textinputtimepickerview.h>
@@ -50,13 +52,14 @@ TextInputTimePickerView::TextInputTimePickerView(Context* context,const Attribut
 
     // Wire text input -> parseAndSet*(Editable.toUTF8()), matching AOSP's two
     // TextWatchers (TextInputTimePickerView.java). The hour watcher hands focus
-    // to the minute field once a valid >1-char hour is entered; AOSP gates that
-    // on AccessibilityManager.isEnabled() — CDROID has no AccessibilityManager
-    // wired, so the focus handoff is unconditional (a11y refinement deferred).
+    // to the minute field once a valid >1-char hour is entered, gated on
+    // AccessibilityManager.isEnabled() like AOSP java:100-104.
     TextWatcher hourWatcher;
     hourWatcher.afterTextChanged = [this](Editable& editable) {
         if (parseAndSetHourInternal(editable.toUTF8()) && editable.length() > 1) {
-            mMinuteEditText->requestFocus();
+            if (!AccessibilityManager::getInstance(mContext).isEnabled()) {
+                mMinuteEditText->requestFocus();
+            }
         }
     };
     mHourEditText->addTextChangedListener(hourWatcher);
@@ -85,7 +88,17 @@ TextInputTimePickerView::TextInputTimePickerView(Context* context,const Attribut
 }
 
 TextInputTimePickerView::~TextInputTimePickerView(){
+    /* Adapter-outlives-views contract: detach the Spinner FIRST (its
+     * popup teardown unregisters our observers through the adapter while
+     * it is still alive), THEN free the adapter. Deleting it here while
+     * the base's view tree still holds the Spinner left the popup's
+     * teardown forwarding into freed memory. */
+    if (mAmPmSpinner != nullptr) mAmPmSpinner->setAdapter(nullptr);
     delete mAdapter;
+    mAdapter = nullptr;
+    delete mHourFilter;
+    delete mMinuteFilter;
+    mHourFilter = mMinuteFilter = nullptr;
 }
 
 void TextInputTimePickerView::setListener(const OnValueTypedListener& listener) {
@@ -93,8 +106,15 @@ void TextInputTimePickerView::setListener(const OnValueTypedListener& listener) 
 }
 
 void TextInputTimePickerView::setHourFormat(int maxCharLength) {
-    mHourEditText->setFilters({ new InputFilter::LengthFilter(maxCharLength)});
-    mMinuteEditText->setFilters({ new InputFilter::LengthFilter(maxCharLength)});
+    // setFilters borrows every filter (never frees), so the picker owns its
+    // two LengthFilters as members; a re-call replaces them (the old entries
+    // drop out of the EditText's filter list and would otherwise leak).
+    delete mHourFilter;
+    delete mMinuteFilter;
+    mHourFilter = new InputFilter::LengthFilter(maxCharLength);
+    mMinuteFilter = new InputFilter::LengthFilter(maxCharLength);
+    mHourEditText->setFilters({ mHourFilter });
+    mMinuteEditText->setFilters({ mMinuteFilter });
     const LocaleList locales = getContext()->getResources().getConfiguration().getLocales();
     mHourEditText->setImeHintLocales(locales);
     mMinuteEditText->setImeHintLocales(locales);
@@ -179,7 +199,7 @@ void TextInputTimePickerView::updateTextInputValues(int localizedHour, int minut
 
 bool TextInputTimePickerView::parseAndSetHourInternal(const std::string& input) {
     try {
-        const int hour = std::stoi(input);
+        const int hour = TextUtils::parseInt(input);//Integer.parseInt(input);
         if (!isValidLocalizedHour(hour)) {
             const int minHour = mHourFormatStartsAtZero ? 0 : 1;
             const int maxHour = mIs24Hour ? 23 : 11 + minHour;
@@ -190,16 +210,15 @@ bool TextInputTimePickerView::parseAndSetHourInternal(const std::string& input) 
         mListener/*.onValueChanged*/(HOURS, getHourOfDayFromLocalizedHour(hour));
         setTimeSet(true);
         return true;
-    } catch (std::logic_error& e) {
-        // std::stoi throws invalid_argument (non-numeric) or out_of_range
-        // (overflow); both mean "unparseable input" — AOSP catches NumberFormatException.
+    } catch (std::invalid_argument& e) {
+        // Do nothing since we cannot parse the input.
         return false;
     }
 }
 
 bool TextInputTimePickerView::parseAndSetMinuteInternal(const std::string& input) {
     try {
-        const int minutes = std::stoi(input);//Integer.parseInt(input);
+        const int minutes = TextUtils::parseInt(input);//Integer.parseInt(input);
         if (minutes < 0 || minutes > 59) {
             mListener/*.onValueChanged*/(MINUTES, MathUtils::constrain(minutes, 0, 59));
             return false;
@@ -207,9 +226,8 @@ bool TextInputTimePickerView::parseAndSetMinuteInternal(const std::string& input
         mListener/*.onValueChanged*/(MINUTES, minutes);
         setTimeSet(true);
         return true;
-    } catch (std::logic_error& e) {
-        // std::stoi throws invalid_argument (non-numeric) or out_of_range
-        // (overflow); both mean "unparseable input" — AOSP catches NumberFormatException.
+    } catch (std::invalid_argument& e) {
+        // Do nothing since we cannot parse the input.
         return false;
     }
 }

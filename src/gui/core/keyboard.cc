@@ -22,6 +22,7 @@
 #include <core/xmlpullparser.h>
 #include <content/typedarray.h>
 #include <content/typedvalue.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/framework_styleable.h>
 using namespace cdroid::internal;
@@ -90,6 +91,7 @@ Keyboard::Key::Key(Context*ctx,Row*parent,int x,int y,XmlPullParser&parser,const
         icon->setBounds(0,0,icon->getIntrinsicWidth(),icon->getIntrinsicHeight());
     }
     label = ka->getString(R::styleable::Keyboard_Key_keyLabel);
+    hintLabel = ka->getString(R::styleable::Keyboard_Key_keyHintLabel);
     text  = ka->getString(R::styleable::Keyboard_Key_keyOutputText);
     if(codes.size()==0&&label.empty()==false){
         std::wstring ws=TextUtils::utf8tounicode(label);
@@ -250,7 +252,8 @@ Keyboard* Keyboard::createMiniKeyboard(Context* context,const std::string& chara
     /* computeNearestNeighbors (a Keyboard method) uses Keyboard::mProximityThreshold,
      * which the no-XML ctor leaves 0 -- without this the grid ends up empty and no
      * mini key is ever hit. Match the XML-load formula at line 545. */
-    k->mProximityThreshold = (int)(keyWidth * 0.6f);
+    /* Match the XML-load SEARCH_DISTANCE (1.8f) — see parseKeyboardAttributes. */
+    k->mProximityThreshold = (int)(keyWidth * 1.8f);
     k->mProximityThreshold *= k->mProximityThreshold;
     /* Each visual row is its own Row object, so Keyboard::resize() lays each
      * row out independently (keys start at x=0) instead of treating all keys
@@ -391,6 +394,47 @@ void Keyboard::resize(int newWidth,int newHeight){
                 key->width *= scaleFactor;
                 key->x = x+key->gap;
                 x += key->width + key->gap;
+            }
+            /* The per-key int truncation above leaves the row a few px short
+             * of newWidth, and the load-time layout starts every row at x=0
+             * -- so the whole shortfall piles onto the RIGHT edge (left gap
+             * 0, right gap N: visibly lopsided rows). Split the truncation
+             * residue evenly over both sides. */
+            const int residue = newWidth - x;
+            if (residue > 0) {
+                const int off = residue / 2;
+                for (int keyIndex = 0; keyIndex < numKeys; ++keyIndex) {
+                    row->mKeys.at(keyIndex)->x += off;
+                }
+            }
+        } else {
+            /* Rows that FIT keep their load-time geometry verbatim, so every
+             * rounding loss -- each key's %p is resolved and rounded to px
+             * independently, and the aapt2 fraction mantissa itself is an
+             * 8-bit fixed-point approximation -- again lands on the right
+             * edge only (e.g. 10x10%p ends at newWidth-residue with the
+             * leftmost key flush at 0). Re-lay the row centered, dropping the
+             * first key's leading gap the way AOSP's resize does for the
+             * overflow branch (Keyboard.java: key.x = x; x += width + gap):
+             * a staggered row authored with a leading indent (qwerty row 2's
+             * 4%p) becomes symmetric (5%/95% at both edges = the classic
+             * half-key stagger), and full-width rows split their residue
+             * evenly. Absolute re-layout from width/gap values -- idempotent
+             * under the double onSizeChanged dispatch (IMEWindow forwards
+             * the window size, then the view's own layout fires again). */
+            int x = (newWidth - totalGap - totalWidth) / 2;
+            for (int keyIndex = 0; keyIndex < numKeys; ++keyIndex) {
+                Key* key = row->mKeys.at(keyIndex);
+                /* Gap precedes its key, matching the load-time Key ctor
+                 * (Keyboard.java:362 this.x += gap) and our overflow branch
+                 * above. The previous x-then-advance form rendered an
+                 * authored gap AFTER its key (a Spacer between shift and z
+                 * jumped to between z and x) and dropped the last key's gap.
+                 * The FIRST key's leading gap is still dropped (stagger
+                 * indent -- qwerty row 2's 4%p -- re-read as a centered
+                 * margin, per the note above). */
+                key->x = x + (keyIndex > 0 ? key->gap : 0);
+                x = key->x + key->width;
             }
         }
     }
@@ -598,7 +642,14 @@ void Keyboard::parseKeyboardAttributes(Context*context, XmlPullParser& parser,co
     mDefaultHeight = getDimensionOrFraction(*a, R::styleable::Keyboard_keyHeight,     mDisplayHeight, 50);
     mDefaultHorizontalGap = getDimensionOrFraction(*a, R::styleable::Keyboard_horizontalGap, mDisplayWidth, 0);
     mDefaultVerticalGap   = getDimensionOrFraction(*a, R::styleable::Keyboard_verticalGap,   mDisplayHeight, 0);
-    mProximityThreshold = (int) (mDefaultWidth * 0.6f);//SEARCH_DISTANCE);
+    /* AOSP Keyboard.java:156 SEARCH_DISTANCE = 1.8f — the grid's neighbor
+     * radius. 0.6f (a hand-edit) left only half a key-width of tolerance;
+     * mixed-width keys (function keys wider than letters) had their centers
+     * farther than that from the cell corners and fell out of the candidate
+     * list (the board's first-row dead keys). 1.8f gives the same generous
+     * margin AOSP ships. */
+    static constexpr float SEARCH_DISTANCE = 1.8f;
+    mProximityThreshold = (int) (mDefaultWidth * SEARCH_DISTANCE);
     mProximityThreshold*= mProximityThreshold; // Square it for comparison
 }
 

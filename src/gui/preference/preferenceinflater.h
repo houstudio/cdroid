@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_INFLATER_H__
 #define __CDROID_PREFERENCE_INFLATER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <map>
@@ -41,7 +42,7 @@ class XmlPullParser;
  * so every Preference subclass registers its tag name via DECLARE_PREFERENCE
  * and XML files use the bare class name (CheckBoxPreference, SwitchPreference…).
  */
-class PreferenceInflater {
+class CDROID_PUBLIC_API PreferenceInflater {
 public:
     using PreferenceInflaterFunc = std::function<Preference*(Context&, const AttributeSet&)>;
 

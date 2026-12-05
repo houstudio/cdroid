@@ -26,12 +26,13 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_BARRIER_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_BARRIER_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/widgets/helperwidget.h>
 
 namespace cdroid::clcore {
 
-class Barrier : public HelperWidget {
+class CDROID_PUBLIC_API Barrier : public HelperWidget {
   public:
     // Barrier direction constants (also index into mListAnchors, whose order is
     // {LEFT, RIGHT, TOP, BOTTOM, BASELINE, CENTER}).

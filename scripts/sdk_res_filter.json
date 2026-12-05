@@ -1,5 +1,58 @@
 {
-    "_comment": "SDK framework resource filter for aapt2 -c. densities/locales kept (default config always kept). Empty = keep all.",
-    "densities": ["mdpi"],
-    "locales": []
+    "_comment": [
+        "Product/app res filter keep-list. DEFAULT (all arrays empty/absent) = the",
+        "shared out/src/gui cdroid.pak ships FULL and app paks are untrimmed.",
+        "Where it applies:",
+        "  per-app   : CreatePAK(<app> ... RES_FILTER <this json>) — trims the app's",
+        "              own pak AND builds a private trimmed cdroid.pak beside the app",
+        "              binary (findSharedPak probes the binary dir first, so the private",
+        "              pak wins for that app only; shared pak untouched).",
+        "  product   : -DCDROID_SDK_RES_FILTER=<json> — trims the shared cdroid.pak and",
+        "              every app pak of that build.",
+        "All three legs are keep-lists: an empty array (or a missing key) keeps",
+        "everything; list what the product ships, the rest is dropped build-time."
+    ],
+    "densities": [],
+    "_comment_densities": [
+        "Screen density to keep — SINGLE-VALUED like AOSP PRODUCT_AAPT_PREF_CONFIG:",
+        "one symbolic entry (ldpi/mdpi/hdpi/tvdpi/xhdpi/xxhdpi/xxxhdpi) or one raw dpi",
+        "number (e.g. 280 -> aapt2 --preferred-density 280dpi). More than one symbolic",
+        "entry fails the build (the list shape must not suggest 'keep both').",
+        "Per resource the closest density survives; every other density variant is",
+        "stripped (an xxhdpi-only asset still ships on an mdpi product; tvdpi rounds",
+        "to hdpi — a tvdpi product ships the whole hdpi set, bigger than mdpi).",
+        "mipmap dirs are not density-collapsed by aapt2 (launcher-icon convention,",
+        "same as AOSP); an icon with NO variant at the preferred density keeps its",
+        "closest set. Example: [\"mdpi\"]"
+    ],
+    "locales": [],
+    "_comment_locales": [
+        "Locales to keep, e.g. [\"zh-rCN\",\"en\"]. Spelling forms all work:",
+        "zh-rCN / zh-CN / zh_CN normalize to the same qualifier.",
+        "AOSP analog: PRODUCT_LOCALES. Matching is two-level:",
+        "  'zh-rCN' (exact tag)  keeps values-zh-rCN (incl. -vNN variants) and the",
+        "                        bare values-zh dir; drops zh-rTW",
+        "  'zh' (language only)  keeps every zh-* dir",
+        "  'fr_FR'-style habit tags carry no region dirs of their own — the bare",
+        "                        values-fr dir matches by language",
+        "Root hyph-<lang>*.hyb files follow the language ('und' data always kept).",
+        "Non-locale qualifier dirs (values-land, values-v21, values-w820dp,",
+        "values-car, values-tv) are never touched by this leg; BCP47 values-b+*",
+        "dirs are conservatively kept (untrimmable).",
+        "Example: [\"zh-rCN\", \"en\"]"
+    ],
+    "orientations": [],
+    "_comment_orientations": [
+        "Screen orientations to keep: \"land\" and/or \"port\". Fixed-screen products",
+        "declare the one they ship and the other orientation's variants",
+        "(layout-land, drawable-land-mdpi, values-land, ...) are dropped;",
+        "the default (no-qualifier) variants always stay. Id safety is structural:",
+        "a file that is a resource's ONLY variant (or carries @+id declarations no",
+        "surviving file has) is rescued/kept so internal ids never renumber",
+        "(private paks must match the ids compiled into libcdroid). [\"none\"]",
+        "drops BOTH orientations (default-config only). NOTE: CDROID extension —",
+        "AOSP has no product-level orientation trimming (phones keep both, the",
+        "runtime picks); only embedded fixed-orientation screens need this.",
+        "Examples: [\"land\"] | [\"port\"] | [\"none\"] | [] = keep both"
+    ]
 }

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_LIST_PREFERENCE_H__
 #define __CDROID_LIST_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <preference/dialogpreference.h>
@@ -29,7 +30,7 @@ class Parcel;
  * Port of androidx.preference.ListPreference — a Preference that displays a
  * list of entries as a dialog. This preference saves a string value.
  */
-class ListPreference : public DialogPreference {
+class CDROID_PUBLIC_API ListPreference : public DialogPreference {
 public:
     /**
      * A simple SummaryProvider implementation for a ListPreference. If no

@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/editor.h>
 #include <widget/textview.h>
@@ -28,6 +29,11 @@
 #include <text/layout.h>
 #include <text/inputtype.h>
 #include <text/parcelablespan.h>
+#include <text/staticlayout.h>   // chooseSize (AOSP Editor.java:1131)
+#include <text/textutils.h>      // stringOrSpannedString (Editor.setError)
+#include <view/layoutinflater.h> // textview_hint inflation (Editor.java:832)
+#include <content/typedvalue.h>  // theme attr resolve (ErrorPopup.getResourceId)
+#include <text/style/characterstyles.h>
 #include <view/keyevent.h>
 #include <view/motionevent.h>
 #include <view/view.h>
@@ -50,6 +56,7 @@ constexpr int BLINK = 500;
 constexpr int ORDER_CUT = 4;
 constexpr int ORDER_COPY = 5;
 constexpr int ORDER_PASTE = 6;
+constexpr int ORDER_PASTE_AS_PLAIN_TEXT = 11;
 constexpr int ORDER_SELECT_ALL = 8;
 }  // namespace
 
@@ -145,6 +152,12 @@ void Editor::setTransformationMethod(TransformationMethod* method) {
 }
 
 Editor::~Editor() {
+    // The floating text ActionMode's callbacks capture `this` raw; the mode
+    // OUTLIVES the editor (its destroy is posted to the window). Stop it
+    // here so the posted onDestroy fires on a severed callback instead of
+    // freed memory (order-dependent crash: long-press case + next layout;
+    // same family as cdwindow's mA11yListenerAlive token).
+    stopTextActionMode();
     if (mTextView) mTextView->removeCallbacks(mBlink);
     // SpanController is owned by Editor but attached to the editable buffer as a
     // borrowed (NoCopySpan) span. In TextView's destruction order mText (line 252)
@@ -155,8 +168,237 @@ Editor::~Editor() {
     // a harmless dangling record, and we free the object here.
     delete mSpanController;
     mSpanController = nullptr;
+    if (mInputContentType != nullptr) delete mInputContentType->extras;
     delete mInputContentType;
     mInputContentType = nullptr;
+    // The error balloon and the error text (AOSP Editor fields :353/:355,
+    // GC upstream; the port owns both).
+    delete mErrorPopup;
+    delete mError;
+}
+
+// ---- AOSP Editor error machinery (Editor.java:825-966, ErrorPopup :7418) --
+
+Editor::ErrorPopup::ErrorPopup(TextView* v, int width, int height)
+    : PopupWindow(v, width, height), mView(v) {
+    // AOSP first shows with the below background (its dimensions match the
+    // above variant, so the pre-fix show positions correctly).
+    mPopupInlineErrorBackgroundId = getResourceId(mPopupInlineErrorBackgroundId,
+            "errorMessageBackground");
+    mView->setBackgroundResource(mPopupInlineErrorBackgroundId);
+}
+
+// AOSP Editor.java:7435 — swap the balloon background for the side of the
+// anchor it actually landed on.
+void Editor::ErrorPopup::fixDirection(bool above) {
+    mAbove = above;
+
+    if (above) {
+        mPopupInlineErrorAboveBackgroundId = getResourceId(
+                mPopupInlineErrorAboveBackgroundId, "errorMessageAboveBackground");
+    } else {
+        mPopupInlineErrorBackgroundId = getResourceId(
+                mPopupInlineErrorBackgroundId, "errorMessageBackground");
+    }
+    mView->setBackgroundResource(
+            above ? mPopupInlineErrorAboveBackgroundId : mPopupInlineErrorBackgroundId);
+}
+
+// AOSP resolves through Theme styleables (obtainStyledAttributes(Theme)).
+// errorMessageBackground/AboveBackground are private framework attrs (absent
+// from the SDK public table, unpinnable as styleable ids), so the port
+// resolves the attr by NAME — the runtime id the framework pak carries —
+// then through the theme; TypedValue.resourceId holds the drawable the
+// theme item points at (AOSP's TypedArray.getResourceId shape).
+int Editor::ErrorPopup::getResourceId(int currentId, const char* attrName) {
+    if (currentId == 0) {
+        const int attrId = mView->getContext()->getResources().getIdentifier(
+                attrName, "attr", "");
+        if (attrId != 0) {
+            TypedValue value;
+            if (mView->getContext()->getTheme().resolveAttribute(attrId, &value, true)) {
+                currentId = value.resourceId;
+            }
+        }
+    }
+    return currentId;
+}
+
+// AOSP Editor.java:825.
+void Editor::showError() {
+    if (!mTextView->isAttachedToWindow()) {   // AOSP: windowToken == null
+        mShowErrorAfterAttach = true;
+        return;
+    }
+
+    if (mErrorPopup == nullptr) {
+        LayoutInflater* inflater = LayoutInflater::from(mTextView->getContext());
+        TextView* err = (TextView*)inflater->inflate(
+                internal::R::layout::textview_hint, nullptr);
+        if (err == nullptr) return;   // layout asset missing: no balloon
+
+        const float scale = mTextView->getResources().getDisplayMetrics().density;
+        mErrorPopup = new ErrorPopup(err, (int)(200 * scale + 0.5f), (int)(50 * scale + 0.5f));
+        mErrorPopup->setFocusable(false);
+        // The user is entering text, so the input method is needed. We
+        // don't want the popup to be displayed on top of it.
+        mErrorPopup->setInputMethodMode(PopupWindow::INPUT_METHOD_NEEDED);
+    }
+
+    TextView* tv = (TextView*)mErrorPopup->getContentView();
+    chooseSize(*mErrorPopup, *mError, *tv);
+    /* setText takes ownership of its argument, but mError stays owned by the
+     * Editor (~Editor deletes it; setError replaces it) — handing the popup's
+     * TextView the SAME pointer gave the string two owners: the next setError
+     * freed it under the popup's mText, and the popup's eventual replace/tear
+     * down freed it again (UAF read on every re-set, double-free at popup
+     * teardown). Hand the TextView its own deep copy instead. */
+    tv->setText(TextUtils::stringOrSpannedString(mError));
+
+    mErrorPopup->showAsDropDown(mTextView, getErrorX(), getErrorY(),
+            Gravity::TOP | Gravity::LEFT);
+    mErrorPopup->fixDirection(mErrorPopup->isAboveAnchor());
+}
+
+// AOSP Editor.java:854 — TextView::setError transfers the CharSequence here;
+// the Editor copies through stringOrSpannedString and deletes the input.
+void Editor::setError(CharSequence* error, Drawable* icon) {
+    delete mError;
+    mError = TextUtils::stringOrSpannedString(error);   // null-safe deep copy
+    delete error;
+    mErrorWasChanged = true;
+
+    if (mError == nullptr) {
+        setErrorIcon(nullptr);
+        if (mErrorPopup != nullptr) {
+            if (mErrorPopup->isShowing()) {
+                mErrorPopup->dismiss();
+            }
+            delete mErrorPopup;
+            mErrorPopup = nullptr;
+        }
+        mShowErrorAfterAttach = false;
+    } else {
+        setErrorIcon(icon);
+        if (mTextView->isFocused()) {
+            showError();
+        }
+    }
+}
+
+// AOSP Editor.java:876 — the error rides the right compound-drawable slot.
+void Editor::setErrorIcon(Drawable* icon) {
+    TextView::Drawables* dr = mTextView->mDrawables;
+    if (dr == nullptr) {
+        mTextView->mDrawables = dr = new TextView::Drawables(mTextView->getContext());
+    }
+    dr->setErrorDrawable(icon, mTextView);
+
+    mTextView->resetResolvedDrawables();
+    mTextView->invalidate();
+    mTextView->requestLayout();
+}
+
+// AOSP Editor.java:888.
+void Editor::hideError() {
+    if (mErrorPopup != nullptr) {
+        if (mErrorPopup->isShowing()) {
+            mErrorPopup->dismiss();
+        }
+    }
+    mShowErrorAfterAttach = false;
+}
+
+// AOSP Editor.java:1131 — size the balloon to the text (capped at the
+// builder's width by the line measurement itself).
+void Editor::chooseSize(PopupWindow& pop, CharSequence& text, TextView& tv) {
+    const int wid = tv.getPaddingLeft() + tv.getPaddingRight();
+    const int ht = tv.getPaddingTop() + tv.getPaddingBottom();
+
+    const int defaultWidthInPixels = tv.getResources().getDimensionPixelSize(
+            internal::R::dimen::textview_error_popup_default_width);
+    // AOSP: setUseLineSpacingFromFallbacks(tv.isFallbackLineSpacingForStaticLayout())
+    // — the TextView fallback-line-spacing face is not ported; the Builder
+    // default applies (same call shape as Switch's measurement).
+    StaticLayout* l = StaticLayout::Builder::obtain(&text, 0, (int)text.length(),
+            const_cast<TextPaint*>(&tv.getPaint()),   // AOSP getPaint is non-const
+            defaultWidthInPixels)->build();
+
+    float max = 0;
+    for (int i = 0; i < l->getLineCount(); i++) {
+        max = std::max(max, l->getLineWidth(i));
+    }
+
+    // Now set the popup size to be big enough for the text plus the border.
+    pop.setWidth(wid + (int)std::ceil(max));
+    pop.setHeight(ht + l->getHeight());
+    delete l;
+}
+
+// AOSP Editor.java:1143 — TextView.setFrame repositions the balloon.
+void Editor::setFrame() {
+    if (mErrorPopup != nullptr) {
+        TextView* tv = (TextView*)mErrorPopup->getContentView();
+        chooseSize(*mErrorPopup, *mError, *tv);
+        mErrorPopup->update(mTextView, getErrorX(), getErrorY(),
+                mErrorPopup->getWidth(), mErrorPopup->getHeight());
+    }
+}
+
+// AOSP Editor.java:904 — the "25" is the distance between the balloon's
+// point and the right edge of its background.
+int Editor::getErrorX() {
+    const float scale = mTextView->getResources().getDisplayMetrics().density;
+
+    const TextView::Drawables* dr = mTextView->mDrawables;
+
+    const int layoutDirection = mTextView->getLayoutDirection();
+    int errorX;
+    int offset;
+    switch (layoutDirection) {
+        default:
+        case View::LAYOUT_DIRECTION_LTR:
+            offset = -(dr != nullptr ? dr->mDrawableSizeRight : 0) / 2
+                    + (int)(25 * scale + 0.5f);
+            errorX = mTextView->getWidth() - mErrorPopup->getWidth()
+                    - mTextView->getPaddingRight() + offset;
+            break;
+        case View::LAYOUT_DIRECTION_RTL:
+            offset = (dr != nullptr ? dr->mDrawableSizeLeft : 0) / 2
+                    - (int)(25 * scale + 0.5f);
+            errorX = mTextView->getPaddingLeft() + offset;
+            break;
+    }
+    return errorX;
+}
+
+// AOSP Editor.java:927 — the "2" is the distance between the point and the
+// top edge of the background. Compound, not extended: the icon is not
+// clipped when the text height is smaller.
+int Editor::getErrorY() {
+    const float scale = mTextView->getResources().getDisplayMetrics().density;
+
+    const int compoundPaddingTop = mTextView->getCompoundPaddingTop();
+    const int vspace = mTextView->getBottom() - mTextView->getTop()
+            - mTextView->getCompoundPaddingBottom() - compoundPaddingTop;
+
+    const TextView::Drawables* dr = mTextView->mDrawables;
+
+    const int layoutDirection = mTextView->getLayoutDirection();
+    int height;
+    switch (layoutDirection) {
+        default:
+        case View::LAYOUT_DIRECTION_LTR:
+            height = (dr != nullptr ? dr->mDrawableHeightRight : 0);
+            break;
+        case View::LAYOUT_DIRECTION_RTL:
+            height = (dr != nullptr ? dr->mDrawableHeightLeft : 0);
+            break;
+    }
+
+    const int icontop = compoundPaddingTop + (vspace - height) / 2;
+
+    return icontop + height - mTextView->getHeight() - (int)(2 * scale + 0.5f);
 }
 
 void Editor::stopTextActionMode() {
@@ -188,19 +430,47 @@ public:
     enum { SELECTION = 0, INSERTION = 1 };
     explicit TextActionModeCallback(Editor* editor, int mode) {
         const bool hasSelection = (mode == SELECTION) && editor->mTextView->hasSelection();
-        onCreateActionMode = [editor, hasSelection](ActionMode& am, Menu& menu)->bool {
+        // android-36 Editor.java:4745-4749 getCustomCallback: selection rides
+        // the selection callback, insertion the insertion one.
+        const ActionMode::Callback* custom = hasSelection
+                ? &editor->mCustomSelectionActionModeCallback
+                : &editor->mCustomInsertionActionModeCallback;
+        onCreateActionMode = [editor, hasSelection, custom](ActionMode& am, Menu& menu)->bool {
             am.setTitle("");
             am.setSubtitle("");
             am.setTitleOptionalHint(true);
             editor->populateTextActionModeMenu(menu, hasSelection);
+            // android-36 Editor.java:4725-4735: the custom callback may veto;
+            // a veto collapses the selection and dismisses the mode.
+            if (custom->onCreateActionMode) {
+                if (!(custom->onCreateActionMode)(am, menu)) {
+                    Spannable* e = editor->mTextView->getEditableText();
+                    if (e) {
+                        const int selEnd = Selection::getSelectionEnd(e);
+                        Selection::setSelection(e, selEnd);
+                    }
+                    return false;
+                }
+            }
             return true;
         };
-        onPrepareActionMode = [](ActionMode&, Menu&)->bool { return true; };
-        onActionItemClicked = [editor](ActionMode&, MenuItem& item)->bool {
+        // android-36 Editor.java:4808-4813: the custom callback's verdict
+        // replaces the default true.
+        onPrepareActionMode = [custom](ActionMode& am, Menu& menu)->bool {
+            if (custom->onPrepareActionMode) return (custom->onPrepareActionMode)(am, menu);
+            return true;
+        };
+        onActionItemClicked = [editor, custom](ActionMode& am, MenuItem& item)->bool {
+            if (custom->onActionItemClicked && (custom->onActionItemClicked)(am, item)) {
+                return true;
+            }
             return editor->mTextView->onTextContextMenuItem(item.getItemId());
         };
-        onDestroyActionMode = [editor](ActionMode&) {
+        onDestroyActionMode = [editor, custom](ActionMode& am) {
             editor->mTextActionMode = nullptr;
+            // android-36 Editor.java:4862-4864: forward the destroy to the
+            // custom callback BEFORE the selection collapse.
+            if (custom->onDestroyActionMode) (custom->onDestroyActionMode)(am);
             // 收起选区为光标 (对齐 AOSP onDestroyActionMode 的 !mPreserveSelection 分支)
             Spannable* e = editor->mTextView->getEditableText();
             if (e) {
@@ -216,6 +486,11 @@ public:
 
 // 对齐 AOSP Editor.startActionModeInternal (Editor.java:2602)
 bool Editor::startActionModeInternal(int actionMode) {
+    /* Re-enabled (was a product-call suppression from the clipboard-less
+     * era): the text ActionMode now starts for real. The cut/copy/paste
+     * MENU items remain stubs (clipboard unported) — an installed custom
+     * callback sees the full lifecycle regardless, which is what the CTS
+     * key-ladder and SetAndGet families observe. */
     if (mTextActionMode != nullptr) {
         mTextActionMode->invalidate();
         return false;
@@ -237,13 +512,34 @@ void Editor::invalidateTextActionMode() {
     if (mTextActionMode != nullptr) mTextActionMode->invalidate();
 }
 
-// 对齐 AOSP Editor.populateMenuWithItems (Editor.java:4751)。条件 add (不 setVisible)。
+// Mirrors AOSP Editor.populateMenuWithItems (Editor.java:4751): conditional
+// menu.add calls (no setVisible), labels from the framework string pool,
+// alphabetic shortcuts and action-bar placement per item.
 void Editor::populateTextActionModeMenu(Menu& menu, bool /*hasSelection*/) {
-    if (mTextView->canCut()) menu.add(0, R::id::cut,   ORDER_CUT,        "Cut");
-    if (mTextView->canCopy())  menu.add(0, R::id::copy,  ORDER_COPY,       "Copy");
-    if (mTextView->canPaste()) menu.add(0, R::id::paste, ORDER_PASTE,      "Paste");
+    Context* ctx = mTextView->getContext();
+    if (mTextView->canCut())
+        menu.add(0, R::id::cut, ORDER_CUT,
+                 ctx->getString(internal::R::string::cut))
+                ->setAlphabeticShortcut('x')
+                .setShowAsAction(MenuItem::SHOW_AS_ACTION_ALWAYS);
+    if (mTextView->canCopy())
+        menu.add(0, R::id::copy, ORDER_COPY,
+                 ctx->getString(internal::R::string::copy))
+                ->setAlphabeticShortcut('c')
+                .setShowAsAction(MenuItem::SHOW_AS_ACTION_ALWAYS);
+    if (mTextView->canPaste())
+        menu.add(0, R::id::paste, ORDER_PASTE,
+                 ctx->getString(internal::R::string::paste))
+                ->setAlphabeticShortcut('v')
+                .setShowAsAction(MenuItem::SHOW_AS_ACTION_ALWAYS);
+    if (mTextView->canPasteAsPlainText())
+        menu.add(0, R::id::pasteAsPlainText, ORDER_PASTE_AS_PLAIN_TEXT,
+                 ctx->getString(internal::R::string::paste_as_plain_text))
+                ->setShowAsAction(MenuItem::SHOW_AS_ACTION_IF_ROOM);
     if (mTextView->canSelectAllText())
-        menu.add(0, R::id::select_all, ORDER_SELECT_ALL, "Select all");
+        menu.add(0, R::id::select_all, ORDER_SELECT_ALL,
+                 ctx->getString(internal::R::string::selectAll))
+                ->setShowAsAction(MenuItem::SHOW_AS_ACTION_IF_ROOM);
 }
 
 // 对齐 AOSP Editor.onGetContentRect (Editor.java:4886)。简化: 用 selStart/selEnd 的行
@@ -318,6 +614,12 @@ void Editor::replace() {
 //  Lifecycle
 // =====================================================================================
 void Editor::onAttachedToWindow() {
+    // AOSP Editor.java:701 — an error set while detached shows on attach.
+    if (mShowErrorAfterAttach) {
+        showError();
+        mShowErrorAfterAttach = false;
+    }
+
     // Android attaches controller listeners and spell-check helpers here.
     // CDROID does not yet implement those systems. Resume blinking the cursor
     // when the view is reattached, as Android does.
@@ -329,6 +631,11 @@ void Editor::onAttachedToWindow() {
 }
 
 void Editor::onDetachedFromWindow() {
+    // AOSP Editor.java:739 — the balloon does not outlive the attach.
+    if (mError != nullptr) {
+        hideError();
+    }
+
     // Android detaches controllers, hides popups, and cancels pending IME
     // callbacks. CDROID suspends the blink state and hides cursor controllers.
     suspendBlink();
@@ -378,9 +685,22 @@ void Editor::onFocusChanged(bool focused, int /*direction*/, Rect* /*previouslyF
         mFrozenWithFocus = false;
         mSelectionMoved = false;
         mCursorVisible = true;
+        // AOSP Editor.java:1635 — focus shows a pending error.
+        if (mError != nullptr) {
+            showError();
+        }
         resumeBlink();
     } else {
-        mTextView->onEndBatchEdit();
+        // AOSP Editor.java:1641 — focus loss takes the balloon down.
+        if (mError != nullptr) {
+            hideError();
+        }
+        /* AOSP calls the BALANCED mTextView.endBatchEdit() here (Editor.java:
+         * 1645): with no batch open the nesting goes negative and the
+         * onEndBatchEdit hook never fires. The port's raw-hook call fired it
+         * unconditionally — the CTS spy pair caught it (a zero-width layout
+         * clears focus, and the end hook counted an end no begin opened). */
+        mTextView->endBatchEdit();
         hideCursorControllers();
         suspendBlink();
         ensureNoSelectionIfNonSelectable();
@@ -498,10 +818,11 @@ void Editor::adjustInputType(bool password, bool passwordInputType,
 }
 
 void Editor::loadCursorDrawable() {
-    // Android.loadCursorDrawable: lazily fetch the host's cursor drawable once.
-    if (mDrawableForCursor == nullptr) {
-        mDrawableForCursor = mTextView->getTextCursorDrawable();
-    }
+    // Android.loadCursorDrawable: (re)fetch the host's cursor drawable.
+    // Unconditional on purpose: TextView::setTextCursorDrawable frees the
+    // replaced drawable (Java's GC only detaches it), so a null-guarded
+    // cache would alias freed memory; always re-bind the live drawable.
+    mDrawableForCursor = mTextView->getTextCursorDrawable();
 }
 
 Drawable* Editor::getCursorDrawable() const {
@@ -691,19 +1012,192 @@ bool Editor::onKeyDown(int keyCode, KeyEvent& event) {
     return false;
 }
 
+// wchar_t on this platform (glibc/Linux, LSB) is a 32-bit UTF-32 code unit; the
+// old per-element (char16_t) casts truncated astral-plane characters (emoji,
+// CJK Ext-B ...) to their low 16 bits. Encode code points above the BMP as
+// proper surrogate pairs. Lone surrogates cannot occur in UTF-32 input;
+// out-of-range values are dropped.
+static void appendWcsAsU16(std::u16string& out, const std::wstring& text) {
+    for (wchar_t ch : text) {
+        const uint32_t cp = (uint32_t)ch;
+        if (cp <= 0xFFFF) {
+            out.push_back((char16_t)cp);
+        } else if (cp <= 0x10FFFF) {
+            const uint32_t v = cp - 0x10000;
+            out.push_back((char16_t)(0xD800 + (v >> 10)));
+            out.push_back((char16_t)(0xDC00 + (v & 0x3FF)));
+        }
+    }
+}
+
 int Editor::commitText(const std::wstring& text) {
     Editable* editable = mTextView->getEditableText();
     if (editable == nullptr) return 0;
-    // Insert at the caret (replacing any active selection) and advance the caret
-    // past the inserted text.
     std::u16string u16;
-    for (wchar_t ch : text) u16.push_back((char16_t)ch);
-    const int where = insertPosition();
+    appendWcsAsU16(u16, text);
+    /* AOSP InputConnection.commitText: "the composing text is removed and the
+     * given text committed in its place" - a commit while a composing region
+     * is open REPLACES the region (the IME's word/pick commits ride this);
+     * otherwise insert at the caret (replacing any active selection). */
+    int where;
+    int composingLen = 0;
+    /* Composing-cache validation: mComposingSpan/[start,end) describe the
+     * buffer that was live when setComposingText ran. A host setText swap
+     * since then frees that buffer and sweeps the owned span, leaving the
+     * cache pointing at freed memory (AOSP keeps no such cache - composing
+     * is re-discovered through SPAN_COMPOSING flags on the live buffer).
+     * Crash #13 round 2: the swap landed between the last keystroke and
+     * the space commit; removeSpan on the stale pointer faults. */
+    if (mComposingStart >= 0 && mComposingSpan != nullptr
+            && editable->getSpanStart(mComposingSpan) < 0) {
+        LOGW("commitText: composing span %p not on buffer %p (text swapped) - reset",
+             (void*)mComposingSpan, (void*)editable);
+        mComposingSpan = nullptr;
+        mComposingStart = mComposingEnd = -1;
+    }
+    if (mComposingStart >= 0) {
+        composingLen = mComposingEnd - mComposingStart;
+        /* Capture `where` BEFORE the removeSpan/Delete watcher storms: they
+         * can fire the same focus handoff -> IMM finishComposing re-entry as
+         * setComposingText's storms (which resets mComposingStart to -1), and
+         * reading it after the storm would feed that -1 to insert() below. */
+        where = mComposingStart;
+        if (mComposingSpan) { editable->removeSpan(mComposingSpan); mComposingSpan = nullptr; }
+        if (composingLen > 0) editable->Delete(where, mComposingEnd);
+        mComposingStart = mComposingEnd = -1;
+    } else {
+        where = insertPosition();
+    }
+    /* Re-fetch after the removeSpan/Delete watcher storm: a watcher may have
+     * called setText on the host, and the port frees the replaced
+     * CharSequence immediately (Java GC would not) - the cached `editable`
+     * would dangle into the insert below. Editing continues on the buffer
+     * that is live NOW (AOSP semantics: edits land in the current buffer). */
+    if ((editable = mTextView->getEditableText()) == nullptr) return 0;
+    const int lengthBeforeCommit = (int)editable->length();
     editable->insert(where, SpannableStringBuilder(u16));
-    Selection::setSelection(editable, where + (int)u16.size());
+    /* The insert fires the same watcher storm - re-fetch once more before
+     * the trailing cursor math and Selection (same swap hazard). */
+    if ((editable = mTextView->getEditableText()) == nullptr) return (int)u16.size();
+    const int lengthAfterCommit = (int)editable->length();
+    // InputFilters may reject or truncate the IME text; only advance over what
+    // survived (a composing replace also removed composingLen chars first).
+    const int acceptedLength = std::max(0, lengthAfterCommit - lengthBeforeCommit + composingLen);
+    const int cursorPosition = std::min(where + acceptedLength, lengthAfterCommit);
+    Selection::setSelection(editable, cursorPosition);
     makeBlink();
     mTextView->invalidate(true);
     return (int)u16.size();
+}
+
+void Editor::setComposingText(const std::wstring& text) {
+    Editable* editable = mTextView->getEditableText();
+    if (editable == nullptr) return;
+    std::u16string u16;
+    appendWcsAsU16(u16, text);
+    /* Drop the previous span BEFORE any Delete: an owned span intersecting a
+     * deleted range is freed by the container, and a dangling pointer here
+     * would UAF on the next removeSpan. Same composing-cache validation as
+     * commitText: after a host setText swap the cached span (and the
+     * [start,end) interval) describe the freed buffer - reset both instead
+     * of touching the stale pointer. */
+    if (mComposingSpan != nullptr && editable->getSpanStart(mComposingSpan) < 0) {
+        LOGW("setComposingText: composing span %p not on buffer %p (text swapped) - reset",
+             (void*)mComposingSpan, (void*)editable);
+        mComposingSpan = nullptr;
+        mComposingStart = mComposingEnd = -1;
+    }
+    if (mComposingSpan) { editable->removeSpan(mComposingSpan); mComposingSpan = nullptr; }
+    if (mComposingStart < 0) {
+        /* A region that doesn't exist yet replaces the current selection
+         * (insertPosition deletes a real selection - same rule as typing). */
+        mComposingStart = insertPosition();
+        mComposingEnd = mComposingStart;
+    }
+    if (mComposingEnd > mComposingStart)
+        editable->Delete(mComposingStart, mComposingEnd);
+    /* Re-fetch after the Delete watcher storm (a watcher may swap the host
+     * buffer; the port frees the old one immediately) and clamp the region
+     * to it before inserting. */
+    if ((editable = mTextView->getEditableText()) == nullptr) return;
+    /* Re-entrancy guard, Delete-storm variant (same mechanism as the tail
+     * guard below): the Delete above reverts the field to its last VALID
+     * text (e.g. "12x" -> "12"), the watcher re-parses THAT, a field
+     * handoff runs, THIS editor loses focus -> IMM hideSoftInput ->
+     * finishComposingText RE-ENTERS on this same Editor and resets the
+     * composing cache to -1 — while this call sits between its Delete and
+     * insert. Without the guard the -1 flows straight into insert() and
+     * u16string::replace throws ("__pos = -1 > size()"). AOSP cannot
+     * interleave here (its InputConnection is cross-process/async); the
+     * in-process IMM's synchronous focus handoff is port-specific, so every
+     * storm phase must re-validate the cache. */
+    if (mComposingStart < 0) {
+        LOGW("setComposingText: composing cache reset by the Delete storm "
+             "(handoff -> IMM finishComposing) - finalize only");
+        return;
+    }
+    if (mComposingStart > (int)editable->length()) mComposingStart = (int)editable->length();
+    if (mComposingEnd > mComposingStart) mComposingEnd = mComposingStart;
+    if (!u16.empty())
+        editable->insert(mComposingStart, SpannableStringBuilder(u16));
+    mComposingEnd = mComposingStart + (int)u16.size();
+    if (u16.empty()) {
+        /* Backspacing the last composing char: the region is gone from the
+         * field - finalize (bookkeeping only; text was already removed). */
+        mComposingStart = mComposingEnd = -1;
+        return;
+    }
+    /* The insert's own watcher storm can swap the host buffer AGAIN (the
+     * crash-13 family: a watcher calling setText inside afterTextChanged
+     * frees the buffer we just inserted into, mid-call). Re-fetch and clamp
+     * to the live buffer before installing the span - setSpan past the end
+     * throws, and a swallowed insert (superseded by the swap) leaves
+     * nothing to underline anyway. */
+    if ((editable = mTextView->getEditableText()) == nullptr) return;
+    /* Re-entrancy guard (the STEP-907 crash, repro'd via the TimePicker
+     * text-input dialog): the insert's watcher storm can run a watcher's
+     * focus handoff -> requestFocus(next field) -> THIS editor loses focus
+     * -> IMM hideSoftInputFromView -> the IME controller's finishComposing
+     * -> Editor::finishComposingText RE-ENTRANTLY on this same Editor —
+     * which resets mComposingStart/mComposingEnd to -1 while THIS call is
+     * still in flight. The one-way clamps below only LOWER the bounds, so
+     * start=-1/end=0 (-1 + u16.size()) sails through to setSpan and throws
+     * "setSpan starts before 0". AOSP has no cross-call cache (composing
+     * lives in the buffer's SPAN_COMPOSING flags), so this double-entry
+     * window is port-specific; the honest translation of "the composing
+     * was finalized mid-flight" is to stop: the re-entrant finish already
+     * removed any span, there is nothing left to underline. */
+    if (mComposingStart < 0) {
+        LOGW("setComposingText: composing reset re-entrantly mid-call "
+             "(focus handoff -> IMM finishComposing) - finalize only");
+        return;
+    }
+    if (mComposingEnd > (int)editable->length()) mComposingEnd = (int)editable->length();
+    if (mComposingStart > mComposingEnd) mComposingStart = mComposingEnd;
+    mComposingSpan = new UnderlineSpan();
+    editable->setSpan(mComposingSpan, mComposingStart, mComposingEnd,
+                      Spanned::SPAN_EXCLUSIVE_EXCLUSIVE | Spanned::SPAN_COMPOSING);
+    Selection::setSelection(editable, mComposingEnd);
+    makeBlink();
+    mTextView->invalidate(true);
+}
+
+void Editor::finishComposingText() {
+    if (mComposingStart < 0) return;
+    Editable* editable = mTextView->getEditableText();
+    /* Same composing-cache validation as commitText/setComposingText: skip
+     * the stale span after a buffer swap instead of removing freed memory. */
+    if (editable && mComposingSpan) {
+        if (editable->getSpanStart(mComposingSpan) >= 0) {
+            editable->removeSpan(mComposingSpan);
+        } else {
+            LOGW("finishComposingText: composing span %p not on buffer %p (text swapped) - skip",
+                 (void*)mComposingSpan, (void*)editable);
+        }
+    }
+    mComposingSpan = nullptr;
+    mComposingStart = mComposingEnd = -1;
+    mTextView->invalidate(true);
 }
 
 bool Editor::onTouchEvent(MotionEvent& event) {
@@ -741,16 +1235,27 @@ bool Editor::onTouchEvent(MotionEvent& event) {
                 && ((dx * dx + dy * dy) <= (slop * slop));
         mTapCount = inMultiTapWindow ? mTapCount + 1 : 1;
         if (mTapCount > 3) mTapCount = 1;
-        if (mTapCount == 2) {
-            selectCurrentWord();
-        } else if (mTapCount >= 3) {
-            Selection::selectAll(editable());
-        } else {
-            Selection::setSelection(editable(), offset);
+        // editable() is getEditableText() - NOT an Editable when the text
+        // was set as a non-EDITABLE buffer; Selection needs a Spannable or
+        // it walks a null (reviewer 56).
+        Spannable* tapTarget = dynamic_cast<Spannable*>(editable());
+        if (tapTarget != nullptr) {
+            if (mTapCount == 2) {
+                selectCurrentWord();
+            } else if (mTapCount >= 3) {
+                Selection::selectAll(tapTarget);
+            } else {
+                Selection::setSelection(tapTarget, offset);
+            }
         }
         makeBlink();
     } else if (action == MotionEvent::ACTION_MOVE) {
-        Selection::extendSelection(editable(), offset);
+        // Same guard as the tap branch above: editable() is not a Spannable
+        // when the buffer is non-EDITABLE - extendSelection would walk null.
+        Spannable* moveTarget = dynamic_cast<Spannable*>(editable());
+        if (moveTarget != nullptr) {
+            Selection::extendSelection(moveTarget, offset);
+        }
     }
     return true;
 }
@@ -891,7 +1396,13 @@ bool Editor::selectCurrentWord() {
         return false;
     }
     if(needsToSelectAllToSelectWordOrParagraph()){
-        return mTextView->selectAllText();
+        /* The select-all fallback is still a successful "select the text under
+         * the press" - it must open the floating SELECTION menu like the word
+         * branch below does, otherwise a long press on a single-line editor
+         * selects the text yet leaves the menu closed. */
+        if (!mTextView->selectAllText()) return false;
+        startSelectionActionMode();
+        return true;
     }
 
     const int offset = mLastTouchOffset;
@@ -927,10 +1438,17 @@ bool Editor::selectCurrentWord() {
 bool Editor::performLongClick(bool handled) {
     if (handled) return handled;
     if (mTextView->length() <= 0) return handled;
+    /* android-36 Editor.performLongClick + the selection controller's DOWN arm
+     * (Editor.java:1500/:6999): the release that follows a long press must not
+     * be read as a tap - onTouchUpEvent would drop the caret into the selection
+     * the long press just made (collapsing it) and the floating menu would be
+     * dismissed with it. Mark the next ACTION_UP as discardable; TextView's UP
+     * arm consumes the flag (TextView.java:13279-13292). */
     const bool selected = selectCurrentWord();
     if (!selected) {
         startInsertionActionMode();
     }
+    mDiscardNextActionUp = true;
     return handled;
 }
 
@@ -973,15 +1491,29 @@ void Editor::beginBatchEdit() {
     // batch, defers IME updates. CDROID has no InputConnection yet, so just keep
     // the nesting count (faithful skeleton for the future IME pass).
     mBatchEditNesting++;
+    // android-36 Editor.java:1848-1870: the OUTERMOST open fires the host's
+    // public hook (inside the ims!=null branch there — no IMS here; the
+    // callback is the observable the CTS spy pair rides).
+    if (mBatchEditNesting == 1) {
+        mTextView->onBeginBatchEdit();
+    }
 }
 
 void Editor::endBatchEdit() {
-    if (mBatchEditNesting > 0) mBatchEditNesting--;
-    // On the outermost close, Android notifies the IME of the new selection. The
-    // downstream IMM call is a no-op in the in-process model, but issue it so the
-    // edit/batch path mirrors Android and stays live for a future IME pass.
-    if (mBatchEditNesting == 0) {
+    /* AOSP decrements ims.mBatchEditNesting and acts only when it LANDS ON
+     * ZERO — an unbalanced end (focus-loss paths call endBatchEdit
+     * defensively, Editor.java:682 analog) decrements to -1 there and never
+     * fires. The port's old shape fired the hook with NO batch open, which
+     * the CTS spy pair catches immediately. */
+    if (mBatchEditNesting > 0 && --mBatchEditNesting == 0) {
+        // On the outermost close, Android notifies the IME of the new
+        // selection. The downstream IMM call is a no-op in the in-process
+        // model, but issue it so the edit/batch path mirrors Android and
+        // stays live for a future IME pass.
         sendUpdateSelection();
+        // android-36 Editor.java:1872-1895: the outermost close fires the
+        // host's end hook after the IME notification.
+        mTextView->onEndBatchEdit();
     }
 }
 
@@ -995,7 +1527,13 @@ void Editor::prepareCursorControllers() {
     // and cursor visibility.
     const bool enabled = mTextView->getLayout() != nullptr;
     mInsertionControllerEnabled = enabled && isCursorVisible();
-    mSelectionControllerEnabled = enabled && mTextView->canSelectText();
+    /* android-36 Editor.java:1006 gates on TextView.textCanBeSelected(), NOT on
+     * canSelectText(): the latter asks hasSelectionController(), which reads the
+     * very flag being assigned here — the old circular form could never turn the
+     * selection controller on, so canSelectText() stayed false forever, a long
+     * press could not select a word and the floating SELECTION menu never
+     * opened (only the insertion one did). */
+    mSelectionControllerEnabled = enabled && mTextView->textCanBeSelected();
 
     if (!mInsertionControllerEnabled || !mSelectionControllerEnabled) {
         hideCursorControllers();
@@ -1050,6 +1588,13 @@ void Editor::sendUpdateSelection() {
         imm->updateSelection(mTextView, selStart, selEnd, /*candidatesStart*/ -1,
                              /*candidatesEnd*/ -1);
     }
+}
+
+// Android: Editor.java:657 — forgets the undo/redo history through the
+// android.content.UndoManager machinery. CDROID has no undo/redo stack yet
+// (InputConnection domain is out of scope), so the body stays empty for now;
+// the call site in TextView::setText is already wired for a future port.
+void Editor::forgetUndoRedo() {
 }
 
 }  // namespace cdroid

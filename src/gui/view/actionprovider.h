@@ -1,12 +1,13 @@
 #ifndef __ACTION_PROVIDER_H__
 #define __ACTION_PROVIDER_H__
+#include <core/cdroidefs.h>
 #include <functional>
 namespace cdroid{
 class View;
 class Context;
 class MenuItem;
 class SubMenu;
-class ActionProvider {
+class CDROID_PUBLIC_API ActionProvider {
 public:
     /**
      * @hide Internal use only

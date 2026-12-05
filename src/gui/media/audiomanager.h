@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __AUDIO_MANAGER_H__
 #define __AUDIO_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <core/sparsearray.h>
 class RtAudio;
 namespace cdroid{
 class Context;
 class SoundPool;
-class AudioManager{
+class CDROID_PUBLIC_API AudioManager{
 public:
     /* Sound effect identifiers */
     static constexpr int FX_KEY_CLICK = 0;

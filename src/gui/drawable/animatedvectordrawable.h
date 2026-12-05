@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ANIMATED_VECTOR_DRAWABLE_H__
 #define __ANIMATED_VECTOR_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/vectordrawable.h>
 #include <animation/objectanimator.h>
 namespace cdroid{
 
-class AnimatedVectorDrawable: public Drawable, public Animatable2, public Drawable::Callback{
+class CDROID_PUBLIC_API AnimatedVectorDrawable: public Drawable, public Animatable2, public Drawable::Callback{
 public:
     class AnimatedVectorDrawableState;
     // Drawable::Callback (AOSP java:981's anonymous inner class — the drawable IS
@@ -109,7 +110,7 @@ public:
     void clearAnimationCallbacks();
 };
 
-class AnimatedVectorDrawable::AnimatedVectorDrawableState:public ConstantState ,
+class CDROID_PUBLIC_API AnimatedVectorDrawable::AnimatedVectorDrawableState:public ConstantState ,
     public std::enable_shared_from_this<AnimatedVectorDrawableState>{
 private:
     friend AnimatedVectorDrawable;
@@ -131,8 +132,11 @@ private:
     std::vector<PendingAnimator> mPendingAnims;
     /** Fully inflated animators awaiting cloning into an AnimatorSet. */
     // Shared with every state copy (AOSP copies share the same Animator
-    // references and relies on GC); shared_ptr is the no-GC equivalent.
-    std::vector<std::shared_ptr<Animator>> mAnimators;
+    // references and relies on GC). sp is the no-GC equivalent — the deferred
+    // RC Wave 2 knife-2 leg: Animator is LightRefBase now, so the state's
+    // sharing domain rides the same counting system as every other animator
+    // holder (no shared_ptr-over-LightRefBase fork).
+    std::vector<sp<Animator>> mAnimators;
     /** Map of animators to their target object names */
     std::unordered_map<Animator*, std::string> mTargetNameMap;
 public:
@@ -150,7 +154,7 @@ public:
     void inflatePendingAnimators(Resources* res,const Resources::Theme* t);
 };
 
-class AnimatedVectorDrawable::VectorDrawableAnimator {
+class CDROID_PUBLIC_API AnimatedVectorDrawable::VectorDrawableAnimator {
 public:
     virtual ~VectorDrawableAnimator()=default;
     virtual void init(AnimatorSet* set)=0;
@@ -169,7 +173,7 @@ public:
 	virtual void resume()=0;
 };
 
-class AnimatedVectorDrawable::VectorDrawableAnimatorUI:public VectorDrawableAnimator {
+class CDROID_PUBLIC_API AnimatedVectorDrawable::VectorDrawableAnimatorUI:public VectorDrawableAnimator {
 private:
     friend AnimatedVectorDrawable;
     AnimatorSet* mSet = nullptr;
@@ -205,7 +209,7 @@ namespace hwui {
     class PropertyValuesAnimatorSet;
 };
 //It is now unusable in cdroid disable it 
-class AnimatedVectorDrawable::VectorDrawableAnimatorRT:public VectorDrawableAnimator {
+class CDROID_PUBLIC_API AnimatedVectorDrawable::VectorDrawableAnimatorRT:public VectorDrawableAnimator {
 private:
     static constexpr int START_ANIMATION = 1;
     static constexpr int REVERSE_ANIMATION = 2;

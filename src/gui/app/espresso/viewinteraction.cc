@@ -100,13 +100,13 @@ ViewInteraction& ViewInteraction::check(std::shared_ptr<ViewAssertion> viewAsser
 
         View* targetView = nullptr;
         // Java keeps the caught exception alive for the assertion (GC); C++
-        // destroys it at the end of the catch clause, so a copy is held.
+        // destroys it at the end of the catch clause, so a holder is kept.
         std::shared_ptr<NoMatchingViewException> missingViewException;
         try {
             targetView = mViewFinder->getView();
         } catch (NoMatchingViewException& noMatchingViewException) {
             missingViewException = std::make_shared<NoMatchingViewException>(
-                    noMatchingViewException);
+                    std::move(noMatchingViewException));
         }
         viewAssert->check(targetView, missingViewException.get());
     });

@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __GRADIENT_DRAWABLE_H__
 #define __GRADIENT_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <content/typedarray.h>
 //#include <core/path.h>
 namespace cdroid{
 
-class GradientDrawable:public Drawable{
+class CDROID_PUBLIC_API GradientDrawable:public Drawable{
 public:
     enum Orientation {
         /** draw the gradient from the top to the bottom */

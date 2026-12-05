@@ -17,6 +17,8 @@
  *********************************************************************************/
 #ifndef __LAYOUT_INFLATE_H__
 #define __LAYOUT_INFLATE_H__
+#include <core/cdroidefs.h>
+#include <core/classloader.h>   // the unified registry DECLARE_WIDGET rides on
 #include <core/attributeset.h>
 #include <core/context.h>
 #include <content/contextthemewrapper.h>
@@ -26,7 +28,7 @@ namespace cdroid{
 class View;
 class ViewGroup;
 class MenuInflater;
-class LayoutInflater{
+class CDROID_PUBLIC_API LayoutInflater{
 public:
     // AOSP Factory/Factory2.onCreateView declare AttributeSet @NonNull — the
     // inflater chain keeps references; only the widget ctor boundary (nullable
@@ -52,9 +54,13 @@ private:
     Filter mFilter;
     std::unordered_map<std::string,bool>mFilterMap;
     // ContextThemeWrappers created for android:theme tag overrides. AOSP relies
-    // on GC; CDROID views hold a raw Context*, so the inflater (cached per
-    // Context by from()) owns the wrappers for the process lifetime.
+    // on GC; CDROID views hold a raw Context*, so the inflater (per-Context,
+    // freed with its context via Context::getLayoutInflater) owns the wrappers
+    // for the context's lifetime. Deduplicated by (themeResId, parent) — the
+    // parallel vectors index into mThemeContexts.
     std::vector<std::unique_ptr<ContextThemeWrapper>> mThemeContexts;
+    std::vector<int> mThemeContextResIds;
+    std::vector<Context*> mThemeContextParents;
     std::shared_ptr<FactoryMerger> mFactoryMerger;
     bool mFactorySet;
 private:
@@ -65,6 +71,7 @@ private:
     void parseInclude(XmlPullParser&parser, Context*,View*prent,const AttributeSet& attrs);
 protected:
     friend MenuInflater;
+    friend class Context;   // per-Context lazy storage (Context::getLayoutInflater)
     LayoutInflater(Context*ctx);
     View* createViewFromTag(View* parent,const std::string& name, Context* context,const AttributeSet& attrs,bool ignoreThemeAttr);
     void rInflateChildren(XmlPullParser& parser, View* parent,const AttributeSet& attrs,bool finishInflate);
@@ -104,9 +111,9 @@ public:
       * @param attachToRoot Whether the inflated hierarchy should be attached to
       *        the root parameter? If false, root is only used to create the
       *        correct subclass of LayoutParams for the root view in the XML.
-      * @return In Android The root View of the inflated hierarchy. If root was supplied and
-      *         attachToRoot is true, this is root; otherwise it is the root of the inflated XML file.
-      *         In cdroid ,we allways return  the root of the inflated XML file.
+      * @return The root View of the inflated hierarchy. If root was supplied and
+      *         attachToRoot is true, this is root; otherwise it is the root of the
+      *         inflated XML file (AOSP contract, LayoutInflater.java:1506-1510).
       */
     View* inflate(XmlPullParser& parser,ViewGroup* root, bool attachToRoot);
 
@@ -141,7 +148,29 @@ public:
    namespace-qualified names into scope with a using-declaration first.
    Default styles are per-class ctor constants (each widget's 2-arg ctor
    delegates them, AOSP shape), never registration inputs. */
-#define DECLARE_WIDGET(T) static InflaterRegister<T> widget_inflater_##T(#T);
-#define DECLARE_WIDGET2(T,key) static InflaterRegister<T> widget_inflater_##T(key);
+/* DECLARE_WIDGET(T)/DECLARE_WIDGET2(T,key) expand to a ClassRegistrar<T> —
+   the unified ClassLoader registry rides underneath (no second registrar
+   type): raw-factory form, half the per-registration static tax of the old
+   std::function lambda. Signature-compatible with the InflaterRegister
+   expansion; T must be a simple identifier (same as before). */
+/* The IIFE routes through registerInflater — NOT a direct
+   ClassLoader::registerFunction — so the library-FQCN simple-name alias rule
+   (kLibraryPrefixes, PhoneLayoutInflater shorthand) applies to every
+   registration exactly as it did under InflaterRegister. Routing around it
+   dropped the alias for DECLARE_WIDGET2 FQCN keys and deskclock aborted with
+   bad_function_call on <RecyclerView> tags (peer review MUST-FIX, caught by a
+   live run the 426-case gate never reached). */
+#define DECLARE_WIDGET(T) \
+    static const bool widget_inflater_##T##_registered = [](){ \
+        cdroid::LayoutInflater::registerInflater(#T, \
+            [](cdroid::Context* c, const cdroid::AttributeSet& a) -> cdroid::View* { \
+                return new T(c, &a); }); \
+        return true; }();
+#define DECLARE_WIDGET2(T,key) \
+    static const bool widget_inflater_##T##_registered = [](){ \
+        cdroid::LayoutInflater::registerInflater(key, \
+            [](cdroid::Context* c, const cdroid::AttributeSet& a) -> cdroid::View* { \
+                return new T(c, &a); }); \
+        return true; }();
 }//endof namespace
 #endif

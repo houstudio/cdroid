@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CONTEXTIMPL_H__
 #define __CONTEXTIMPL_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <string>
 #include <memory>
@@ -33,9 +34,20 @@ class AssetManager2;   // androidfw/assetmanager2.h
 // plus the string-key asset/image access built on them. App (the Application
 // role) derives from this instead of Context directly; AOSP's Application is a
 // stateless ContextWrapper around a ContextImpl.
-class ContextImpl:public Context{
+class CDROID_PUBLIC_API ContextImpl:public Context{
 protected:
-    std::unordered_map<std::string, struct zip*> mResources;
+    /* Pak registry: one record per archive (owns the handle + its names). */
+    struct PakRecord {
+        std::string primaryName;
+        std::vector<std::string> aliases;
+        struct zip* pak = nullptr;
+        ~PakRecord();
+    };
+    std::vector<std::unique_ptr<PakRecord>> mPaks;
+    std::unordered_map<std::string, PakRecord*> mResources;
+    void registerPak(const std::string& key, struct zip* pak);
+    void aliasPak(const std::string& existingKey, const std::string& alias);
+    void clearPaks();
     // The arsc table engine (AM2). App owns the cdroid::AssetManager that owns
     // it; ContextImpl reaches it through the virtual below (null = no arsc
     // loaded yet), keeping androidfw types out of this header.

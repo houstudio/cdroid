@@ -230,10 +230,27 @@ bool SupplicantClient::openConnections() {
 
 void SupplicantClient::closeConnections() {
     /* The monitor thread may be inside select/recv on mMonitor outside
-     * mCtrlMutex; wait for it to release the handle before freeing it. */
+     * mCtrlMutex; wait for it to release the handle before freeing it.
+     * BOUNDED: the monitor loop releases and immediately re-claims every
+     * MONITOR_POLL_MS window (rc==0 timeout path), and against that hot cycle
+     * the idle cv can starve indefinitely — the 2026-09-24 prefdemo
+     * --auto-test deadlock family (daemon death -> "STATUS" fails ->
+     * closeConnections waits forever while the monitor re-claims). After the
+     * grace period force the pending select/recv to fail with shutdown() on
+     * the monitor socket (all closeConnections callers hold mCtrlMutex, so the
+     * monitor's own failure-path close is serialized behind this one and no
+     * double-close can happen); then wait once more — the loop releases and
+     * the teardown proceeds. */
     {
         std::unique_lock<std::mutex> useLock(mMonitorUseMutex);
-        mMonitorIdleCv.wait(useLock, [this] { return !mMonitorInUse; });
+        if (!mMonitorIdleCv.wait_for(useLock, std::chrono::milliseconds(500),
+                                     [this] { return !mMonitorInUse; })
+                && mMonitor) {
+            const int fd = wpa_ctrl_get_fd(mMonitor);
+            if (fd >= 0) shutdown(fd, SHUT_RDWR);
+            mMonitorIdleCv.wait_for(useLock, std::chrono::milliseconds(500),
+                                    [this] { return !mMonitorInUse; });
+        }
     }
     /* mMonitor is detached before close, like wpa_cli does. */
     if (mMonitor) {

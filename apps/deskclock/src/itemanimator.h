@@ -25,7 +25,7 @@ public:
                                       RecyclerView::ViewHolder& newHolder,
                                       int64_t duration) = 0;
 
-    virtual Animator* onAnimateChange(std::vector<Object*>* payloads,
+    virtual Animator* onAnimateChange(std::vector<void*>* payloads,
                                       int fromLeft, int fromTop, int fromRight, int fromBottom,
                                       int64_t duration) = 0;
 };
@@ -35,7 +35,7 @@ private:
     /** ItemHolderInfo that carries the change payloads (in-place animations). */
     class PayloadItemHolderInfo : public ItemHolderInfo {
     public:
-        std::vector<Object*> payloads;
+        std::vector<void*> payloads;
     };
 
     std::vector<Animator*> mAddAnimatorsList;
@@ -68,10 +68,10 @@ public:
 
     ItemHolderInfo* recordPreLayoutInformation(RecyclerView::State& state,
             RecyclerView::ViewHolder& viewHolder, int changeFlags,
-            std::vector<Object*>& payloads) override;
+            std::vector<void*>& payloads) override;
     ItemHolderInfo* obtainHolderInfo() override;
     bool canReuseUpdatedViewHolder(RecyclerView::ViewHolder& viewHolder,
-                                   std::vector<Object*>& payloads) override;
+                                   std::vector<void*>& payloads) override;
 
 private:
     void dispatchFinishedWhenDone();

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Greek letter layout, flattened from AOSP LatinIME
+     java/res/xml/rows_greek.xml + rowkeys_greek1/rowkeys_greek2/
+     rowkeys_greek3 (android-16.0.0_r1) into CDROID's single-file
+     Keyboard XML, following russian.xml. Rows: ;ςερτυθιοπ (the leading
+     semicolon key is AOSP's, moreKeys :,· behind its digit) /
+     ασδφγηξκλ (5%p stagger indent, AOSP keyXPos expressed as the
+     first key's horizontalGap, same mechanism as qwerty/qwertz row 2)
+     / ζχψωβνμ. Row 1 carries AOSP's explicit digit hints (ς→2 … π→0)
+     with digit long-press popups; the vowel popups carry AOSP's full
+     polytonic sets (ά ὰ ᾶ ἀ … — monotonics first, % where AOSP puts
+     it). Row 2-3 follow the house hint rule for keyless accents
+     (ά ή ώ); ς needs none - it IS a dedicated key. Known deviations
+     from the AOSP per-shift sets (single static layout): the ';'
+     label stays ';' in shift (':' rides its popup) and shift+long-
+     press upcases the monotonics via the onLongPress convergence
+     (ά submits Ά). Geometry: rows 1-3 as AOSP (10x10 / 5+9x10 /
+     15+7x10+15), bottom row shared. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="10%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- ';' — AOSP's leading key (shifted ':'), long-press : · (U+00B7). -->
+        <Key android:codes="59" android:keyLabel=";" android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1:·" android:keyEdgeFlags="left"/>
+        <!-- U+03C2 ς GREEK SMALL LETTER FINAL SIGMA — its own dedicated key. -->
+        <Key android:codes="962" android:keyLabel="ς" android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2"/>
+        <!-- U+03B5 ε GREEK SMALL LETTER EPSILON. -->
+        <Key android:codes="949" android:keyLabel="ε" android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3έ%ὲἐἑἔἕἒἓ"/>
+        <!-- U+03C1 ρ GREEK SMALL LETTER RHO. -->
+        <Key android:codes="961" android:keyLabel="ρ" android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4%ῥ"/>
+        <!-- U+03C4 τ GREEK SMALL LETTER TAU. -->
+        <Key android:codes="964" android:keyLabel="τ" android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5"/>
+        <!-- U+03C5 υ GREEK SMALL LETTER UPSILON. -->
+        <Key android:codes="965" android:keyLabel="υ" android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6ύ%ϋΰὺῦὐὑὔὕὒὓὖὗῢῧ"/>
+        <!-- U+03B8 θ GREEK SMALL LETTER THETA. -->
+        <Key android:codes="952" android:keyLabel="θ" android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7"/>
+        <!-- U+03B9 ι GREEK SMALL LETTER IOTA. -->
+        <Key android:codes="953" android:keyLabel="ι" android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8ί%ϊΐὶῖἰἱἴἵἲἳἶἷῒῗ"/>
+        <!-- U+03BF ο GREEK SMALL LETTER OMICRON. -->
+        <Key android:codes="959" android:keyLabel="ο" android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9ό%ὸὀὁὄὅὂὃ"/>
+        <!-- U+03C0 π GREEK SMALL LETTER PI. -->
+        <Key android:codes="960" android:keyLabel="π" android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+03B1 α GREEK SMALL LETTER ALPHA — house hint: ά (keyless). -->
+        <Key android:codes="945" android:keyLabel="α" android:keyHintLabel="ά"
+                android:horizontalGap="5%p"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="άὰᾶἀἁἄἅἂἃἆἇᾳᾴᾲᾷᾀᾁᾄᾅᾂᾃᾆᾇ"
+                android:keyEdgeFlags="left"/>
+        <!-- U+03C3 σ GREEK SMALL LETTER SIGMA (final ς has its own key). -->
+        <Key android:codes="963" android:keyLabel="σ"/>
+        <!-- U+03B4 δ GREEK SMALL LETTER DELTA. -->
+        <Key android:codes="948" android:keyLabel="δ"/>
+        <!-- U+03C6 φ GREEK SMALL LETTER PHI. -->
+        <Key android:codes="966" android:keyLabel="φ"/>
+        <!-- U+03B3 γ GREEK SMALL LETTER GAMMA. -->
+        <Key android:codes="947" android:keyLabel="γ"/>
+        <!-- U+03B7 η GREEK SMALL LETTER ETA — house hint: ή (keyless). -->
+        <Key android:codes="951" android:keyLabel="η" android:keyHintLabel="ή"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ήὴῆἠἡἤἥἢἣἦἧῃῄῂῇᾐᾑᾔᾕᾒᾓᾖᾗ"/>
+        <!-- U+03BE ξ GREEK SMALL LETTER XI. -->
+        <Key android:codes="958" android:keyLabel="ξ"/>
+        <!-- U+03BA κ GREEK SMALL LETTER KAPPA. -->
+        <Key android:codes="954" android:keyLabel="κ"/>
+        <!-- U+03BB λ GREEK SMALL LETTER LAMDA. -->
+        <Key android:codes="955" android:keyLabel="λ" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="15%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+03B6 ζ GREEK SMALL LETTER ZETA. -->
+        <Key android:codes="950" android:keyLabel="ζ"/>
+        <!-- U+03C7 χ GREEK SMALL LETTER CHI. -->
+        <Key android:codes="967" android:keyLabel="χ"/>
+        <!-- U+03C8 ψ GREEK SMALL LETTER PSI. -->
+        <Key android:codes="968" android:keyLabel="ψ"/>
+        <!-- U+03C9 ω GREEK SMALL LETTER OMEGA — house hint: ώ (keyless). -->
+        <Key android:codes="969" android:keyLabel="ω" android:keyHintLabel="ώ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ώὼῶὠὡὤὥὢὣὦὧῳῴῲῷᾠᾡᾤᾥᾢᾣᾦᾧ"/>
+        <!-- U+03B2 β GREEK SMALL LETTER BETA. -->
+        <Key android:codes="946" android:keyLabel="β"/>
+        <!-- U+03BD ν GREEK SMALL LETTER NU. -->
+        <Key android:codes="957" android:keyLabel="ν"/>
+        <!-- U+03BC μ GREEK SMALL LETTER MU. -->
+        <Key android:codes="956" android:keyLabel="μ"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="15%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

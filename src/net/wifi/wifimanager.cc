@@ -1,5 +1,18 @@
-/* Port of android.net.wifi.WifiManager (android-36), wpa_ctrl backed. */
+/* Port of android.net.wifi.WifiManager (android-36), wpa_ctrl backed on
+ * Linux, framework WifiManager through the JNI translator on Android. */
 #include <wifi/wifimanager.h>
+
+/* fprintf shim (SupplicantClient's own logging face): keeps the Linux
+ * backend free of a cdlog dependency for these two radio diagnostics. */
+#define WIFI_LOGI(...) do { fprintf(stdout, "WifiManager: " __VA_ARGS__); fprintf(stdout, "\n"); } while (0)
+
+#ifdef __ANDROID__
+#include <wifi/wifijni.h>   /* the transport seam's Android half */
+#else
+#include <core/looper.h>    /* default EventDispatcher: the main Looper */
+#include <core/handler.h>
+#include <wifi/nl80211radio.h>   /* rtnetlink IFF_UP behind setWifiEnabled */
+#endif
 
 #include <ifaddrs.h>
 #include <netinet/in.h>
@@ -12,6 +25,7 @@
 #include <wifi/softapconfigstore.h>
 
 #include <algorithm>
+#include <thread>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -57,6 +71,41 @@ WifiManager& WifiManager::getInstance() {
     return instance;
 }
 
+/* [AOSP executor default] Bind notifications to the cdroid main Looper via
+ * ONE persistent Handler. Persistence is load-bearing twice over:
+ *  - ~Handler purges the Handler's own queued messages, so a temporary
+ *    Handler(looper).post(...) would REMOVE the notification before the
+ *    looper drains it (every callback silently dropped);
+ *  - per-call Handler construction would also mutate Looper::mHandlers
+ *    (addHandler/removeHandler, unlocked) from the monitor/RSSI/DHCP/worker
+ *    threads while the main thread walks the list — the crash family.
+ * A persistent Handler additionally survives the exit window: ~Looper
+ * nulls its mLooper/mQueue via onLooperDestroyed, so the singleton's late
+ * destruction is a no-op.
+ * Called from the ctor (first touch is the main thread after App bootstrap
+ * in every consumer) and re-checked lazily by runOnEventThread for the
+ * pre-bootstrap first-touch case. */
+void WifiManager::installDefaultDispatcherIfNeeded() {
+#ifndef __ANDROID__
+    std::lock_guard<std::mutex> lock(mDispatcherMutex);
+    if (mEventDispatcher || !mDispatchLooperBound) {
+        if (mEventDispatcher) return;
+    }
+    if (Looper* looper = Looper::getMainLooper()) {
+        mDispatchLooperBound = true;
+        /* Create the Handler HERE, under the dispatcher mutex and exactly
+         * once: the lambda runs on arbitrary transport threads, and its
+         * old lazy `if (!mDispatchHandler) reset(...)` was an unsynchronized
+         * two-thread first-event race. After this point the pointer is
+         * immutable, so the lockless post below is safe. */
+        mDispatchHandler.reset(new Handler(looper));
+        mEventDispatcher = [this](std::function<void()> runnable) {
+            mDispatchHandler->post(std::move(runnable));
+        };
+    }
+#endif
+}
+
 WifiManager::WifiManager() {
     /* Transport event slots (EventSet + lambdas — value semantics, no
      * listener objects to own). */
@@ -76,6 +125,26 @@ WifiManager::WifiManager() {
     hostapdEvents.onHostapdDisconnected = [this]() { onHostapdDisconnected(); };
     hostapdEvents.onHostapdReconnected = [this]() { onHostapdReconnected(); };
     mHostapd.setEventCallback(hostapdEvents);
+
+    /* Route BOTH transports' raw events through the manager's event seam
+     * (runOnEventThread). Without this forward the clients dispatch inline
+     * on their monitor threads: a handler that stops/joins (e.g. DHCP
+     * teardown on DISCONNECTED) stalls the event pump, and a busy DGRAM
+     * queue can drop a CONNECTED — the very event that arms DHCP. The
+     * seam resolves the app dispatcher at call time, so a later
+     * setEventDispatcher() needs no re-forward. */
+    auto viaEventSeam = [this](std::function<void()> runnable) {
+        runOnEventThread(std::move(runnable));
+    };
+    mClient.setDispatcher(viaEventSeam);
+    mHostapd.setDispatcher(viaEventSeam);
+#ifdef __ANDROID__
+    /* No rtnetlink/nl80211 from the app sandbox: a "successful" monitor
+     * socket would churn JNI refreshes on every interface flap with no
+     * data behind them, and the radio dump re-pays a socket failure on
+     * every getScanResults — the framework broadcasts are the only live
+     * event source there. */
+#else
     /* Address events drive the COMPLETED -> (has IP) CONNECTED promotion
      * the way AOSP's IpClient callback does. */
     mAddressMonitor = NetworkEventMonitor::create();
@@ -86,9 +155,45 @@ WifiManager::WifiManager() {
     /* radio data plane (nl80211 dump): scan source of record, like the
      * AOSP wifi HAL; on-demand, no thread. */
     mRadioData = WifiRadioData::create();
+#endif
+    installDefaultDispatcherIfNeeded();
+    mAsyncWorker = std::thread([this]() {
+        std::function<void()> body;
+        for (;;) {
+            {
+                std::unique_lock<std::mutex> lock(mAsyncQueueMutex);
+                mAsyncQueueCond.wait(lock, [this] {
+                    return mAsyncStop || !mAsyncQueue.empty();
+                });
+                if (mAsyncStop && mAsyncQueue.empty()) return;
+                body = std::move(mAsyncQueue.front());
+                mAsyncQueue.pop_front();
+            }
+            body();
+        }
+    });
 }
 
 WifiManager::~WifiManager() {
+#ifndef __ANDROID__
+    /* FIFO worker first: join before any member it may touch dies. Pending
+     * operations at shutdown are dropped (listeners of a dying process have
+     * no meaningful delivery target — AOSP drops the same way). */
+    {
+        std::lock_guard<std::mutex> lock(mAsyncQueueMutex);
+        mAsyncStop = true;
+    }
+    mAsyncQueueCond.notify_all();
+    if (mAsyncWorker.joinable()) mAsyncWorker.join();
+    /* The empty-scan recovery chain (single slot): abort + join before any
+     * member it touches dies. The latch release is the chain's last act, so
+     * a joinable worker here always terminates within one 50 ms slice. */
+    mScanRecoveryStop.store(true);
+    if (mScanRecoveryWorker.joinable()) mScanRecoveryWorker.join();
+#endif
+#ifdef __ANDROID__
+    WifiJniBackend::shutdown();   /* drop the receivers before anything dies */
+#endif
     /* The process owns the Soft AP it started (module phase: WifiManager IS
      * the WifiService) — teardown order: AP daemons (hostapd + dnsmasq +
      * address), then the STA side. Without this hostapd outlives the
@@ -123,50 +228,184 @@ WifiManager::~WifiManager() {
 }
 
 bool WifiManager::initialize(const std::string& ctrlPath) {
+#ifdef __ANDROID__
+    /* No wpa_supplicant is reachable from an app (SELinux + libcutils
+     * sockets are system-only): the framework's WifiManager IS the
+     * stack, reached through the JNI translator. State/scan/network
+     * events arrive as broadcasts and drive the same private handlers
+     * the supplicant monitor does. */
+    return WifiJniBackend::bind(this);
+#else
+    (void)ctrlPath;
+#endif
     if (mClient.isConnected()) {
         /* Re-bind path (fragment recreation): the cached state is only as
          * fresh as the last event — re-seed once so the caller's first
-         * getWifiState()/isWifiEnabled() is not a stale UNKNOWN. */
+         * getWifiState()/isWifiEnabled() is not a stale UNKNOWN. The store
+         * sync also re-runs: it no-ops once the daemon holds networks, and
+         * setWifiEnabled()'s toggle path arrives HERE (the client connected
+         * at app start) — the boot-started daemon with its empty read-only
+         * /etc conf gets its networks exactly here. */
+        if (interfaceName().empty()) resolveInterfaceName(mClient.ctrlPath());
+        syncConfiguredNetworksFromStore();
         refreshWifiStateFromSupplicant();
         return true;
     }
     mClient.setCtrlPath(ctrlPath);
     const bool ok = mClient.connect();
     if (ok) {
-        /* "/var/run/wpa_supplicant/wlan0" -> "wlan0" normally, but the
-         * global socket ("/var/run/wpa_supplicant") would yield the daemon
-         * directory name: ask INTERFACES what the daemon actually serves
-         * and fall back to the path basename. */
-        const size_t slash = ctrlPath.find_last_of('/');
-        const std::string base = (slash == std::string::npos)
-                ? ctrlPath : ctrlPath.substr(slash + 1);
-        std::string iface = base;
-        const std::string listed = mClient.request("INTERFACES");
-        std::vector<std::string> names;
-        size_t pos = 0;
-        while (pos < listed.size()) {
-            const size_t nl = listed.find('\n', pos);
-            std::string name = listed.substr(pos, nl == std::string::npos
-                    ? std::string::npos : nl - pos);
-            while (!name.empty() && (name.back() == '\r' || name.back() == ' '))
-                name.pop_back();
-            if (!name.empty()) names.push_back(name);
-            if (nl == std::string::npos) break;
-            pos = nl + 1;
-        }
-        if (!names.empty()) {
-            iface = names[0];
-            for (const std::string& n : names)   /* a per-if socket keeps its own name */
-                if (n == base) { iface = base; break; }
-        }
-        {
-            std::lock_guard<std::mutex> lock(mStateMutex);
-            mIfaceName = iface;
-        }
+        resolveInterfaceName(ctrlPath);
+        syncConfiguredNetworksFromStore();
         refreshWifiStateFromSupplicant();
         seedDhcpFromCurrentState();
     }
     return ok;
+}
+
+void WifiManager::resolveInterfaceName(const std::string& ctrlPath) {
+    /* "/var/run/wpa_supplicant/wlan0" -> "wlan0" normally, but the global
+     * socket ("/var/run/wpa_supplicant") would yield the daemon directory
+     * name: ask INTERFACES what the daemon actually serves and fall back to
+     * the path basename. Extracted from the first-connect path so the
+     * already-connected fast path can resolve too — a process whose FIRST
+     * connect failed (daemon absent at startup, later revived by the
+     * monitor's backoff) used to keep mIfaceName empty forever, and every
+     * iface-keyed operation (setWifiEnabled fallback aside: DHCP arming,
+     * interface-down) silently no-opped. */
+    const size_t slash = ctrlPath.find_last_of('/');
+    const std::string base = (slash == std::string::npos)
+            ? ctrlPath : ctrlPath.substr(slash + 1);
+    std::string iface = base;
+    const std::string listed = transportRequest("INTERFACES");
+    std::vector<std::string> names;
+    size_t pos = 0;
+    while (pos < listed.size()) {
+        const size_t nl = listed.find('\n', pos);
+        std::string name = listed.substr(pos, nl == std::string::npos
+                ? std::string::npos : nl - pos);
+        while (!name.empty() && (name.back() == '\r' || name.back() == ' '))
+            name.pop_back();
+        if (!name.empty()) names.push_back(name);
+        if (nl == std::string::npos) break;
+        pos = nl + 1;
+    }
+    if (!names.empty()) {
+        iface = names[0];
+        for (const std::string& n : names)   /* a per-if socket keeps its own name */
+            if (n == base) { iface = base; break; }
+    }
+    std::lock_guard<std::mutex> lock(mStateMutex);
+    mIfaceName = iface;
+}
+
+void WifiManager::syncConfiguredNetworksFromStore() {
+    /* AOSP's WifiConfigManager: the framework store in /data is the source
+     * of truth and it PROGRAMS the supplicant over the HAL at every boot —
+     * the daemon's own -c file is not authoritative (on the SSD2351 image
+     * a boot script starts wpa_supplicant with the read-only empty
+     * /etc/wpa_supplicant/wpa_supplicant.conf, so saved networks would
+     * never come back unless the framework pushes them). When the live
+     * daemon knows no networks but our durable store has some, add them. */
+    const char* dataDir = getenv("CDROID_DATA_DIR");
+    if (dataDir == nullptr || *dataDir == '\0') return;
+    const std::string iface = interfaceName();
+    if (iface.empty()) return;
+    const std::string conf = std::string(dataDir) + "/wpa/wpa_supplicant-"
+            + iface + ".conf";
+
+    /* Parse the network blocks of our wpa-conf-format store. */
+    struct SavedNetwork { std::string ssid, psk; };
+    std::vector<SavedNetwork> saved;
+    {
+        FILE* f = fopen(conf.c_str(), "r");
+        if (f == nullptr) return;
+        char line[512];
+        SavedNetwork cur;
+        bool inBlock = false;
+        while (fgets(line, sizeof(line), f) != nullptr) {
+            std::string s(line);
+            /* Trim BOTH ends: wpa-conf network blocks are conventionally
+             * indented ("  ssid=...") and the leading spaces broke the key
+             * match here (field-found on the board). */
+            const char* ws = " \t\r\n";
+            const size_t start = s.find_first_not_of(ws);
+            if (start == std::string::npos) continue;
+            const size_t end = s.find_last_not_of(ws);
+            s = s.substr(start, end - start + 1);
+            if (s.rfind("network={", 0) == 0) {
+                inBlock = true;
+                cur = SavedNetwork();
+                continue;
+            }
+            if (inBlock && s.find('}') != std::string::npos) {
+                if (!cur.ssid.empty()) saved.push_back(cur);
+                inBlock = false;
+                continue;
+            }
+            if (!inBlock) continue;
+            const size_t eq = s.find('=');
+            if (eq == std::string::npos) continue;
+            const std::string key = s.substr(0, eq);
+            std::string val = s.substr(eq + 1);
+            if (!val.empty() && val.front() == '"' && val.back() == '"')
+                val = val.substr(1, val.size() - 2);
+            /* The daemon saves non-ASCII values printf_encode'd (a UTF-8
+             * ssid lands in the conf as "\xe8\xbd\xaf..."): decode, or the
+             * escaped text round-trips verbatim into SET_NETWORK below and
+             * programs a network literally named after the escapes. */
+            if (key == "ssid") cur.ssid = WpaResponseParser::decodeEscaped(val);
+            else if (key == "psk") cur.psk = val;
+        }
+        fclose(f);
+    }
+    if (saved.empty()) return;
+
+    /* LIST_NETWORKS: only program an empty daemon — a configured one is
+     * either already managed or freshly user-set; never clobber it. The
+     * reply prints its "network id / ssid / ..." HEADER even when zero
+     * networks exist (exactly the boot daemon's state on the board), so
+     * the test is the presence of a DATA row: a line starting with a
+     * digit. */
+    const std::string listed = transportRequest("LIST_NETWORKS");
+    {
+        size_t pos = 0;
+        while (pos < listed.size()) {
+            const size_t nl = listed.find('\n', pos);
+            std::string row = listed.substr(pos, nl == std::string::npos
+                    ? std::string::npos : nl - pos);
+            const size_t first = row.find_first_not_of(" \t\r");
+            if (first != std::string::npos && isdigit((unsigned char)row[first])) {
+                return;   /* data row present: the daemon is configured */
+            }
+            if (nl == std::string::npos) break;
+            pos = nl + 1;
+        }
+    }
+
+    for (const SavedNetwork& n : saved) {
+        /* ADD_NETWORK replies with the allocated id ("0", "1", ...). */
+        const std::string reply = transportRequest("ADD_NETWORK");
+        std::string id = reply;
+        while (!id.empty() && (id.back() == '\n' || id.back() == '\r')) id.pop_back();
+        if (id.empty() || id.find_first_not_of("0123456789") != std::string::npos) {
+            WIFI_LOGI("sync networks: ADD_NETWORK rejected: '%s'", reply.c_str());
+            break;
+        }
+        const bool ssidOk = requestOk(("SET_NETWORK " + id + " ssid \""
+                + n.ssid + "\"").c_str());
+        const bool pskOk = n.psk.empty()
+                || requestOk(("SET_NETWORK " + id + " psk \"" + n.psk + "\"").c_str());
+        if (ssidOk && pskOk) {
+            requestOk(("ENABLE_NETWORK " + id).c_str());
+            WIFI_LOGI("sync networks: programmed id %s ssid %.32s",
+                      id.c_str(), n.ssid.c_str());
+        } else {
+            requestOk(("REMOVE_NETWORK " + id).c_str());
+        }
+    }
+    /* Persist into the daemon's own config as well: a no-op FAIL when its
+     * conf is the read-only /etc one, a real save when it runs our store. */
+    requestOk("SAVE_CONFIG");
 }
 
 std::string WifiManager::interfaceName() const {
@@ -207,7 +446,7 @@ void WifiManager::refreshWifiStateFromSupplicant() {
     /* The ctrl iface has no radio state: map the supplicant's view —
      * through the shared STATUS parser (a raw substring probe would fire
      * on an SSID that happens to contain the state text). */
-    const std::string status = mClient.request("STATUS");
+    const std::string status = transportRequest("STATUS");
     if (status.empty()) return;
     WifiInfo probe;
     WpaResponseParser::applyStatus(probe, status);
@@ -219,16 +458,132 @@ bool WifiManager::isWifiEnabled() {
     return getWifiState() == WIFI_STATE_ENABLED;
 }
 
+#ifndef __ANDROID__
+/* AOSP splits supplicant startup in two: init.rc declares the service and
+ * WifiService requests it when Wi-Fi is enabled (ctl.start wpa_supplicant).
+ * CDROID boards ship no init half, so this is the WifiService half carrying
+ * the whole job: when the control socket is absent but the wireless
+ * interface exists, launch the daemon and wait for its socket. Desktop
+ * hosts without a wireless interface skip this entirely. */
+bool WifiManager::launchSupplicantIfNeeded(const std::string& iface) {
+    const std::string& ctrlPath = mClient.ctrlPath();
+    if (iface.empty()) return false;
+    if (access(("/sys/class/net/" + iface).c_str(), F_OK) != 0) {
+        WIFI_LOGI("supplicant launch skipped: no interface %s", iface.c_str());
+        return false;
+    }
+    if (access(ctrlPath.c_str(), F_OK) == 0) return true; /* already served */
+
+    const size_t slash = ctrlPath.find_last_of('/');
+    const std::string ctrlDir = (slash == std::string::npos)
+            ? std::string("/var/run/wpa_supplicant") : ctrlPath.substr(0, slash);
+    /* AOSP's WifiConfigStore owns its networks in the framework's persistent
+     * /data — the integrator's /etc file is at most a seed. Same shape here:
+     * prefer our own durable store under CDROID_DATA_DIR (on images where
+     * /etc is read-only and /tmp is tmpfs — the SSD2351 layout — an /etc or
+     * /tmp conf would forget every saved network at reboot); seed it from the
+     * integrator's file when present so shipped networks carry over. */
+    const char* dataDir = getenv("CDROID_DATA_DIR");
+    std::string conf;
+    std::string seed;
+    for (const char* candidate :
+            {"/etc/wpa_supplicant.conf", "/etc/wpa_supplicant/wpa_supplicant.conf"}) {
+        if (access(candidate, F_OK) == 0) { seed = candidate; break; }
+    }
+    if (dataDir != nullptr && *dataDir != '\0') {
+        conf = std::string(dataDir) + "/wpa/wpa_supplicant-" + iface + ".conf";
+    } else if (!seed.empty() && access(seed.c_str(), W_OK) == 0) {
+        /* No framework data dir: a writable integrator config wins — it can
+         * persist across reboots itself. */
+        conf = seed;
+    } else {
+        conf = "/tmp/cdnet-wpa-" + iface + ".conf";  /* volatile last resort */
+    }
+    if (access(conf.c_str(), F_OK) != 0) {
+        /* Bootstrap the store (first launch): copy the integrator's seed
+         * verbatim — shipped networks and its ctrl_interface survive — and
+         * make sure SAVE_CONFIG is allowed to write the copy back. */
+        char mkdirCmd[512];
+        const size_t confSlash = conf.find_last_of('/');
+        if (confSlash != std::string::npos) {
+            snprintf(mkdirCmd, sizeof(mkdirCmd), "mkdir -p %.*s",
+                     (int)confSlash, conf.c_str());
+            if (system(mkdirCmd) != 0) {
+                WIFI_LOGI("supplicant bootstrap: mkdir failed: %s", mkdirCmd);
+            }
+        }
+        FILE* out = fopen(conf.c_str(), "w");
+        if (out == nullptr) {
+            WIFI_LOGI("supplicant bootstrap: cannot write %s", conf.c_str());
+            return false;
+        }
+        bool hasUpdateConfig = false;
+        if (!seed.empty()) {
+            FILE* in = fopen(seed.c_str(), "r");
+            if (in != nullptr) {
+                char line[256];
+                while (fgets(line, sizeof(line), in) != nullptr) {
+                    if (strncmp(line, "update_config=", 14) == 0) {
+                        hasUpdateConfig = true;
+                    }
+                    fputs(line, out);
+                }
+                fclose(in);
+            }
+        } else {
+            fprintf(out, "ctrl_interface=%s\n", ctrlDir.c_str());
+        }
+        if (!hasUpdateConfig) {
+            fprintf(out, "\nupdate_config=1\n");
+        }
+        fclose(out);
+    }
+    const std::string cmd = "wpa_supplicant -B -i " + iface + " -c " + conf;
+    const int rc = system(cmd.c_str());
+    if (rc != 0) {
+        WIFI_LOGI("supplicant launch failed rc=%d: %s", rc, cmd.c_str());
+        return false;
+    }
+    /* -B daemonizes quickly; the socket lands within a moment. */
+    for (int i = 0; i < 20 && access(ctrlPath.c_str(), F_OK) != 0; i++) {
+        usleep(100 * 1000);
+    }
+    return access(ctrlPath.c_str(), F_OK) == 0;
+}
+#endif
+
 bool WifiManager::setWifiEnabled(bool enabled) {
-    /* TODO(porting): full enable/disable drives the interface and the
-     * supplicant lifecycle (platform-specific); the module phase only owns
-     * the supplicant client side: "enabled" means reaching the daemon,
-     * "disabled" detaches from the current network. */
+    /* AOSP setWifiEnabled drives the whole platform enable chain itself
+     * (WifiService -> driver/HAL, interface IFF_UP via netd/wificond, and
+     * the supplicant start request to init). The rtnetlink IFF_UP hook and
+     * the supplicant launcher below are that chain on Linux; without an
+     * init.rc half on CDROID boards, this library IS the platform side. */
+#ifdef __ANDROID__
+    /* The framework owns the radio: T+ apps ride the Settings panel
+     * consent (the settled state arrives through WIFI_STATE_CHANGED,
+     * exactly the AOSP broadcast flow this class models). */
+    if (WifiJniBackend::bound())
+        return WifiJniBackend::setWifiEnabled(enabled);
+#endif
     if (enabled) {
         {
             std::lock_guard<std::mutex> lock(mStateMutex);
             mUserDisabled = false;
         }
+        /* interface first: a cold-started station cannot reach the daemon
+         * until the link exists (the app-side watchdog may not have run). */
+        const std::string iface = interfaceName().empty() ? "wlan0" : interfaceName();
+#ifndef __ANDROID__
+        std::string ifErr;
+        if (!Nl80211Radio::setInterfaceUp(iface, true, &ifErr)) {
+            WIFI_LOGI("setWifiEnabled(true): interface up failed iface=%s: %s",
+                      iface.c_str(), ifErr.c_str());
+        }
+        /* WifiService's start request (ctl.start analog): bring the daemon
+         * up when the platform's init never did, then let initialize()
+         * connect through it. */
+        launchSupplicantIfNeeded(iface);
+#endif
         const bool ok = initialize();
         /* AOSP re-associates the saved networks on enable; a supplicant
          * told to DISCONNECT stays idle until RECONNECT. */
@@ -242,8 +597,20 @@ bool WifiManager::setWifiEnabled(bool enabled) {
             std::lock_guard<std::mutex> lock(mStateMutex);
             mUserDisabled = true;
         }
-        /* The detach is synchronous here (no platform radio path yet):
-         * notify only the completed state, no phantom DISABLING. */
+        /* Take the station down (AOSP stops the interface); the supplicant
+         * daemon itself stays under the platform integrator's care. */
+        const std::string iface = interfaceName();
+#ifndef __ANDROID__
+        if (!iface.empty()) {
+            std::string ifErr;
+            if (!Nl80211Radio::setInterfaceUp(iface, false, &ifErr)) {
+                WIFI_LOGI("setWifiEnabled(false): interface down failed iface=%s: %s",
+                          iface.c_str(), ifErr.c_str());
+            }
+        }
+#endif
+        /* The detach is synchronous: notify only the completed state, no
+         * phantom DISABLING. */
         setWifiStateAndNotify(WIFI_STATE_DISABLED);
     }
     return ok;
@@ -262,24 +629,147 @@ DhcpInfo WifiManager::getDhcpInfo() {
 }
 
 std::vector<ScanResult> WifiManager::getScanResults() {
+    /* AOSP: no scan results with the radio off. The boot-started daemon
+     * keeps its last scan cache alive past a user DISABLE (we disconnect
+     * and take the interface down but never stop the daemon), so without
+     * this gate the picker would serve a stale menu with Wi-Fi off. */
+    if (getWifiState() != WIFI_STATE_ENABLED) {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mScanResultsCache.clear();
+        return mScanResultsCache;
+    }
     /* Cached per scan generation: WPA_EVENT_SCAN_RESULTS invalidates. The
-     * dump is the most expensive parse in the library and UI refreshes run
+     * dump is the most expensive parse in the library and UI refreshs run
      * several times per scan. */
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
-        if (!mScanResultsCache.empty()) return mScanResultsCache;
+        if (!mScanResultsCache.empty()) {
+            mEmptyScanStreak = 0;
+            return mScanResultsCache;
+        }
     }
-    /* AOSP pulls scans from the radio HAL (wificond), not the supplicant:
-     * the nl80211 dump is that source — IEs / TSF / channel width — with
-     * the ctrl_iface SCAN_RESULTS list as fallback. */
+    /* The supplicant's SCAN_RESULTS list is the authoritative source here,
+     * not the nl80211 dump: wpa_supplicant performs the scans, and the
+     * kernel strips NL80211_BSS_INFORMATION_ELEMENTS from scan dumps for
+     * unprivileged callers — field probe on SSD2351: nl=15 usable=1 (only
+     * the associated BSS kept its IE), so the app-side dump cannot carry
+     * usable SSIDs however healthy the radio is. The nl80211 source stays
+     * as the fallback for supplicant-less environments. */
     std::vector<ScanResult> results;
-    if (mRadioData)
+    if (mClient.isConnected())
+        results = WpaResponseParser::parseScanResults(transportRequest("SCAN_RESULTS"));
+    if (results.empty() && mRadioData)
         results = mRadioData->getScanResults(interfaceName());
-    if (results.empty())
-        results = WpaResponseParser::parseScanResults(mClient.request("SCAN_RESULTS"));
-    std::lock_guard<std::mutex> lock(mStateMutex);
-    mScanResultsCache = std::move(results);
-    return mScanResultsCache;
+    bool armWatchdog = false;
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mScanResultsCache = std::move(results);
+        if (mScanResultsCache.empty()) {
+            /* Empty at BOTH sources while ENABLED (the radio-off gate
+             * returned above): arm the half-dead-radio watchdog — a UI that
+             * refreshes twice over a dead radio triggers the async chain.
+             * Configured-store gate: with zero known networks an empty list
+             * is the LEGITIMATE answer (no APs around — AOSP treats it
+             * exactly that way), so the watchdog stays silent; counting
+             * would bounce the radio for nothing in an empty environment.
+             * The ARM runs outside the lock (maybeRecover reads connection
+             * state, which takes mStateMutex — non-recursive). */
+            armWatchdog = !mConfiguredNetworksCache.empty()
+                    && (++mEmptyScanStreak == 2);
+        } else {
+            mEmptyScanStreak = 0;
+        }
+        results = mScanResultsCache;
+    }
+    if (armWatchdog) maybeRecoverFromEmptyScan();
+    return results;
+}
+
+void WifiManager::maybeRecoverFromEmptyScan() {
+    /* Healthy-association guard: a connected station with a usable RSSI
+     * (field threshold -70 dBm) only gets the cheap re-ignite — the bounce
+     * half of the chain would break a working link for a 3 s disconnect to
+     * fix a menu it isn't even using. */
+    const WifiInfo info = getConnectionInfo();
+    if (!info.getBSSID().empty() && info.getRssi() > -70) {
+        WIFI_LOGI("empty scan while associated (rssi %d): re-igniting SCAN only",
+                  info.getRssi());
+        runAsyncOperation([this] {
+            if (mClient.isConnected()) transportRequest("SCAN");
+        });
+        return;
+    }
+    /* One chain at a time: the latch is cleared as the chain's LAST act. */
+    if (mScanRecoveryInFlight.exchange(true)) return;
+    if (mScanRecoveryWorker.joinable()) mScanRecoveryWorker.join();
+    mScanRecoveryWorker = std::thread([this] { runScanRecoveryChain(); });
+}
+
+void WifiManager::runScanRecoveryChain() {
+    const std::string iface = interfaceName();
+    auto aborted = [this] {
+        return mScanRecoveryStop.load() || getWifiState() != WIFI_STATE_ENABLED;
+    };
+    /* Slice sleeps so shutdown/abort is honored within 50 ms. */
+    auto waitOrAbort = [&](int totalMs) {
+        for (int t = 0; t < totalMs; t += 50) {
+            if (aborted()) return true;
+            usleep(50000);
+        }
+        return aborted();
+    };
+    auto scanOnce = [&]() -> size_t {
+        if (!mClient.isConnected()) return 0;
+        transportRequest("SCAN");
+        if (waitOrAbort(3000)) return 0;
+        if (!mClient.isConnected()) return 0;
+        return WpaResponseParser::parseScanResults(transportRequest("SCAN_RESULTS")).size();
+    };
+    auto finish = [&](bool recovered) {
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            mEmptyScanStreak = 0;
+        }
+        WIFI_LOGI("empty-scan watchdog: chain done (%s)",
+                  recovered ? "recovered" : "still empty");
+        mScanRecoveryInFlight.store(false);
+    };
+
+    /* Rate limit: one bounce per minute — a truly dead radio must not turn
+     * the watchdog into a bounce loop. The stderr probe (Release-visible,
+     * fprintf per the board rule) lets the field tell "driver dead" from
+     * "watchdog dead" at a glance. */
+    bool bounceAllowed;
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        bounceAllowed = mLastRadioBounce.time_since_epoch().count() == 0
+                || std::chrono::duration_cast<std::chrono::seconds>(
+                        std::chrono::steady_clock::now() - mLastRadioBounce).count() >= 60;
+    }
+    if (!bounceAllowed)
+        fprintf(stderr, "WifiManager: empty-scan watchdog: radio bounce"
+                        " rate-limited (driver still dead?)\n");
+
+    WIFI_LOGI("empty-scan watchdog: chain start (iface %s, bounce %s)",
+              iface.c_str(), bounceAllowed ? "armed" : "rate-limited");
+    if (scanOnce() > 0) { finish(true); return; }
+    if (aborted() || !bounceAllowed) { finish(false); return; }
+
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mLastRadioBounce = std::chrono::steady_clock::now();
+    }
+    /* The field-proven cure (1102, two cases): bounce the interface. */
+    WIFI_LOGI("empty-scan watchdog: bouncing %s down/up", iface.c_str());
+    bringInterfaceUp(iface, false);
+    usleep(200000);
+    bringInterfaceUp(iface, true);
+    if (waitOrAbort(1000)) { finish(false); return; }
+    const bool ok = scanOnce() > 0;
+    if (!ok)
+        fprintf(stderr, "WifiManager: empty-scan watchdog: still empty after"
+                        " bounce — driver-level failure\n");
+    finish(ok);
 }
 
 /* --- connection info ------------------------------------------------------------ */
@@ -302,7 +792,7 @@ std::vector<WifiConfiguration> WifiManager::getConfiguredNetworks() {
         if (!mConfigsDirty) return mConfiguredNetworksCache;
     }
     std::vector<WifiConfiguration> configs;
-    const auto entries = WpaResponseParser::parseListNetworks(mClient.request("LIST_NETWORKS"));
+    const auto entries = WpaResponseParser::parseListNetworks(transportRequest("LIST_NETWORKS"));
     for (const auto& entry : entries) {
         WifiConfiguration config;
         config.networkId = entry.networkId;
@@ -315,7 +805,7 @@ std::vector<WifiConfiguration> WifiManager::getConfiguredNetworks() {
         for (const char* variable : kNetworkVariables) {
             const std::string cmd = "GET_NETWORK " + std::to_string(entry.networkId)
                     + " " + variable;
-            const std::string value = mClient.request(cmd);
+            const std::string value = transportRequest(cmd);
             if (value.empty() || value.compare(0, 4, "FAIL") == 0) continue;
             /* ssid keeps its stored raw (quoted/hex) form; applyNetworkVariable
              * unquotes per variable. */
@@ -345,7 +835,7 @@ int WifiManager::addOrUpdateNetwork(const WifiConfiguration& config) {
         }
     }
     if (adding) {
-        const std::string reply = mClient.request("ADD_NETWORK");
+        const std::string reply = transportRequest("ADD_NETWORK");
         if (reply.empty() || reply.compare(0, 4, "FAIL") == 0) return -1;
         networkId = atoi(reply.c_str());
     }
@@ -353,7 +843,7 @@ int WifiManager::addOrUpdateNetwork(const WifiConfiguration& config) {
         const std::string cmd = "SET_NETWORK " + std::to_string(networkId)
                 + " " + var.first + " " + var.second;
         if (!requestOk(cmd)) {
-            if (adding) mClient.request("REMOVE_NETWORK " + std::to_string(networkId));
+            if (adding) transportRequest("REMOVE_NETWORK " + std::to_string(networkId));
             return -1;
         }
     }
@@ -409,58 +899,106 @@ bool WifiManager::saveConfiguration() {
 }
 
 /* --- async operations ----------------------------------------------------------- */
+/* AOSP shape: the caller returns immediately; the blocking ctrl work runs
+ * off-thread and the ActionListener is delivered through the EventDispatcher
+ * (the main Looper by default). The synchronous bodies below are the same
+ * code paths the old inline versions ran. */
+
+/* AOSP serializes these on the WifiService state machine thread; one FIFO
+ * worker gives the same ordering (rapid connect/connect or connect/forget
+ * run in submission order) and gives ~WifiManager a JOIN point so in-flight
+ * operations cannot touch a destroyed singleton in the exit window. */
+void WifiManager::runAsyncOperation(std::function<void()> body) {
+    {
+        std::lock_guard<std::mutex> lock(mAsyncQueueMutex);
+        mAsyncQueue.push_back(std::move(body));
+    }
+    mAsyncQueueCond.notify_one();
+}
 
 void WifiManager::connect(int networkId, const ActionListener& listener) {
-    if (!enableNetwork(networkId, true)) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+    if (networkId < 0) {   /* AOSP rejects INVALID_NETWORK_ID before dispatch */
+        runOnEventThread([listener] {
+            if (listener.onFailure)
+                listener.onFailure(ActionListener::FAILURE_INVALID_ARGS);
+        });
         return;
     }
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, networkId, listener]() {
+        if (!enableNetwork(networkId, true)) {
+            runOnEventThread([listener] {
+                if (listener.onFailure)
+                    listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            });
+            return;
+        }
+        runOnEventThread([listener] {
+            if (listener.onSuccess) listener.onSuccess();
+        });
+    });
 }
 
 void WifiManager::connect(const WifiConfiguration& config, const ActionListener& listener) {
-    const int networkId = addOrUpdateNetwork(config);
-    if (networkId == -1) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    if (!requestOk("SELECT_NETWORK " + std::to_string(networkId))) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    saveConfiguration();
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, config, listener]() {
+        const int networkId = addOrUpdateNetwork(config);
+        const bool selected = networkId != -1
+                && requestOk("SELECT_NETWORK " + std::to_string(networkId));
+        if (selected) saveConfiguration();
+        runOnEventThread([listener, selected]() {
+            if (selected) {
+                if (listener.onSuccess) listener.onSuccess();
+            } else if (listener.onFailure) {
+                listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            }
+        });
+    });
 }
 
 void WifiManager::forget(int networkId, const ActionListener& listener) {
-    if (!removeNetwork(networkId)) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+    if (networkId < 0) {   /* AOSP rejects INVALID_NETWORK_ID before dispatch */
+        runOnEventThread([listener] {
+            if (listener.onFailure)
+                listener.onFailure(ActionListener::FAILURE_INVALID_ARGS);
+        });
         return;
     }
-    saveConfiguration();
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, networkId, listener]() {
+        const bool ok = removeNetwork(networkId);
+        if (ok) saveConfiguration();
+        runOnEventThread([listener, ok]() {
+            if (ok) {
+                if (listener.onSuccess) listener.onSuccess();
+            } else if (listener.onFailure) {
+                listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            }
+        });
+    });
 }
 
 void WifiManager::disable(int networkId, const ActionListener& listener) {
-    if (!disableNetwork(networkId)) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, networkId, listener]() {
+        const bool ok = disableNetwork(networkId);
+        runOnEventThread([listener, ok]() {
+            if (ok) {
+                if (listener.onSuccess) listener.onSuccess();
+            } else if (listener.onFailure) {
+                listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            }
+        });
+    });
 }
 
 void WifiManager::save(const ActionListener& listener) {
-    if (!saveConfiguration()) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, listener]() {
+        const bool ok = saveConfiguration();
+        runOnEventThread([listener, ok]() {
+            if (ok) {
+                if (listener.onSuccess) listener.onSuccess();
+            } else if (listener.onFailure) {
+                listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            }
+        });
+    });
 }
 
 bool WifiManager::disconnect() {
@@ -478,7 +1016,7 @@ bool WifiManager::reassociate() {
 bool WifiManager::pingSupplicant() {
     /* wpa_supplicant answers PING with "PONG" — AOSP WifiNative matches the
      * exact string, not the generic OK convention. */
-    const std::string reply = mClient.request("PING");
+    const std::string reply = transportRequest("PING");
     return reply.compare(0, 4, "PONG") == 0;
 }
 
@@ -507,17 +1045,49 @@ int WifiManager::compareSignalLevel(int rssiA, int rssiB) {
 /* --- listeners ---------------------------------------------------------------- */
 
 void WifiManager::addWifiStateListener(const WifiStateListener& listener) {
-    /* Resolve BEFORE enlisting: the resolve's notify chain must not
-     * already contain this listener, or it receives the sticky state
-     * twice (one delivery, like AOSP's sticky broadcast). */
-    const int state = getWifiState();
+    /* Sticky delivery, exactly once (AOSP sticky broadcast semantics).
+     * Enlist-and-peek atomically under mStateMutex so no transition can
+     * land in the gap (a swallowed transition would park the listener on a
+     * stale sticky value); State→Listeners is the only nesting order. Then
+     * either replay the already-known state, or let the lazy resolve's
+     * notify chain — inline or dispatched — carry the transition as this
+     * listener's single delivery. Residual, benign: a registration racing
+     * the first resolve's posted-but-undrained notify can see the same
+     * state twice (consumers are idempotent setters). */
+    int sticky;
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        mWifiStateListeners.push_back(listener);
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        {
+            std::lock_guard<std::mutex> listenersLock(mListenersMutex);
+            mWifiStateListeners.push_back(listener);
+        }
+        sticky = mWifiState;
     }
-    if (state != WIFI_STATE_UNKNOWN) {
-        WifiStateListener replay = listener;   /* operator() is non-const */
-        replay(state);
+    if (sticky != WIFI_STATE_UNKNOWN) {
+        /* Sticky onReceive is main-thread in AOSP: route the replay through
+         * the dispatcher when one is installed (inline headless). The replay
+         * re-checks REGISTRATION and re-reads the CURRENT state at drain
+         * time: invoking a captured closure re-opens the post→drain window
+         * (soak48h r3), and a post-time snapshot can deliver stale state
+         * after a fresher notify posted in between. */
+        runOnEventThread([this, listener] {
+            WifiStateListener replay;
+            {
+                std::lock_guard<std::mutex> lock(mListenersMutex);
+                const auto it = std::find(mWifiStateListeners.begin(),
+                        mWifiStateListeners.end(), listener);
+                if (it == mWifiStateListeners.end()) return;   // unregistered
+                replay = *it;   /* operator() is non-const */
+            }
+            int current;
+            {
+                std::lock_guard<std::mutex> lock(mStateMutex);
+                current = mWifiState;
+            }
+            if (current != WIFI_STATE_UNKNOWN) replay(current);
+        });
+    } else {
+        getWifiState();   /* first resolver: its notify chain now includes us */
     }
 }
 
@@ -539,18 +1109,40 @@ void WifiManager::removeScanResultsListener(const ScanResultsListener& listener)
 }
 
 void WifiManager::addNetworkStateListener(const NetworkStateListener& listener) {
+    /* Atomic enlist-and-peek under mStateMutex (State->Listeners nesting,
+     * like addWifiStateListener): no transition can land in the gap. The
+     * sticky replay is dispatched, registration re-checked AND re-snapshotted
+     * at drain time — a transition posted between enlist and replay-post
+     * then delivers fresh-first, and the replay reads the CURRENT cache
+     * (never stale). Cache snapshot only: getConnectionInfo() round-trips
+     * STATUS+SIGNAL_POLL on the registering (UI) thread. */
+    WifiInfo info;
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        mNetworkStateListeners.push_back(listener);
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        {
+            std::lock_guard<std::mutex> listenersLock(mListenersMutex);
+            mNetworkStateListeners.push_back(listener);
+        }
+        info = mConnectionInfo;
     }
-    /* Sticky semantics, like NetworkCallback.onAvailable firing at
-     * registration — but only once something real was reported: replaying
-     * a pristine default WifiInfo is a spurious "not connected" event. */
-    const WifiInfo info = getConnectionInfo();
-    if (info.getSupplicantState() != SupplicantState::UNINITIALIZED) {
-        NetworkStateListener replay = listener;   /* operator() is non-const */
-        replay(info);
-    }
+    if (info.getSupplicantState() == SupplicantState::UNINITIALIZED) return;
+    runOnEventThread([this, listener] {
+        NetworkStateListener replay;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            const auto it = std::find(mNetworkStateListeners.begin(),
+                    mNetworkStateListeners.end(), listener);
+            if (it == mNetworkStateListeners.end()) return;
+            replay = *it;
+        }
+        WifiInfo current;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            current = mConnectionInfo;
+        }
+        if (current.getSupplicantState() != SupplicantState::UNINITIALIZED)
+            replay(current);
+    });
 }
 
 void WifiManager::removeNetworkStateListener(const NetworkStateListener& listener) {
@@ -605,11 +1197,7 @@ void WifiManager::onSupplicantReconnected() {
 
 void WifiManager::onSupplicantEvent(const SupplicantEvent& event) {
     if (eventIs(event, WPA_EVENT_SCAN_RESULTS)) {
-        {
-            std::lock_guard<std::mutex> lock(mStateMutex);
-            mScanResultsCache.clear();   /* new scan generation */
-        }
-        notifyScanResultsListeners();
+        onScanResultsReady();   /* shared with the Android broadcast path */
     } else if (eventIs(event, WPA_EVENT_STATE_CHANGE)) {
         WifiInfo info;
         {
@@ -627,14 +1215,17 @@ void WifiManager::onSupplicantEvent(const SupplicantEvent& event) {
         }
         if (event.getArg("BSSID", value)) info.setBSSID(WpaResponseParser::unquote(value));
         if (event.getArg("SSID", value)) {
-            /* The event prints the SSID via wpa_ssid_txt: unquoted printable
-             * text. WifiSsid::fromString only accepts the quoted/hex forms
-             * (AOSP contract), so a bare non-hex token falls back to raw
-             * text like AOSP's WifiMonitor (createFromAsciiEncoded). */
+            /* The event prints the SSID via wpa_ssid_txt: unquoted, with
+             * non-printable/non-ASCII bytes escaped as \xHH. Decode the
+             * escapes first (plain ASCII is unchanged), then keep the
+             * quoted/hex tolerance of WifiSsid::fromString (AOSP contract);
+             * a bare non-hex token falls back to raw text like AOSP's
+             * WifiMonitor (createFromAsciiEncoded). */
+            const std::string ssid = WpaResponseParser::decodeEscaped(value);
             try {
-                info.setSSID(WifiSsid::fromString(value));
+                info.setSSID(WifiSsid::fromString(ssid));
             } catch (const std::invalid_argument&e) {
-                info.setSSID(WifiSsid::fromUtf8Text(value));
+                info.setSSID(WifiSsid::fromUtf8Text(ssid));
             }
         }
         {
@@ -671,8 +1262,39 @@ void WifiManager::onSupplicantEvent(const SupplicantEvent& event) {
 /* --- internal ------------------------------------------------------------------- */
 
 bool WifiManager::requestOk(const std::string& cmd) {
-    const std::string reply = mClient.request(cmd);
+    const std::string reply = transportRequest(cmd);
     return reply.compare(0, 2, "OK") == 0;
+}
+
+std::string WifiManager::transportRequest(const std::string& cmd) {
+#ifdef __ANDROID__
+    return WifiJniBackend::request(cmd);
+#else
+    return mClient.request(cmd);
+#endif
+}
+
+/* shared event entries — supplicant monitor thread (Linux) and WifiBridge
+ * callbacks (Android) drive the same bodies */
+void WifiManager::onScanResultsReady() {
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mScanResultsCache.clear();   /* new scan generation */
+    }
+    notifyScanResultsListeners();
+}
+
+void WifiManager::onRssiPolled(int rssi) {
+    /* dedupe like the Linux poll loop (the framework also only broadcasts
+     * on change, but the default extra is 0 dBm) and keep the cached
+     * WifiInfo fresh — getConnectionInfo() reads between network-state
+     * events would otherwise serve a stale RSSI */
+    if (mLastRssi.exchange(rssi) == rssi) return;
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mConnectionInfo.setRssi(rssi);
+    }
+    notifyRssiListeners(rssi);
 }
 
 void WifiManager::setWifiStateAndNotify(int newState) {
@@ -686,53 +1308,83 @@ void WifiManager::setWifiStateAndNotify(int newState) {
     notifyWifiStateListeners(newState);
 }
 
-void WifiManager::notifyWifiStateListeners(int state) {
-    std::vector<WifiStateListener> listeners;
+void WifiManager::setEventDispatcher(const EventDispatcher& dispatcher) {
+    std::lock_guard<std::mutex> lock(mDispatcherMutex);
+    mEventDispatcher = dispatcher;
+}
+
+void WifiManager::runOnEventThread(std::function<void()> notification) {
+    EventDispatcher dispatcher;
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mWifiStateListeners;
+        std::lock_guard<std::mutex> lock(mDispatcherMutex);
+        dispatcher = mEventDispatcher;
     }
-    for (WifiStateListener listener : listeners) listener(state);
+    if (!dispatcher) {
+        /* First touch preceded App bootstrap (no main Looper at ctor): try
+         * again — one bind, then steady state. */
+        installDefaultDispatcherIfNeeded();
+        std::lock_guard<std::mutex> lock(mDispatcherMutex);
+        dispatcher = mEventDispatcher;
+    }
+    if (dispatcher) dispatcher(std::move(notification));
+    else notification();   /* headless: inline delivery is the design */
+}
+
+void WifiManager::notifyWifiStateListeners(int state) {
+    runOnEventThread([this, state] {
+        std::vector<WifiStateListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mWifiStateListeners;
+        }
+        for (WifiStateListener listener : listeners) listener(state);
+    });
 }
 
 void WifiManager::notifyScanResultsListeners() {
-    std::vector<ScanResultsListener> listeners;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mScanResultsListeners;
-    }
-    for (ScanResultsListener listener : listeners) listener();
+    runOnEventThread([this] {
+        std::vector<ScanResultsListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mScanResultsListeners;
+        }
+        for (ScanResultsListener listener : listeners) listener();
+    });
 }
 
 void WifiManager::notifyNetworkStateListeners() {
-    WifiInfo info;
-    {
-        std::lock_guard<std::mutex> lock(mStateMutex);
-        info = mConnectionInfo;
-    }
-    std::vector<NetworkStateListener> listeners;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mNetworkStateListeners;
-    }
-    for (NetworkStateListener listener : listeners) listener(info);
+    runOnEventThread([this] {
+        WifiInfo info;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            info = mConnectionInfo;
+        }
+        std::vector<NetworkStateListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mNetworkStateListeners;
+        }
+        for (NetworkStateListener listener : listeners) listener(info);
+    });
 }
 
 void WifiManager::notifyRssiListeners(int rssi) {
-    std::vector<RssiListener> listeners;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mRssiListeners;
-    }
-    for (RssiListener listener : listeners) listener(rssi);
+    runOnEventThread([this, rssi] {
+        std::vector<RssiListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mRssiListeners;
+        }
+        for (RssiListener listener : listeners) listener(rssi);
+    });
 }
 
 void WifiManager::updateConnectionInfoFromStatus() {
     WifiInfo info;
-    const std::string status = mClient.request("STATUS");
+    const std::string status = transportRequest("STATUS");
     if (status.empty()) return;
     WpaResponseParser::applyStatus(info, status);
-    WpaResponseParser::applySignalPoll(info, mClient.request("SIGNAL_POLL"));
+    WpaResponseParser::applySignalPoll(info, transportRequest("SIGNAL_POLL"));
     /* AOSP takes the address from IpClient/LinkProperties, never from the
      * supplicant; the supplicant STATUS only knows about its own (unused)
      * DHCP. Read the interface when STATUS did not provide one. */
@@ -767,7 +1419,7 @@ void WifiManager::rssiPollLoop() {
         for (int waited = 0; waited < POLL_RSSI_INTERVAL_MS && mRssiPolling.load(); waited += 100)
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         if (!mRssiPolling.load()) break;
-        const std::string poll = mClient.request("SIGNAL_POLL");
+        const std::string poll = transportRequest("SIGNAL_POLL");
         if (poll.empty()) continue;
         WifiInfo probe;
         WpaResponseParser::applySignalPoll(probe, poll);
@@ -817,7 +1469,9 @@ void WifiManager::startDhcpIfNeeded() {
             DhcpClient::Lease lease;
             fprintf(stdout, "WifiManager: dhcp request on %s\n", iface.c_str());
             fflush(stdout);
-            if (client->requestLease(lease)) {
+            /* &session->stop: a DISCONNECTED teardown joins this thread —
+             * the engine must yield promptly, not after the 20s window. */
+            if (client->requestLease(lease, 20000, &session->stop)) {
                 fprintf(stdout, "WifiManager: lease on %s: %s gw %s (%us)\n", iface.c_str(),
                         lease.ipAddress.c_str(), lease.gateway.c_str(), lease.leaseDurationSec);
                 fflush(stdout);
@@ -835,24 +1489,67 @@ void WifiManager::startDhcpIfNeeded() {
                         iface.c_str());
             }
             delete client;
+            /* Retire self — but only if we still own the active slot: a
+             * stopDhcpAndRelease that already swapped us out has taken
+             * ownership and deletes us itself after its join. Ownership
+             * rule: whoever vacates the slot owns the deletion. Without
+             * the vacate, the next CONNECTED would find mDhcpSession
+             * non-null forever — ONE failed DHCP used to disable
+             * triggering permanently. */
+            {
+                std::lock_guard<std::mutex> lock(mStateMutex);
+                if (mDhcpSession == session) {
+                    mDhcpSession = nullptr;
+                    mRetiredDhcpSessions.push_back(session);
+                }
+            }
         });
+    }
+}
+
+void WifiManager::sweepRetiredDhcpSessions() {
+    /* Single place where session objects die: join (instant for finished
+     * threads) then delete. stopDhcpAndRelease and the destructor drain the
+     * graveyard so a burst of failed attempts cannot grow it unbounded.
+     * mDhcpJoinMutex serializes EVERY join/delete of a session object: a
+     * session sitting in the graveyard while stopDhcpAndRelease is still
+     * inside its own join() would otherwise be joined a second time here
+     * (concurrent join on one std::thread is UB), and the sweeper's delete
+     * could race the stopper's find-or-push into re-inserting a dangling
+     * pointer. */
+    std::vector<WifiDhcpSession*> retired;
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        retired.swap(mRetiredDhcpSessions);
+    }
+    std::lock_guard<std::mutex> joinLock(mDhcpJoinMutex);
+    for (WifiDhcpSession* s : retired) {
+        if (s->thread.joinable()) s->thread.join();
+        delete s;
     }
 }
 
 void WifiManager::stopDhcpAndRelease() {
     /* Take sole ownership under the lock (initializer swap): concurrent
      * stops (monitor DISCONNECTED vs destructor) must not double-join or
-     * double-delete the same session. */
+     * double-delete the same session. Deletion goes through the retirement
+     * graveyard: a session whose thread just self-retired may already sit
+     * there, and sweeping after the join is what frees it exactly once. */
     WifiDhcpSession* session = nullptr;
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
         session = mDhcpSession;
         mDhcpSession = nullptr;
     }
-    if (!session) return;
-    session->stop.store(true);
-    if (session->thread.joinable()) session->thread.join();
-    delete session;
+    if (session) {
+        session->stop.store(true);
+        /* Join under the same mutex the sweeper takes: no second joiner,
+         * no delete-under-join (see sweepRetiredDhcpSessions). */
+        std::lock_guard<std::mutex> joinLock(mDhcpJoinMutex);
+        if (session->thread.joinable()) session->thread.join();
+        delete session;   /* sole owner here; not in the graveyard yet */
+    }
+    sweepRetiredDhcpSessions();
     DhcpClient::Lease lease;
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
@@ -901,12 +1598,12 @@ void WifiManager::ensureSoftApStoreLoaded() {
     }
 }
 
-int WifiManager::getWifiApState() {
+int WifiManager::getWifiApState() const{
     std::lock_guard<std::mutex> lock(mStateMutex);
     return mWifiApState;
 }
 
-bool WifiManager::isWifiApEnabled() {
+bool WifiManager::isWifiApEnabled() const{
     return getWifiApState() == WIFI_AP_STATE_ENABLED;
 }
 
@@ -1213,14 +1910,35 @@ bool WifiManager::startSoftAp(const WifiConfiguration* wifiConfig) {
 }
 
 void WifiManager::addWifiApStateListener(const WifiApStateListener& listener) {
-    /* Sticky dispatch like addWifiStateListener (AOSP sticky broadcast). */
-    const int state = getWifiApState();
+    /* Sticky dispatch like addWifiStateListener (AOSP sticky broadcast):
+     * atomic enlist under mStateMutex so no transition lands in the gap;
+     * the replay re-reads the current state at drain time (a post-time
+     * snapshot could deliver stale state after a fresher notify). */
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        mWifiApListeners.push_back(listener);
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        {
+            std::lock_guard<std::mutex> listenersLock(mListenersMutex);
+            mWifiApListeners.push_back(listener);
+        }
     }
-    WifiApStateListener replay = listener;   /* operator() is non-const */
-    replay(state);
+    runOnEventThread([this, listener] {
+        /* Registration re-checked, state re-read at drain time (post→drain
+         * window + stale-snapshot ordering — see addWifiStateListener). */
+        WifiApStateListener replay;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            const auto it = std::find(mWifiApListeners.begin(),
+                    mWifiApListeners.end(), listener);
+            if (it == mWifiApListeners.end()) return;
+            replay = *it;
+        }
+        int current;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            current = mWifiApState;
+        }
+        replay(current);
+    });
 }
 
 void WifiManager::removeWifiApStateListener(const WifiApStateListener& listener) {
@@ -1242,46 +1960,73 @@ void WifiManager::setWifiApStateAndNotify(int newState) {
     }
     notifyWifiApStateListeners(newState);
     /* SoftApCallback#onStateChanged rides the same transitions (AOSP fans
-     * the single SoftApManager state into both surfaces). */
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onStateChanged(newState, failureCode);
+     * the single SoftApManager state into both surfaces) — dispatched like
+     * every other listener notification: the hostapd monitor thread and the
+     * SoftAp idle-timer thread reach this too (the tenth dispatch site; the
+     * original seam pass missed it). */
+    notifySoftApStateChanged(newState, failureCode);
+}
+
+void WifiManager::notifySoftApStateChanged(int state, int failureCode) {
+    runOnEventThread([this, state, failureCode] {
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onStateChanged(state, failureCode);
+    });
 }
 
 void WifiManager::notifyWifiApStateListeners(int state) {
-    std::vector<WifiApStateListener> listeners;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mWifiApListeners;
-    }
-    for (WifiApStateListener listener : listeners) listener(state);
+    runOnEventThread([this, state] {
+        std::vector<WifiApStateListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mWifiApListeners;
+        }
+        for (WifiApStateListener listener : listeners) listener(state);
+    });
 }
 
 /* --- SoftApCallback plumbing --------------------------------------------------- */
 
 void WifiManager::registerSoftApCallback(const SoftApCallback& callback) {
-    /* sticky: current state, info and capability arrive at registration
-     * (the binder path replays them from SoftApManager). */
-    int state;
-    int failureCode = 0;
-    SoftApInfo info;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        mSoftApCallbacks.push_back(callback);
-    }
+    /* Sticky: current state, info and capability arrive at registration
+     * (the binder path replays them from SoftApManager). Atomic enlist
+     * under mStateMutex (State->Listeners nesting, like
+     * addWifiStateListener); the replay re-checks registration and re-reads
+     * state/info at drain time (fresher than any post-time snapshot). */
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
-        state = mWifiApState;
-        if (state == WIFI_AP_STATE_FAILED) failureCode = mWifiApFailureReason;
-        info = mSoftApInfo;
+        {
+            std::lock_guard<std::mutex> listenersLock(mListenersMutex);
+            mSoftApCallbacks.push_back(callback);
+        }
     }
-    callback.onStateChanged(state, failureCode);
-    callback.onInfoChanged({info});
-    callback.onCapabilityChanged(SoftApCapability());
+    runOnEventThread([this, callback] {
+        SoftApCallback replay;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            const auto it = std::find(mSoftApCallbacks.begin(),
+                    mSoftApCallbacks.end(), callback);
+            if (it == mSoftApCallbacks.end()) return;
+            replay = *it;
+        }
+        int state;
+        int failureCode = 0;
+        SoftApInfo info;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            state = mWifiApState;
+            if (state == WIFI_AP_STATE_FAILED) failureCode = mWifiApFailureReason;
+            info = mSoftApInfo;
+        }
+        replay.onStateChanged(state, failureCode);
+        replay.onInfoChanged({info});
+        replay.onCapabilityChanged(SoftApCapability());
+    });
 }
 
 void WifiManager::unregisterSoftApCallback(const SoftApCallback& callback) {
@@ -1291,43 +2036,49 @@ void WifiManager::unregisterSoftApCallback(const SoftApCallback& callback) {
 }
 
 void WifiManager::notifySoftApClientsChanged(int reasonCode) {
-    std::vector<WifiClient> clients;
-    {
-        std::lock_guard<std::mutex> lock(mStateMutex);
-        clients = mSoftApClients;
-    }
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onConnectedClientsChanged(clients, reasonCode);
+    runOnEventThread([this, reasonCode] {
+        std::vector<WifiClient> clients;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            clients = mSoftApClients;
+        }
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onConnectedClientsChanged(clients, reasonCode);
+    });
 }
 
 void WifiManager::notifySoftApCallbacksInfo() {
-    SoftApInfo info;
-    {
-        std::lock_guard<std::mutex> lock(mStateMutex);
-        info = mSoftApInfo;
-    }
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onInfoChanged({info});
+    runOnEventThread([this] {
+        SoftApInfo info;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            info = mSoftApInfo;
+        }
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onInfoChanged({info});
+    });
 }
 
 void WifiManager::notifySoftApCallbacksCapability() {
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onCapabilityChanged(SoftApCapability());
+    runOnEventThread([this] {
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onCapabilityChanged(SoftApCapability());
+    });
 }
 
 /* --- Soft AP P3: enforcement, randomization, idle shutdown ------------------- */
@@ -1343,15 +2094,18 @@ void WifiManager::enforceBlockedClient(const MacAddress& mac) {
     /* deny_mac_file normally rejects these at association already — this is
      * the runtime half (list changes without restart) + the callback. */
     mHostapd.request("DISASSOCIATE " + mac.toString());
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onBlockedClientConnecting(
-                WifiClient(mac, softApInterface()),
-                SoftApCallback::SAP_CLIENT_BLOCK_REASON_CODE_BLOCKED_BY_USER);
+    const std::string iface = softApInterface();
+    runOnEventThread([this, mac, iface] {
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onBlockedClientConnecting(
+                    WifiClient(mac, iface),
+                    SoftApCallback::SAP_CLIENT_BLOCK_REASON_CODE_BLOCKED_BY_USER);
+    });
 }
 
 SoftApConfiguration WifiManager::withRandomizedBssid(

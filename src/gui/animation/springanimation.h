@@ -17,10 +17,11 @@
 */
 #ifndef __SPRING_ANIMATION_H__
 #define __SPRING_ANIMATION_H__
+#include <core/cdroidefs.h>
 #include <animation/springforce.h>
 #include <animation/dynamicanimation.h>
 namespace cdroid{
-class SpringAnimation :public DynamicAnimation{
+class CDROID_PUBLIC_API SpringAnimation :public DynamicAnimation{
 private:
     static constexpr float UNSET = FLT_MAX;
     SpringForce* mSpring = nullptr;

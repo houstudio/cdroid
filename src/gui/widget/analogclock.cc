@@ -15,14 +15,21 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/analogclock.h>
+#include <content/intent.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <systemclock.h>
 #include <core/calendar.h>
+#include <core/timezone.h>
+#include <text/format/dateutils.h>
 #include <cdlog.h>
-#include<iomanip>
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
 #include <ctime>
 #include <iomanip>
 
@@ -30,6 +37,20 @@ namespace cdroid{
 using namespace cdroid::internal;
 
 DECLARE_WIDGET2(AnalogClock, "android.widget.AnalogClock");
+
+// AOSP toZoneId (:886-897): ZoneId.of(id) — an id that doesn't resolve gives
+// null and the clock follows the system zone. "GMT"/"GMT+8" custom ids
+// resolve like ZoneId.of does; the empty string is our null (follow system).
+static bool isValidZoneId(const std::string& id) {
+    if (id.empty() || id == "GMT") {
+        return true;
+    }
+    if (id.size() > 4 && (id.compare(0, 4, "GMT+") == 0 || id.compare(0, 4, "GMT-") == 0)) {
+        return true;
+    }
+    const std::vector<std::string> ids = TimeZone::getAvailableIDs();
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
 
 AnalogClock::AnalogClock(Context*ctx)
     :AnalogClock(ctx,nullptr){}
@@ -41,16 +62,137 @@ AnalogClock::AnalogClock(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
     initAnalog();
     // Phase 2: TypedArray (binary AXML typed resolution). ta=null → text XML fallback.
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::AnalogClock, defStyleAttr);
-    
 
-setDial (ta->getDrawable(R::styleable::AnalogClock_dial));
-setHourHand( ta->getDrawable(R::styleable::AnalogClock_hand_hour));
-setMinuteHand( ta->getDrawable(R::styleable::AnalogClock_hand_minute));
-setSecondHand( ta->getDrawable(R::styleable::AnalogClock_hand_second));
+
+    // AOSP :129-149 — dial drawable, then dialTint/dialTintMode resolved into
+    // mDialTintInfo and applied when either half is set.
+    setDialDrawable(ta->getDrawable(R::styleable::AnalogClock_dial));
+    // AOSP :134-139
+    cdroid::RefPtr<ColorStateList> dialTintList =
+            ta->getColorStateList(R::styleable::AnalogClock_dialTint);
+    if (dialTintList != nullptr) {
+        mDialTintInfo->mTintList = dialTintList;
+        mDialTintInfo->mHasTintList = true;
+    }
+    // AOSP :140-146 — Drawable.parseBlendMode(getInt(attr, -1), null): an
+    // absent attr (or an unmapped enum) leaves the blend half untouched.
+    const int dialTintMode = Drawable::parseBlendMode(
+            ta->getInt(R::styleable::AnalogClock_dialTintMode, -1), -1);
+    if (dialTintMode != -1) {
+        mDialTintInfo->mTintBlendMode = dialTintMode;
+        mDialTintInfo->mHasTintBlendMode = true;
+    }
+    // AOSP :147-149
+    if (mDialTintInfo->mHasTintList || mDialTintInfo->mHasTintBlendMode) {
+        mDial = apply(mDialTintInfo, mDial);
+    }
+
+    // AOSP :151-171 — hour hand + hand_hourTint/hand_hourTintMode.
+    setHourHandDrawable(ta->getDrawable(R::styleable::AnalogClock_hand_hour));
+    // AOSP :156-161
+    cdroid::RefPtr<ColorStateList> hourHandTintList =
+            ta->getColorStateList(R::styleable::AnalogClock_hand_hourTint);
+    if (hourHandTintList != nullptr) {
+        mHourHandTintInfo->mTintList = hourHandTintList;
+        mHourHandTintInfo->mHasTintList = true;
+    }
+    // AOSP :162-168
+    const int hourHandTintMode = Drawable::parseBlendMode(
+            ta->getInt(R::styleable::AnalogClock_hand_hourTintMode, -1), -1);
+    if (hourHandTintMode != -1) {
+        mHourHandTintInfo->mTintBlendMode = hourHandTintMode;
+        mHourHandTintInfo->mHasTintBlendMode = true;
+    }
+    // AOSP :169-171
+    if (mHourHandTintInfo->mHasTintList || mHourHandTintInfo->mHasTintBlendMode) {
+        mHourHand = apply(mHourHandTintInfo, mHourHand);
+    }
+
+    // AOSP :173-193 — minute hand + hand_minuteTint/hand_minuteTintMode.
+    setMinuteHandDrawable(ta->getDrawable(R::styleable::AnalogClock_hand_minute));
+    // AOSP :178-183
+    cdroid::RefPtr<ColorStateList> minuteHandTintList =
+            ta->getColorStateList(R::styleable::AnalogClock_hand_minuteTint);
+    if (minuteHandTintList != nullptr) {
+        mMinuteHandTintInfo->mTintList = minuteHandTintList;
+        mMinuteHandTintInfo->mHasTintList = true;
+    }
+    // AOSP :184-190
+    const int minuteHandTintMode = Drawable::parseBlendMode(
+            ta->getInt(R::styleable::AnalogClock_hand_minuteTintMode, -1), -1);
+    if (minuteHandTintMode != -1) {
+        mMinuteHandTintInfo->mTintBlendMode = minuteHandTintMode;
+        mMinuteHandTintInfo->mHasTintBlendMode = true;
+    }
+    // AOSP :191-193
+    if (mMinuteHandTintInfo->mHasTintList || mMinuteHandTintInfo->mHasTintBlendMode) {
+        mMinuteHand = apply(mMinuteHandTintInfo, mMinuteHand);
+    }
+
+    // AOSP :195-212 — second hand (optional) + hand_secondTint/hand_secondTintMode.
+    setSecondHandDrawable(ta->getDrawable(R::styleable::AnalogClock_hand_second));
+    // AOSP :197-202
+    cdroid::RefPtr<ColorStateList> secondHandTintList =
+            ta->getColorStateList(R::styleable::AnalogClock_hand_secondTint);
+    if (secondHandTintList != nullptr) {
+        mSecondHandTintInfo->mTintList = secondHandTintList;
+        mSecondHandTintInfo->mHasTintList = true;
+    }
+    // AOSP :203-209
+    const int secondHandTintMode = Drawable::parseBlendMode(
+            ta->getInt(R::styleable::AnalogClock_hand_secondTintMode, -1), -1);
+    if (secondHandTintMode != -1) {
+        mSecondHandTintInfo->mTintBlendMode = secondHandTintMode;
+        mSecondHandTintInfo->mHasTintBlendMode = true;
+    }
+    // AOSP :210-212
+    if (mSecondHandTintInfo->mHasTintList || mSecondHandTintInfo->mHasTintBlendMode) {
+        mSecondHand = apply(mSecondHandTintInfo, mSecondHand);
+    }
+
+    // AOSP :214-215: android:timeZone pins the clock before the first clock()
+    // (an unparseable id resolves null — follow the system zone instead).
+    mTimeZone = ta->getString(R::styleable::AnalogClock_timeZone);
+    if (!isValidZoneId(mTimeZone)) {
+        mTimeZone.clear();
+    }
+    createClock();
 
 }
 
+void AnalogClock::setTimeZone(const std::string& timeZone) {
+    // AOSP :569-573 — mTimeZone = toZoneId(id); createClock(); onTimeChanged().
+    // toZoneId yields null on a bad id (follow system), the empty string here.
+    mTimeZone = isValidZoneId(timeZone) ? timeZone : std::string();
+    createClock();
+    onTimeChanged();
+}
+
+std::string AnalogClock::getTimeZone() const {
+    // AOSP :547 — null zone reports as null; the empty string is our null.
+    return mTimeZone;
+}
+
+// AOSP mIntentReceiver.onReceive (AnalogClock.java:790-800): zone change
+// rebuilds the clock, then a tick redraws. CDROID's tick chain self-reposts,
+// so the redraw is a direct onTimeChanged() (calling mTick() here would
+// stack a second self-perpetuating chain).
+void AnalogClock::IntentReceiver::onReceive(Context* /*context*/, Intent& intent) {
+    if (intent.getAction() == Intent::ACTION_TIMEZONE_CHANGED) {
+        mOwner->createClock();
+    }
+    // AOSP mTick.run() ends with onTimeChanged + invalidate (the immediate
+    // redraw); our tick chain self-reposts, so only the redraw half runs.
+    mOwner->onTimeChanged();
+    mOwner->invalidate();
+}
+
 AnalogClock::~AnalogClock(){
+    if (mReceiverAttached) {
+        mClockEventDelegate->unregisterTimeChangeReceiver(&mIntentReceiver);
+        mReceiverAttached = false;
+    }
+    delete mClockEventDelegate;
     delete mDial;
     delete mHourHand;
     delete mMinuteHand;
@@ -73,6 +215,7 @@ void AnalogClock::initAnalog(){
     mMinuteHandTintInfo = new TintInfo;
     mSecondHandTintInfo = new TintInfo;
     mTick = [this](){onTickProc();};
+    mClockEventDelegate = new TextClock::ClockEventDelegate(getContext());
 }
 
 Drawable* AnalogClock::apply(TintInfo*ti,Drawable*drawable){
@@ -83,9 +226,12 @@ Drawable* AnalogClock::apply(TintInfo*ti,Drawable*drawable){
     if (ti->mHasTintList) {
         newDrawable->setTintList(ti->mTintList);
     }
-    /*if (ti->mHasTintBlendMode) {
+    // AOSP :918-920 — the blend half. The port has no BlendMode class: the
+    // stored int goes through Drawable::setTintBlendMode, which bridges via
+    // BlendMode::toPorterDuffMode to the PorterDuff tint seam.
+    if (ti->mHasTintBlendMode) {
         newDrawable->setTintBlendMode(ti->mTintBlendMode);
-    }*/
+    }
 
     // All drawables should have the same state as the View itself.
     if (drawable->isStateful()) {
@@ -94,13 +240,20 @@ Drawable* AnalogClock::apply(TintInfo*ti,Drawable*drawable){
     return newDrawable;
 }
 
-void AnalogClock::setDial(Icon icon) {
+void AnalogClock::setDial(Icon* icon) {
+    // AOSP setDial(Icon) (AnalogClock.java:225-235): load the payload, then
+    // the shared install (sizing + tint re-apply).
+    setDialDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+void AnalogClock::setDialDrawable(Drawable* drawable) {
     delete mDial;
-    mDial = icon;//.loadDrawable(getContext());
+    mDial = drawable;
     if(mDial){
         mDialWidth  = mDial->getIntrinsicWidth();
         mDialHeight = mDial->getIntrinsicHeight();
-        if (mDialTintInfo->mHasTintList /*|| mDialTintInfo->mHasTintBlendMode*/) {
+        // AOSP :229-231 — re-apply the tint record when either half is set.
+        if (mDialTintInfo->mHasTintList || mDialTintInfo->mHasTintBlendMode) {
            mDial = apply(mDialTintInfo,mDial);
         }
         mDial->setFilterBitmap(true);
@@ -121,10 +274,35 @@ const cdroid::RefPtr<ColorStateList> AnalogClock::getDialTintList()const {
     return mDialTintInfo->mTintList;
 }
 
-void AnalogClock::setHourHand(Icon icon) {
-    mHourHand = icon;//.loadDrawable(getContext());
+// AOSP setDialTintBlendMode (AnalogClock.java:281-286) — int face, -1 == null.
+void AnalogClock::setDialTintBlendMode(int blendMode) {
+    mDialTintInfo->mTintBlendMode = blendMode;
+    mDialTintInfo->mHasTintBlendMode = true;
 
-    if (mHourHandTintInfo->mHasTintList/* || mHourHandTintInfo->mHasTintBlendMode*/) {
+    mDial = apply(mDialTintInfo, mDial);
+}
+
+// AOSP getDialTintBlendMode (AnalogClock.java:295-297): the stored mode
+// (starts null; the plain getter needs no has-flag guard).
+int AnalogClock::getDialTintBlendMode()const {
+    return mDialTintInfo->mTintBlendMode;
+}
+
+void AnalogClock::setHourHand(Icon* icon) {
+    // AOSP setHourHand(Icon) (AnalogClock.java:301-310).
+    setHourHandDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+void AnalogClock::setHourHandDrawable(Drawable* drawable) {
+    // HOST-OWNED, like every sibling setter here (setDial/setMinuteHand/
+    // setSecondHand): AOSP leans on GC for the swapped-out drawable; the
+    // port's convention frees it at swap (found by the AnalogClock CTS
+    // batch, review-grade: a replaced hour hand definite-leaked).
+    delete mHourHand;
+    mHourHand = drawable;
+
+    // AOSP :303-305 — re-apply the tint record when either half is set.
+    if (mHourHandTintInfo->mHasTintList || mHourHandTintInfo->mHasTintBlendMode) {
         mHourHand = apply(mHourHandTintInfo,mHourHand);
     }
 
@@ -154,12 +332,33 @@ const cdroid::RefPtr<ColorStateList> AnalogClock::getHourHandTintList()const{
     return mHourHandTintInfo->mTintList;
 }
 
-void AnalogClock::setMinuteHand(Icon icon) {
-    delete mMinuteHand;
-    mMinuteHand = icon;//.loadDrawable(getContext());
+// AOSP setHourHandTintBlendMode (AnalogClock.java:357-362) — int face, -1 == null.
+void AnalogClock::setHourHandTintBlendMode(int blendMode) {
+    mHourHandTintInfo->mTintBlendMode = blendMode;
+    mHourHandTintInfo->mHasTintBlendMode = true;
 
-    if (mHourHandTintInfo->mHasTintList /*|| mHourHandTintInfo.mHasTintBlendMode*/) {
-        mHourHand = apply(mHourHandTintInfo,mHourHand);
+    mHourHand = apply(mHourHandTintInfo, mHourHand);
+}
+
+// AOSP getHourHandTintBlendMode (AnalogClock.java:372-374).
+int AnalogClock::getHourHandTintBlendMode()const{
+    return mHourHandTintInfo->mTintBlendMode;
+}
+
+void AnalogClock::setMinuteHand(Icon* icon) {
+    // AOSP setMinuteHand(Icon) (AnalogClock.java:375-384).
+    setMinuteHandDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+void AnalogClock::setMinuteHandDrawable(Drawable* drawable) {
+    delete mMinuteHand;
+    mMinuteHand = drawable;
+
+    // AOSP :380-382 — apply mMinuteHandTintInfo to mMinuteHand. AOSP-diff fix:
+    // the old body applied mHourHandTintInfo/mHourHand (copy-paste from
+    // setHourHand), so a minute-hand tint never reached the minute hand.
+    if (mMinuteHandTintInfo->mHasTintList || mMinuteHandTintInfo->mHasTintBlendMode) {
+        mMinuteHand = apply(mMinuteHandTintInfo,mMinuteHand);
     }
 
     if( (mDial==nullptr) && mMinuteHand){
@@ -176,15 +375,27 @@ void AnalogClock::setMinuteHand(Icon icon) {
     requestLayout();
 }
 
-void AnalogClock::setSecondHand(Icon icon) {
-    delete mSecondHand;
-    mSecondHand = icon;//.loadDrawable(getContext());
+void AnalogClock::setSecondHand(Icon* icon) {
+    // AOSP setSecondHand(Icon) (AnalogClock.java:455-464).
+    setSecondHandDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
 
-    if (mHourHandTintInfo->mHasTintList /*|| mHourHandTintInfo.mHasTintBlendMode*/) {
-        mHourHand = apply(mHourHandTintInfo,mHourHand);
+void AnalogClock::setSecondHandDrawable(Drawable* drawable) {
+    delete mSecondHand;
+    mSecondHand = drawable;
+
+    // AOSP :460-462 — apply mSecondHandTintInfo to mSecondHand. AOSP-diff fix:
+    // the old body applied mHourHandTintInfo/mHourHand (copy-paste from
+    // setHourHand), so a second-hand tint never reached the second hand.
+    if (mSecondHandTintInfo->mHasTintList || mSecondHandTintInfo->mHasTintBlendMode) {
+        mSecondHand = apply(mSecondHandTintInfo,mSecondHand);
     }
 
-    if( (mDial==nullptr) && mMinuteHand){
+    // Dial-less sizing fallback (CDROID addition, mirrors setHourHand/
+    // setMinuteHand): guard on the drawable this block actually reads. The
+    // old `&& mMinuteHand` guard null-derefed mSecondHand when a null second
+    // hand replaced a real minute hand on a dial-less clock.
+    if( (mDial==nullptr) && mSecondHand){
         const int32_t dw = mSecondHand->getIntrinsicWidth()*2;
         const int32_t dh = mSecondHand->getIntrinsicHeight()*2;
         if( (dw>mDialWidth) || (dh>mDialHeight) ){
@@ -210,6 +421,44 @@ const cdroid::RefPtr<ColorStateList> AnalogClock::getMinuteHandTintList()const{
     return mMinuteHandTintInfo->mTintList;
 }
 
+// AOSP setMinuteHandTintBlendMode (AnalogClock.java:434-439) — int face, -1 == null.
+void AnalogClock::setMinuteHandTintBlendMode(int blendMode) {
+    mMinuteHandTintInfo->mTintBlendMode = blendMode;
+    mMinuteHandTintInfo->mHasTintBlendMode = true;
+
+    mMinuteHand = apply(mMinuteHandTintInfo, mMinuteHand);
+}
+
+// AOSP getMinuteHandTintBlendMode (AnalogClock.java:449-451).
+int AnalogClock::getMinuteHandTintBlendMode()const{
+    return mMinuteHandTintInfo->mTintBlendMode;
+}
+
+void AnalogClock::setSecondHandTintList(const cdroid::RefPtr<ColorStateList>& tint) {
+    if(mSecondHandTintInfo->mTintList!=tint){
+        mSecondHandTintInfo->mTintList = tint;
+        mSecondHandTintInfo->mHasTintList = (tint!=nullptr);
+        mSecondHand = apply(mSecondHandTintInfo,mSecondHand);
+    }
+}
+
+const cdroid::RefPtr<ColorStateList> AnalogClock::getSecondHandTintList()const{
+    return mSecondHandTintInfo->mTintList;
+}
+
+// AOSP setSecondHandTintBlendMode (AnalogClock.java:517-522) — int face, -1 == null.
+void AnalogClock::setSecondHandTintBlendMode(int blendMode) {
+    mSecondHandTintInfo->mTintBlendMode = blendMode;
+    mSecondHandTintInfo->mHasTintBlendMode = true;
+
+    mSecondHand = apply(mSecondHandTintInfo, mSecondHand);
+}
+
+// AOSP getSecondHandTintBlendMode (AnalogClock.java:532-534).
+int AnalogClock::getSecondHandTintBlendMode()const{
+    return mSecondHandTintInfo->mTintBlendMode;
+}
+
 void AnalogClock::onVisibilityAggregated(bool isVisible) {
     View::onVisibilityAggregated(isVisible);
 
@@ -221,16 +470,23 @@ void AnalogClock::onVisibilityAggregated(bool isVisible) {
 }
 
 void AnalogClock::onAttachedToWindow(){
+    // AOSP onAttachedToWindow (AnalogClock.java:591-601): register the
+    // time-change receiver, then (re)build the clock.
+    if (!mReceiverAttached && mClockEventDelegate != nullptr) {
+        mIntentReceiver.mOwner = this;
+        mClockEventDelegate->registerTimeChangeReceiver(&mIntentReceiver, getHandler());
+        mReceiverAttached = true;
+    }
     onTickProc();
     onTimeChanged();
 }
 
 
 void AnalogClock::onDetachedFromWindow() {
-    /*if (mReceiverAttached) {
-        getContext().unregisterReceiver(mIntentReceiver);
+    if (mReceiverAttached) {
+        mClockEventDelegate->unregisterTimeChangeReceiver(&mIntentReceiver);
         mReceiverAttached = false;
-    }*/
+    }
     View::onDetachedFromWindow();
     removeCallbacks(mTick);
     if(mHourHand)unscheduleDrawable(*mHourHand);
@@ -360,50 +616,63 @@ void AnalogClock::onDraw(Canvas&canvas){
 }
 
 void AnalogClock::onTickProc(){
-    std::time_t t = std::time(NULL);
-    struct std::tm when= *std::localtime(&t);
-    std::get_time(&when,"%R");
-    mHour    = (float)when.tm_hour;
-    mMinutes = (float)when.tm_min;
-    mSeconds = (float)when.tm_sec;
-    mChanged = true;
+    /* AOSP mTick (:805-865) reads LocalTime.now(mClock) — the clock's zone,
+     * not the process zone. The old body read libc localtime, which painted
+     * the wrong time for any clock pinned to a non-system zone; the shared
+     * zone-aware onTimeChanged is the single time source now. */
+    onTimeChanged();
     invalidate(true);
     postDelayed(mTick,500);
 };
 
+/* AOSP createClock (AnalogClock.java:543-551): mClock = system(zone ?: default).
+ * The face is read through Calendar in onTimeChanged, so the zone resolves
+ * per read — createClock collapses to the re-read below (and re-resolving a
+ * pinned zone after a TIMEZONE_CHANGED broadcast is a no-op, as upstream). */
+void AnalogClock::createClock() {
+    onTimeChanged();
+}
+
 void AnalogClock::onTimeChanged() {
     Calendar mCalendar;//;setToNow();
+    // The single time source: the pinned zone when set, the system default
+    // otherwise (AOSP reads LocalTime.now(mClock) off createClock's zone).
+    if (!mTimeZone.empty()) {
+        mCalendar.setTimeZone(*TimeZone::getTimeZone(mTimeZone));
+    }
+
+    const float previousHour = mHour;
+    const float previousMinutes = mMinutes;
 
     const int hour = mCalendar.get(Calendar::HOUR);//hour;
     const int minute = mCalendar.get(Calendar::MINUTE);//minute;
     const int second = mCalendar.get(Calendar::SECOND);//second;
+    const int millis = mCalendar.get(Calendar::MILLISECOND);
 
-    mMinutes = minute + second / 60.0f;
+    // AOSP :447-455 — round the fraction of the second so the seconds hand
+    // always occupies the same n positions between two numbers (n = ticks
+    // per second), advancing a consistent distance despite irregular
+    // handler callbacks.
+    const float rawSeconds = second + millis / 1000.0f;
+    mSeconds = mSecondsHandFps <= 0 ? rawSeconds
+            : std::round(rawSeconds * mSecondsHandFps) / (float) mSecondsHandFps;
+    mMinutes = minute + mSeconds / 60.0f;
     mHour = hour + mMinutes / 60.0f;
     mChanged = true;
 
-    onTimeChanged(mCalendar.getTime());//toEpochMilli());
+    // AOSP :458-461 — refresh the announced time only when the hour/minute
+    // it names changed.
+    if ((int) previousHour != (int) mHour || (int) previousMinutes != (int) mMinutes) {
+        updateContentDescription(mCalendar.getTimeInMillis());
+    }
 }
 
-void AnalogClock::onTimeChanged(/*LocalTime localTime,*/int64_t nowMillis){
-    float previousHour = mHour;
-    float previousMinutes = mMinutes;
-#if 0
-    float rawSeconds = localTime.getSecond() + localTime.getNano() / 1_000_000_000f;
-    // We round the fraction of the second so that the seconds hand always occupies the same
-    // n positions between two given numbers, where n is the number of ticks per second. This
-    // ensures the second hand advances by a consistent distance despite our handler callbacks
-    // occurring at inconsistent frequencies.
-    mSeconds = mSecondsHandFps <= 0 ? rawSeconds
-                    : std::round(rawSeconds * mSecondsHandFps) / (float) mSecondsHandFps;
-    mMinutes = /*localTime.getMinute() +*/ mSeconds / 60.0f;
-    mHour = localTime.getHour() + mMinutes / 60.0f;
-    mChanged = true;
-
-    // Update the content description only if the announced hours and minutes have changed.
-    if ((int) previousHour != (int) mHour || (int) previousMinutes != (int) mMinutes) {
-        updateContentDescription(nowMillis);
-    }
-#endif
+void AnalogClock::updateContentDescription(int64_t timeMillis) {
+    // AOSP :867-879 — the announced clock time, formatted through the
+    // clock's own zone (formatDateRange's olsonId overload; empty = system).
+    const int flags = DateUtils::FORMAT_SHOW_TIME | DateUtils::FORMAT_24HOUR;
+    const std::string description = DateUtils::formatDateRange(
+            getContext(), timeMillis, timeMillis, flags, mTimeZone);
+    setContentDescription(description);
 }
 }

@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_PLACEHOLDER_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_PLACEHOLDER_H
+#include <core/cdroidefs.h>
 
 #include <view/view.h>
 #include <core/attributeset.h>
@@ -33,7 +34,7 @@ namespace cdroid {
 
 class ConstraintLayout;
 
-class Placeholder : public View {
+class CDROID_PUBLIC_API Placeholder : public View {
   public:
     Placeholder(Context* ctx, const AttributeSet* attrs);
     Placeholder(Context* ctx,const AttributeSet* attrs,int defStyleAttr);

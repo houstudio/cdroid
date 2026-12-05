@@ -15,8 +15,9 @@
  */
 #ifndef __INPUT_TYPE_H__
 #define __INPUT_TYPE_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-struct InputType {
+struct CDROID_PUBLIC_API InputType {
     static constexpr int TYPE_MASK_CLASS = 0x0000000f;
 
     static constexpr int TYPE_MASK_VARIATION = 0x00000ff0;

@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ACTION_MENUITEM_H__
 #define __ACTION_MENUITEM_H__
+#include <core/cdroidefs.h>
 #include <menu/menuitem.h>
 namespace cdroid{
 class Intent;
 class Context;
-class ActionMenuItem:public MenuItem {
+class CDROID_PUBLIC_API ActionMenuItem:public MenuItem {
 private:
     static constexpr int NO_ICON = 0;
     static constexpr int CHECKABLE      = 0x00000001;
@@ -35,8 +36,10 @@ private:
     int mCategoryOrder;
     int mOrdering;
 
-    std::string mTitle;
-    std::string mTitleCondensed;
+    std::string mTitle;   // resident: the ctor always sets it
+    // AOSP keeps these @Nullable (null until set); lazy heap slots, freed in
+    // ~ActionMenuItem. Empty assignment clears the slot (empty == null).
+    std::string* mTitleCondensed = nullptr;
     Intent* mIntent;
     int mShortcutNumericChar;
     int mShortcutNumericModifiers = KeyEvent::META_CTRL_ON;
@@ -53,12 +56,13 @@ private:
     OnMenuItemClickListener mClickListener;
 
     int mIconResId = NO_ICON;
-    std::string mContentDescription;
-    std::string mTooltipText;
+    std::string* mContentDescription = nullptr;
+    std::string* mTooltipText = nullptr;
 private:
     void applyIconTint();
 public:
     ActionMenuItem(Context* context, int group, int id, int categoryOrder, int ordering,const std::string& title);
+    ~ActionMenuItem() override;
 
     int getAlphabeticShortcut()const override;
     int getAlphabeticModifiers()const override;

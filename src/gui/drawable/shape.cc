@@ -16,9 +16,11 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <drawable/shape.h>
+#include <utils/mathutils.h>
 #include <cairomm/mesh_pattern.h>
 #include <core/color.h>
 #include <porting/cdlog.h>
+#include <stdexcept>
 using namespace Cairo;
 namespace cdroid{
 
@@ -235,10 +237,15 @@ void RectShape::setRadius(float radius){
     for(int i=0;i<4;i++)mOuterRadii[i]=radius; 
 }
 
+void OvalShape::getOutline(Outline&outline){
+    // android-36 OvalShape.getOutline: the bounds as an oval.
+    outline.setOval(0, 0, mWidth, mHeight);   // port setOval(l,t,w,h)
+}
+
 void RectShape::getOutline(Outline&outline){
-    /*RectF
-    outline.setRect((int) Math.ceil(rect.left), (int) Math.ceil(rect.top),
-                (int) Math.floor(rect.right), (int) Math.floor(rect.bottom));*/
+    // android-36 RectShape.getOutline: the shape bounds as a plain rect
+    // (was a commented-out stub; the CTS GetOutline cases pin it).
+    outline.setRect(0, 0, mWidth, mHeight);
 }
 
 RectShape*RectShape::clone()const{
@@ -274,13 +281,26 @@ ArcShape*ArcShape::clone()const{
 
 void ArcShape::draw(Canvas&canvas,int x,int y){
     canvas.save();
+    // cairo has no ellipse primitive: draw the circle inscribed in the W*W
+    // square of this squashed user space - the arc center is the SQUARE's
+    // center (W/2, W/2), NOT (W/2, H/2); the y-scale maps it to the rect
+    // center (W/2, H/2). A path freezes into device space as it is built,
+    // so scaling back afterwards cannot fix a misplaced arc.
     canvas.scale(1.0 , (float)mHeight/mWidth);
-    canvas.arc(mWidth/2 ,mHeight/2, mWidth/2, mStartAngle,mSweepAngle);
-    canvas.scale(1.0 , (float)mWidth/mHeight);
-    canvas.line_to(mWidth/2,mHeight/2);
-    canvas.close_path();
-    fill_stroke(canvas,x,y);
+    if (mSweepAngle >= 360.f) {
+        // Android draws a full-sweep arc as a plain oval (no wedge lines to
+        // the center - they would leave AA seams through the interior).
+        canvas.arc(mWidth/2 ,mWidth/2, mWidth/2, 0, 2 * M_PI);
+    } else {
+        // cairo arc takes RADIANS (start, end) - the ctor fields are degrees.
+        canvas.arc(mWidth/2 ,mWidth/2, mWidth/2,
+                   MathUtils::toRadians(mStartAngle),
+                   MathUtils::toRadians(mStartAngle + mSweepAngle));
+        canvas.line_to(mWidth/2,mWidth/2);
+        canvas.close_path();
+    }
     canvas.restore();
+    fill_stroke(canvas,x,y);
 }
 
 OvalShape::OvalShape():RectShape(){
@@ -323,37 +343,64 @@ float OvalShape::getThicknessRatio()const{
 }
 
 void OvalShape::draw(Canvas&canvas,int x,int y){
-    // outer     
-    canvas.translate(mWidth/2,mHeight/2);
-    canvas.scale(1.,(float)mHeight/mWidth);
-    canvas.arc(0,0,mWidth/2,0,M_PI*2);
-    canvas.scale(1.,(float)mWidth/mHeight);
-    canvas.translate(-mWidth/2,-mHeight/2);
-
-    //inner
-    float innerRadius=mInnerRadius;
-    if(mInnerRadius==.0f)
-       innerRadius=mWidth/2.f-mThickness;
-    if(innerRadius>.0){
-        float ratio=(float)mWidth/mHeight;
-        if(mInnerRadiusRatio)ratio=mInnerRadiusRatio;
-        canvas.translate(mWidth/2,mHeight/2);
-        canvas.scale(ratio,1.f);
-        canvas.arc(0,0,innerRadius,0,M_PI*2);
-        canvas.scale(1.f/ratio,1.f); 
-        canvas.set_fill_rule(Cairo::Context::FillRule::EVEN_ODD);
-    }
-    canvas.translate(-mWidth/2,-mHeight/2);
-    fill_stroke(canvas,x,y);
+    // android-36 OvalShape.java:38 — a plain filled oval. (The previous
+    // even-odd ring used a mThickness-derived inner radius; that ring is a
+    // port invention — the one in-tree consumer is a sample app.)
+    canvas.save();
+    canvas.translate(mWidth / 2.f, mHeight / 2.f);
+    canvas.scale(1.f, (float) mHeight / mWidth);
+    canvas.arc(0, 0, mWidth / 2.f, 0, 2 * M_PI);
+    fill_stroke(canvas, x, y);
+    canvas.restore();
 }
-
 RoundRectShape::RoundRectShape():RectShape(){
 }
 
 RoundRectShape::RoundRectShape(const std::vector<float>&outRadii,const Rect&inset,const std::vector<float>&innerRadii){
+    // android-36: outer radii must have >= 8 values (8 corners x,y); inner
+    // likewise when supplied.
+    // AOSP checks only NON-NULL arrays; an empty vector is the null analog.
+    if (!outRadii.empty() && outRadii.size() < 8)
+        throw std::out_of_range("outer radii must have >= 8 values");
+    if (!innerRadii.empty() && innerRadii.size() < 8)
+        throw std::out_of_range("inner radii must have >= 8 values");
     mOuterRadii=outRadii;
     mInnerRadii=innerRadii;
     mInset=inset;
+}
+
+void RoundRectShape::getOutline(Outline&outline){
+    // android-36 RoundRectShape.getOutline, verbatim shape: an inner hole
+    // can't produce a valid outline; non-uniform outer radii go through the
+    // path form (Outline radius undefined, no rect form).
+    if (!mInnerRadii.empty()) return; // have a hole
+    float radius = 0;
+    if (mOuterRadii.size() >= 8) {
+        radius = mOuterRadii[0];
+        for (size_t i = 1; i < 8; i++) {
+            if (mOuterRadii[i] != radius) {
+                // android-36 builds mPath in updatePath(); build it here on
+                // demand (8 floats = 4 corner x/y radii, LTRB clockwise).
+                // A zero-size shape has no path form.
+                if (mWidth == 0 || mHeight == 0) { outline.setEmpty(); return; }
+                const Rect r = Rect::Make(0, 0, mWidth, mHeight);
+                Cairo::RefPtr<Path> path(new Path());
+                const float tlx = mOuterRadii[0], tly = mOuterRadii[1];
+                const float trx = mOuterRadii[2], try_ = mOuterRadii[3];
+                const float brx = mOuterRadii[4], bry = mOuterRadii[5];
+                const float blx = mOuterRadii[6], bly = mOuterRadii[7];
+                path->moveTo(r.left + tlx, r.top);
+                path->arcTo(RectF::MakeLTRB(r.right() - 2 * trx, r.top, r.right(), r.top + 2 * try_), -90.f, 90.f, false);
+                path->arcTo(RectF::MakeLTRB(r.right() - 2 * brx, r.bottom() - 2 * bry, r.right(), r.bottom()), 0.f, 90.f, false);
+                path->arcTo(RectF::MakeLTRB(r.left, r.bottom() - 2 * bly, r.left + 2 * blx, r.bottom()), 90.f, 90.f, false);
+                path->arcTo(RectF::MakeLTRB(r.left, r.top, r.left + 2 * tlx, r.top + 2 * tly), 180.f, 90.f, false);
+                path->close();
+                outline.setPath(*path);
+                return;
+            }
+        }
+    }
+    outline.setRoundRect(0, 0, mWidth, mHeight, radius);
 }
 
 RoundRectShape::RoundRectShape(const RoundRectShape&o):RectShape(o){
@@ -397,8 +444,10 @@ void RoundRectShape::draw(Canvas&canvas,int x,int y){
     Rect r={0,0,mWidth,mHeight};
     drawRound(canvas,r,mOuterRadii);
     canvas.set_fill_rule(Cairo::Context::FillRule::WINDING);
+    // android-36 draws the inner rounded rect over mInnerRect (the inset
+    // rect computed in onResize) — was the full outer rect.
     if(mInnerRadii.size()){
-        drawRound(canvas,r,mInnerRadii);
+        drawRound(canvas,mInnerRect,mInnerRadii);
         canvas.set_fill_rule(Cairo::Context::FillRule::EVEN_ODD);
     }
     fill_stroke(canvas,x,y);

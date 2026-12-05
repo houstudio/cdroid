@@ -1,11 +1,13 @@
-#include <charconv>
 #include <cstdint>
+#include <stdexcept>
 #include <text/String.h>
 #include <porting/cdlog.h>
 #include <text/layout.h>
 #include <text/boringlayout.h>
+#include <text/char16scratch.h>
 #include <text/staticlayout.h>
 #include <text/spannablestring.h>
+#include <text/spannablestringbuilder.h>
 #include <text/measuredparagraph.h>
 #include <text/method/textkeylistener.h>
 namespace cdroid{
@@ -20,8 +22,8 @@ const Layout::TextInclusionStrategy Layout::INCLUSION_STRATEGY_CONTAINS_CENTER =
         [](const RectF& s, const RectF& a) { return a.contains(s.centerX(), s.centerY()); };
 const Layout::TextInclusionStrategy Layout::INCLUSION_STRATEGY_CONTAINS_ALL =
         [](const RectF& s, const RectF& a) { return a.contains(s); };
-const Directions Layout::DIRS_ALL_LEFT_TO_RIGHT({ 0, RUN_LENGTH_MASK });
-const Directions Layout::DIRS_ALL_RIGHT_TO_LEFT({ 0, RUN_LENGTH_MASK | RUN_RTL_FLAG });
+const Directions Layout::DIRS_ALL_LEFT_TO_RIGHT(std::vector<int>{ 0, RUN_LENGTH_MASK });
+const Directions Layout::DIRS_ALL_RIGHT_TO_LEFT(std::vector<int>{ 0, RUN_LENGTH_MASK | RUN_RTL_FLAG });
 
 namespace{
    const auto TabStopSpanFilter = make_span_filter<TabStopSpan>();
@@ -74,7 +76,8 @@ Layout::Layout(CharSequence* text, TextPaint* paint, int width, Alignment align,
         bool includePad,bool fallbackLineSpacing,int ellipsizedWidth,TextUtils::TruncateAt ellipsize,int maxLines,int breakStrategy,
         int hyphenationFrequency,const std::vector<int>&leftIndents,const std::vector<int>&rightIndents,int justificationMode,
         const LineBreakConfig&lineBreakConfig, bool useBoundsForWidth,bool shiftDrawingOffsetForStartOverhang,const Paint::FontMetrics* minimumFontMetrics) {
-    //FATAL_ERROR("Layout: " + width + " < 0");
+    if (width < 0)
+        throw std::invalid_argument("Layout: " + std::to_string(width) + " < 0");
 
     // Ensure paint doesn't have baselineShift set.
     // While normally we don't modify the paint the user passed in,
@@ -117,7 +120,7 @@ Layout::~Layout(){
 
 void Layout::replaceWith(CharSequence* text, TextPaint* paint,int width, Alignment align, float spacingmult, float spacingadd) {
     if (width < 0) {
-        //throw new IllegalArgumentException("Layout: " + width + " < 0");
+        throw std::invalid_argument("Layout: " + std::to_string(width) + " < 0");
     }
 
     mText = text;
@@ -384,9 +387,14 @@ void Layout::drawText(Canvas& canvas, int firstLine, int lastLine) {
         if ((directions == &DIRS_ALL_LEFT_TO_RIGHT) && !mSpannedText && !hasTab && !justify) {
             // XXX: assumes there's nothing additional to be done
             //canvas.drawText(buf, start, end, x, lbaseline, paint);
-            std::vector<char16_t>dest(end-start);
-            buf->getChars(start,end,dest.data(),0);
-            paint.drawTextRun(canvas,dest.data(),0,dest.size(),0,0,x,lbaseline,false);
+            if (const char16_t* data = buf->u16data()) {
+                // Zero-copy single-run fast path (storage-backed sequence).
+                paint.drawTextRun(canvas, data, start, end - start, 0, 0, x, lbaseline, false);
+            } else {
+                ScopedChar16Buffer dest(end-start);
+                buf->getChars(start,end,dest.data(),0);
+                paint.drawTextRun(canvas,dest.data(),0,dest.size(),0,0,x,lbaseline,false);
+            }
         } else {
             tl->set(&paint, buf, start, end, dir, directions, hasTab, tabStops,
                     getEllipsisStart(lineNum), getEllipsisStart(lineNum) + getEllipsisCount(lineNum),
@@ -442,6 +450,9 @@ void Layout::drawBackground(Canvas& canvas, Path* highlight,const Paint* highlig
                     spanEnd = mLineBackgroundSpans->getNextTransition(start, textLength);
                     // All LineBackgroundSpans on a line contribute to its background.
                     spansLength = 0;
+                    spans.clear();  // AOSP reuses the array but writes AT spansLength;
+                                    // push_back appends, so stale entries from the
+                                    // previous paragraph would be drawn again.
                     // Duplication of the logic of getParagraphSpans
                     if (start != end || start == 0) {
                         // Equivalent to a getSpans(start, end), but filling the 'spans' local
@@ -472,7 +483,8 @@ void Layout::drawBackground(Canvas& canvas, Path* highlight,const Paint* highlig
     if (highlight != nullptr) {
         if (cursorOffsetVertical != 0) canvas.translate(0, cursorOffsetVertical);
         //canvas.drawPath(highlight, highlightPaint);
-        Paint::Style style=highlightPaint->getStyle();
+        // Port's drawPath translation (see gesture/hwvectordrawable): set the
+        // paint color, append the path, fill. The old dead Style fetch is gone.
         canvas.set_color(highlightPaint->getColor());
         highlight->append_to_context(&canvas);
         canvas.fill();
@@ -561,7 +573,7 @@ int Layout::getLineStartPos(int line, int left, int right) const{
 
 void Layout::increaseWidthTo(int wid) {
     if (wid < mWidth) {
-        //throw new RuntimeException("attempted to reduce Layout width");
+        throw std::runtime_error("attempted to reduce Layout width");
     }
     mWidth = wid;
 }
@@ -603,9 +615,9 @@ RectF Layout::computeDrawingBoundingBox() const{
                 getEllipsisStart(line), getEllipsisStart(line) + getEllipsisCount(line),
                 isFallbackLineSpacingEnabled());
         if (isJustificationRequired(line)) {
-            //tl->justify(mJustificationMode, getJustifyWidth(line));
+            tl->justify(mJustificationMode, getJustifyWidth(line));
         }
-        //tl->metrics(nullptr, rectF, false, nullptr);
+        tl->metrics(nullptr, &rectF, false, nullptr);
 
         float lineLeft = rectF.left;
         float lineRight = rectF.right();
@@ -638,7 +650,10 @@ int Layout::getLineBounds(int line, Rect* bounds) const{
         bounds->left = 0;     // ???
         bounds->top = getLineTop(line);
         bounds->width = mWidth;   // ???
-        bounds->height = getLineTop(line + 1);
+        // AOSP sets the ABSOLUTE bottom = getLineTop(line+1); CDROID's Rect is
+        // {left, top, width, height}, so store the height that implies. The
+        // old absolute store made bottom() = top(line) + top(line+1).
+        bounds->height = getLineTop(line + 1) - getLineTop(line);
     }
     return getLineBaseline(line);
 }
@@ -650,7 +665,7 @@ bool Layout::isLevelBoundary(int offset) const{
         return false;
     }
 
-    auto& runs = dirs->mDirections;
+    auto runs = dirs->runs();
     int lineStart = getLineStart(line);
     int lineEnd = getLineEnd(line);
     if (offset == lineStart || offset == lineEnd) {
@@ -677,7 +692,7 @@ bool Layout::isRtlCharAt(int offset) const{
     if (dirs == &DIRS_ALL_RIGHT_TO_LEFT) {
         return  true;
     }
-    auto& runs = dirs->mDirections;
+    auto runs = dirs->runs();
     int lineStart = getLineStart(line);
     for (int i = 0; i < runs.size(); i += 2) {
         int start = lineStart + runs[i];
@@ -697,7 +712,7 @@ int64_t Layout::getRunRange(int offset) const{
     if (dirs == &DIRS_ALL_LEFT_TO_RIGHT || dirs == &DIRS_ALL_RIGHT_TO_LEFT) {
         return TextUtils::packRangeInLong(0, getLineEnd(line));
     }
-    auto& runs = dirs->mDirections;
+    auto runs = dirs->runs();
     int lineStart = getLineStart(line);
     for (int i = 0; i < runs.size(); i += 2) {
         int start = lineStart + runs[i];
@@ -714,7 +729,7 @@ bool Layout::primaryIsTrailingPrevious(int offset) const{
     int line = getLineForOffset(offset);
     int lineStart = getLineStart(line);
     int lineEnd = getLineEnd(line);
-    auto runs = getLineDirections(line)->mDirections;
+    auto runs = getLineDirections(line)->runs();
 
     int levelAt = -1;
     for (int i = 0; i < runs.size(); i += 2) {
@@ -762,11 +777,14 @@ bool Layout::primaryIsTrailingPrevious(int offset) const{
 std::vector<bool> Layout::primaryIsTrailingPreviousAllLineOffsets(int line) const{
     const int lineStart = getLineStart(line);
     const int lineEnd = getLineEnd(line);
-    auto runs = getLineDirections(line)->mDirections;
+    // Borrow, don't copy: the old `auto runs =` cloned the directions
+    // vector every call (the TextLine::getOffsetToLeftRightOf precedent).
+    const auto runs = getLineDirections(line)->runs();
 
     std::vector<bool> trailing (lineEnd - lineStart + 1);
 
-    std::vector<uint8_t> level (lineEnd - lineStart + 1);
+    std::vector<uint8_t>& level = mCursorLevelScratch;   // grow-only scratch
+    level.assign(lineEnd - lineStart + 1, 0);
     for (int i = 0; i < runs.size(); i += 2) {
         int start = lineStart + runs[i];
         int limit = start + (runs[i + 1] & RUN_LENGTH_MASK);
@@ -814,7 +832,11 @@ float Layout::getHorizontal(int offset, bool trailing, int line, bool clamped) c
         // consistent across all lines in a paragraph.
         auto tabs = getParagraphSpans(spannedText, start, end, TabStopSpanFilter);
         if (tabs.size() > 0) {
-            tabStops = new TabStops(TAB_INCREMENT, tabs); // XXX should reuse
+            // XXX should reuse (AOSP's own comment) — per-site scratch, reset()
+            // keeps capacity. Single UI thread, like TextLine's pool.
+            static TabStops* sTabStops = new TabStops(TAB_INCREMENT, tabs);
+            sTabStops->reset(TAB_INCREMENT, tabs);
+            tabStops = sTabStops;
         }
     }
 
@@ -824,7 +846,6 @@ float Layout::getHorizontal(int offset, bool trailing, int line, bool clamped) c
             isFallbackLineSpacingEnabled());
     float wid = tl->measure(offset - start, trailing, nullptr);
     TextLine::recycle(tl);
-    delete tabStops;  // AOSP leaks this to GC; TextLine only borrows it
 
     if (clamped && wid > mWidth) {
         wid = mWidth;
@@ -849,7 +870,11 @@ std::vector<float> Layout::getLineHorizontals(int line, bool clamped, bool prima
         // consistent across all lines in a paragraph.
         auto tabs = getParagraphSpans(spannedText, start, end, TabStopSpanFilter);
         if (tabs.size() > 0) {
-            tabStops = new TabStops(TAB_INCREMENT, tabs); // XXX should reuse
+            // XXX should reuse (AOSP's own comment) — per-site scratch, reset()
+            // keeps capacity. Single UI thread, like TextLine's pool.
+            static TabStops* sTabStops = new TabStops(TAB_INCREMENT, tabs);
+            sTabStops->reset(TAB_INCREMENT, tabs);
+            tabStops = sTabStops;
         }
     }
 
@@ -865,7 +890,6 @@ std::vector<float> Layout::getLineHorizontals(int line, bool clamped, bool prima
     }
     std::vector<float> wid = tl->measureAllOffsets(trailings, nullptr);
     TextLine::recycle(tl);
-    delete tabStops;  // AOSP leaks this to GC; TextLine only borrows it
 
     if (clamped) {
         for (int offset = 0; offset < wid.size(); ++offset) {
@@ -1097,10 +1121,11 @@ int Layout::getOffsetForHorizontal(int line, float horiz, bool primary) const{
     int best = lineStartOffset;
     float bestdist = std::abs(horizontal.get(lineStartOffset) - horiz);
 
-    for (int i = 0; i < dirs->mDirections.size(); i += 2) {
-        int here = lineStartOffset + dirs->mDirections[i];
-        int there = here + (dirs->mDirections[i+1] & RUN_LENGTH_MASK);
-        bool isRtl = (dirs->mDirections[i+1] & RUN_RTL_FLAG) != 0;
+    const auto runs = dirs->runs();
+    for (int i = 0; i < runs.size(); i += 2) {
+        int here = lineStartOffset + runs[i];
+        int there = here + (runs[i+1] & RUN_LENGTH_MASK);
+        bool isRtl = (runs[i+1] & RUN_RTL_FLAG) != 0;
         int swap = isRtl ? -1 : 1;
 
         if (there > max)
@@ -1209,7 +1234,8 @@ int Layout::getLineVisibleEnd(int line, int start, int end) const{
     return end;
 }
 
-/*int Layout::getLineBottom(int line) const{
+/* Superseded: these accessors live as inline definitions in layout.h:355-385.
+int Layout::getLineBottom(int line) const{
     return getLineTop(line + 1);
 }
 
@@ -1405,9 +1431,10 @@ void Layout::addSelection(int line, int start, int end,
         lineend--;
     }
 
-    for (int i = 0; i < dirs->mDirections.size(); i += 2) {
-        int here = linestart + dirs->mDirections[i];
-        int there = here + (dirs->mDirections[i + 1] & RUN_LENGTH_MASK);
+    const auto runs = dirs->runs();
+    for (int i = 0; i < runs.size(); i += 2) {
+        int here = linestart + runs[i];
+        int there = here + (runs[i + 1] & RUN_LENGTH_MASK);
 
         if (there > lineend) {
             there = lineend;
@@ -1424,7 +1451,7 @@ void Layout::addSelection(int line, int start, int end,
                 float left = std::min(h1, h2);
                 float right = std::max(h1, h2);
 
-                const int layout = ((dirs->mDirections[i + 1] & RUN_RTL_FLAG) != 0)
+                const int layout = ((runs[i + 1] & RUN_RTL_FLAG) != 0)
                                 ? TEXT_SELECTION_LAYOUT_RIGHT_TO_LEFT
                                 : TEXT_SELECTION_LAYOUT_LEFT_TO_RIGHT;
 
@@ -1682,11 +1709,15 @@ std::vector<const ParcelableSpan*> Layout::getParagraphSpans(Spanned* text, int 
         return {};//ArrayUtils.emptyArray(type);
     }
 
-    /*if(dynamic_cast<SpannableStringBuilder*>(text)) {
-        return ((SpannableStringBuilder*) text)->getSpans(start, end, type, false);
-    } else */{
-        return text->getSpans(start, end, type);
+    /* AOSP Layout.getParagraphSpans: SpannableStringBuilder text goes through
+     * the @hide 4-arg getSpans(..., false) — no heap sort, spans come back in
+     * span-start order (stable, insertion order among equal starts) with the
+     * priority hoist. Layout.java:3464. (dynamic_cast: Spanned is a virtual
+     * base, a C-style downcast would not compile.) */
+    if (auto* ssb = dynamic_cast<SpannableStringBuilder*>(text)) {
+        return ssb->getSpans(start, end, type, false);
     }
+    return text->getSpans(start, end, type);
 }
 
 void Layout::ellipsize(int start, int end, int line, char16_t* dest, int destoff, TextUtils::TruncateAt method) {
@@ -1697,8 +1728,12 @@ void Layout::ellipsize(int start, int end, int line, char16_t* dest, int destoff
     const int ellipsisStart = getEllipsisStart(line);
     const int lineStart = getLineStart(line);
 
-    std::string ellipsisString = TextUtils::getEllipsisString(method);
-    const int ellipsisStringLen = ellipsisString.length();
+    // getEllipsisString is char16_t-native now; the old byte-wise handling
+    // (when it returned UTF-8) made "…" count as 3 units (so ellipsisCount 1-2
+    // never used the real glyph) and indexed individual UTF-8 bytes (mojibake)
+    // when it did.
+    const std::u16string& ellipsisString = TextUtils::getEllipsisString(method);
+    const int ellipsisStringLen = (int)ellipsisString.length();
     // Use the ellipsis string only if there are that at least as many characters to replace.
     const bool useEllipsisString = ellipsisCount >= ellipsisStringLen;
     const int min = std::max(0, start - ellipsisStart - lineStart);
@@ -1737,7 +1772,9 @@ void Layout::Ellipsizer::getChars(int start, int end, char16_t* dest, int destof
 CharSequence* Layout::Ellipsizer::subSequence(int start, int end) const{
     std::vector<char16_t> s (end - start);
     getChars(start, end, s.data(), 0);
-    return new SpannedString((const char16_t*)s.data());
+    // AOSP: return new String(s); the explicit length avoids the NUL-terminated
+    // (const char16_t*) ctor, which dereferenced nullptr for an empty range.
+    return new String(std::u16string(s.data(), s.size()));
 }
 
 String* Layout::Ellipsizer::toString() const{
@@ -1827,11 +1864,15 @@ void Layout::forEachCharacterBounds(int start, int end, int startLine, int endLi
 
 void Layout::fillCharacterBounds(int start, int end, float* bounds, int boundsStart) {
     if (start < 0 || end < start || end > static_cast<int>(mText->length())) {
-        return;  // IndexOutOfBoundsException-equivalent: range out of text bounds
+        throw std::out_of_range("given range: " + std::to_string(start) + ", " + std::to_string(end)
+                + " is out of the text range: 0, " + std::to_string(mText->length()));
     }
     if (bounds == nullptr) {
-        return;  // IllegalArgumentException-equivalent
+        throw std::invalid_argument("bounds can't be null.");
     }
+    // (AOSP additionally checks bounds.length - boundsStart >= 4 * (end - start)
+    // and throws IndexOutOfBoundsException; the port's raw-pointer signature
+    // carries no length to check.)
     if (start == end) {
         return;
     }
@@ -2010,8 +2051,13 @@ std::pair<int,int> Layout::getRangeForRect(const RectF& area, SegmentFinder& seg
 }
 
 Layout* Layout::Builder::build() {
-    BoringLayout::Metrics* metrics = BoringLayout::isBoring(mText, mPaint, mTextDir,
-            mFallbackLineSpacing, mMinimumFontMetrics, nullptr);
+    // AOSP isBoring(): BoringLayout only supports the ENTIRE text — a builder
+    // over a sub-range must fall through to StaticLayout (and BoringLayout's
+    // ctor has no start/end, so it would lay out the whole text instead).
+    BoringLayout::Metrics* metrics = (mStart == 0 && mEnd == mText->length())
+            ? BoringLayout::isBoring(mText, mPaint, mTextDir,
+                    mFallbackLineSpacing, mMinimumFontMetrics, nullptr)
+            : nullptr;
     const bool boring = metrics != nullptr
             && (metrics->width <= mWidth || mEllipsize != TextUtils::TruncateAt::NONE);
     if (boring) {

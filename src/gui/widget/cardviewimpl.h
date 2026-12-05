@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __CARDVIEW_IMPL_H__
 #define __CARDVIEW_IMPL_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <drawable/roundrectdrawable.h>
 #include <drawable/roundrectdrawablewithshadow.h>
 namespace cdroid{
-class CardViewDelegate {
+class CDROID_PUBLIC_API CardViewDelegate {
 public:
     virtual ~CardViewDelegate()=default;
     virtual void setCardBackground(Drawable* drawable)=0;
@@ -33,7 +34,7 @@ public:
     virtual View* getCardView()=0;
 };
 
-class CardViewImpl {
+class CDROID_PUBLIC_API CardViewImpl {
 public:
     virtual ~CardViewImpl()=default;
     virtual void initialize(CardViewDelegate* cardView, Context* context, const cdroid::RefPtr<ColorStateList>& backgroundColor,
@@ -63,7 +64,7 @@ public:
     virtual const cdroid::RefPtr<ColorStateList> getBackgroundColor(CardViewDelegate* cardView)=0;
 };
 
-class CardViewApi21Impl:public CardViewImpl {
+class CDROID_PUBLIC_API CardViewApi21Impl:public CardViewImpl {
 private:
     RoundRectDrawable* getCardBackground(CardViewDelegate* cardView){
         return ((RoundRectDrawable*) cardView->getCardBackground());
@@ -148,7 +149,7 @@ public:
     }
 };
 
-class CardViewBaseImpl:public CardViewImpl {
+class CDROID_PUBLIC_API CardViewBaseImpl:public CardViewImpl {
 private:
     RoundRectDrawableWithShadow* createBackground(Context* context, const cdroid::RefPtr<ColorStateList>& backgroundColor,
             float radius, float elevation, float maxElevation) {

@@ -14,10 +14,11 @@
  *********************************************************************************/
 #ifndef __BASE_MOVEMENT_METHOD_H__
 #define __BASE_MOVEMENT_METHOD_H__
+#include <core/cdroidefs.h>
 #include <text/method/movementmethod.h>
 namespace cdroid {
 
-class BaseMovementMethod : public MovementMethod {
+class CDROID_PUBLIC_API BaseMovementMethod : public MovementMethod {
 public:
     bool onKeyDown(TextView& widget, Spannable& text, int keyCode, KeyEvent& event) override;
     bool onKeyOther(TextView& widget, Spannable& text, KeyEvent& event) override;

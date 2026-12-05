@@ -1,5 +1,6 @@
 #ifndef __LAYOUT_PARAMS_H__
 #define __LAYOUT_PARAMS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <limits.h>
 #include <core/attributeset.h>
@@ -10,7 +11,7 @@ namespace cdroid{
 class View;
 class Canvas;
 class TypedArray;
-class LayoutParams{
+class CDROID_PUBLIC_API LayoutParams{
 public:
     static constexpr int FILL_PARENT = -1;
     static constexpr int MATCH_PARENT = -1;
@@ -31,7 +32,7 @@ public:
     virtual void onDebugDraw(View&view, Canvas&canvas);
 };
 
-class MarginLayoutParams:public LayoutParams{
+class CDROID_PUBLIC_API MarginLayoutParams:public LayoutParams{
 private:
     static constexpr int DEFAULT_MARGIN_RELATIVE=INT_MIN;
     static constexpr int LAYOUT_DIRECTION_MASK = 0x00000003;

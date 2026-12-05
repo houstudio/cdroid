@@ -2,6 +2,8 @@
 #include <text/character.h>
 #include <text/spannablestring.h>
 #include <view/view.h>
+#include <text/textutils.h>
+#include <content/Locale.h>
 #include <text/textdirectionheuristics.h>
 namespace cdroid{
 using TextDirectionAlgorithm =std::function<int(const CharSequence*,int,int)>;// checkRtl(CharSequence* cs, int start, int count);
@@ -164,7 +166,9 @@ public:
     TextDirectionHeuristicLocale() :TextDirectionHeuristicImpl(nullptr){}
 protected:
     bool defaultIsRtl() const override{
-        const int dir = View::LAYOUT_DIRECTION_LTR;//TextUtils.getLayoutDirectionFromLocale(java.util.Locale.getDefault());
+        // AOSP TextDirectionHeuristicLocale.defaultIsRtl:
+        // getLayoutDirectionFromLocale(Locale.getDefault()) == LAYOUT_DIRECTION_RTL
+        const int dir = TextUtils::getLayoutDirectionFromLocale(Locale::getDefault());
         return (dir == View::LAYOUT_DIRECTION_RTL);
     }
 };
@@ -176,7 +180,9 @@ namespace{
     };
 
     TextDirectionAlgorithm ANYSTRONG_LTR =  [](const CharSequence* cs, int start, int count){
-        return AnyStrong_checkRtl(cs,start,count,true);
+        // AOSP AnyStrong.INSTANCE_LTR = new AnyStrong(false): the LTR variant
+        // looks for a strong LTR character, not RTL.
+        return AnyStrong_checkRtl(cs,start,count,false);
     };
 
     const TextDirectionHeuristicInternal TDH_LTR{nullptr /* no algorithm */, false};

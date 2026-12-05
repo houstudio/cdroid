@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/drawable-hdpi/density_test.xml — density-variant shape (100px @hdpi). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#0000ff" />
+    <size android:width="100px" android:height="100px"/>
+</shape>

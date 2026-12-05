@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_ARRAYMAP_H__
 #define __CDROID_TRANSITION_ARRAYMAP_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <utility>
@@ -37,7 +38,7 @@ namespace cdroid {
  * per-transition maps it backs).
  */
 template<typename K, typename V>
-class ArrayMap {
+class CDROID_PUBLIC_API ArrayMap {
   public:
     using value_type = std::pair<K, V>;
 

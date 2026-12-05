@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTSTATEMANAGER_H__
 #define __FRAGMENTSTATEMANAGER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentStateManager (simplified). Owns one
  * Fragment's state machine: computeExpectedState (clamps the manager state by
@@ -28,17 +29,23 @@
  * Deferred (not ported yet): SpecialEffectsController, FragmentStore, mFromLayout,
  * mInDynamicContainer, mDeferStart, mTransitioning, saved-state plumbing.
  *********************************************************************************/
+#include <map>
 namespace cdroid{
 class Bundle; // cdroid::Bundle forward decl (NOT cdroid::Bundle)
 
 class Fragment;
 class FragmentManager;
 class SpecialEffectsController;
+class View;
 struct FragmentState;
 
-class FragmentStateManager{
+class CDROID_PUBLIC_API FragmentStateManager{
 public:
     explicit FragmentStateManager(FragmentManager* fm, Fragment* f);
+    // Shared-element targets resolved at stepUp (entering view tree, by
+    // transitionName, from the transaction's pending names). Consumed by the
+    // SEC's default effect to build the shared-element enter transition.
+    const std::map<std::string, View*>& getSharedElements() const { return mSharedElements; }
     // The owning FragmentManager feeds its current host state (mCurState) here so that
     // computeExpectedState can clamp against it.
     void setFragmentManagerState(int s){ mFragmentManagerState = s; }
@@ -81,10 +88,16 @@ public:
     void saveViewState();
     // androidx FragmentStateManager.restoreState(): re-apply a saved state onto this fragment
     // (arguments + view state; the lifecycle callbacks consume the rest when re-created).
-    void restoreState(const FragmentState& state);
+    // Non-const: the view-state array is MOVED out (single ownership lands in
+    // the fragment's mSavedViewState; the FragmentState keeps its other slices).
+    void restoreState(FragmentState& state);
 private:
     FragmentManager* mFragmentManager;
     Fragment* mFragment;
+    // Resolved shared-element targets for the entering view (name -> view in
+    // mFragment->mView's tree). Built in stepUp from the manager's pending
+    // names; empty when the transaction declared none.
+    std::map<std::string, View*> mSharedElements;
     int mFragmentManagerState = -1; // Fragment::INITIALIZING; mirrors FragmentManager::mCurState
     bool mMovingToState = false;    // re-entrancy guard (androidx FragmentStateManager.mMovingToState)
     void stepUp();

@@ -15,12 +15,15 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/simplemonthview.h>
 #include <content/numberformat.h>
 #include <content/Locale.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
+#include <content/dateformat.h>
 #include <content/dateformatsymbols.h>
 #include <content/simpledateformat.h>
 #include <cmath>
@@ -105,22 +108,26 @@ void SimpleMonthView::initMonthView(){
 
 /**
  * Sets up the text and style properties for painting. Faithful port of Android
- * SimpleMonthView.initPaints; the typeface names/sizes come from R.string/
- * R.dimen in Android, but those string resources aren't present here, so the
- * "sans-serif" defaults and the dimens defaults (date_picker_*_text_size) are
- * baked in. setTextAppearance overrides them per-paint.
+ * SimpleMonthView.initPaints: the typeface names come from
+ * R.string.date_picker_{month,day_of_week,day}_typeface (all present in the
+ * framework pool); text sizes stay as the baked dimens defaults
+ * (date_picker_*_text_size) — setTextAppearance overrides them per-paint.
  */
 void SimpleMonthView::initPaints(){
     mMonthPaint.setAntiAlias(true);
     mMonthPaint.setTextSize(14);
-    mMonthPaint.setTypeface(Typeface::create("sans-serif", Typeface::NORMAL));
+    mMonthPaint.setTypeface(Typeface::create(
+            getContext()->getString(internal::R::string::date_picker_month_typeface),
+            Typeface::NORMAL));
     mMonthPaint.setTextAlign(Paint::Align::CENTER);
     mMonthPaint.setStyle(Paint::Style::FILL);
     mMonthPaint.setColor(0xFFFFFFFF);
 
     mDayOfWeekPaint.setAntiAlias(true);
     mDayOfWeekPaint.setTextSize(12);
-    mDayOfWeekPaint.setTypeface(Typeface::create("sans-serif", Typeface::NORMAL));
+    mDayOfWeekPaint.setTypeface(Typeface::create(
+            getContext()->getString(internal::R::string::date_picker_day_of_week_typeface),
+            Typeface::NORMAL));
     mDayOfWeekPaint.setTextAlign(Paint::Align::CENTER);
     mDayOfWeekPaint.setStyle(Paint::Style::FILL);
     mDayOfWeekPaint.setColor(0xFFFFFFFF);
@@ -138,25 +145,29 @@ void SimpleMonthView::initPaints(){
 
     mDayPaint.setAntiAlias(true);
     mDayPaint.setTextSize(12);
-    mDayPaint.setTypeface(Typeface::create("sans-serif", Typeface::NORMAL));
+    mDayPaint.setTypeface(Typeface::create(
+            getContext()->getString(internal::R::string::date_picker_day_typeface),
+            Typeface::NORMAL));
     mDayPaint.setTextAlign(Paint::Align::CENTER);
     mDayPaint.setStyle(Paint::Style::FILL);
 }
 
 void SimpleMonthView::updateMonthYearLabel(){
-    // AOSP builds the label from the "MMMMy" skeleton via
-    // DateFormat.getBestDateTimePattern; CDROID has no DTPG, so use the
-    // equivalent standalone-month pattern (LLLL keeps the header form
-    // correct for locales whose standalone months differ from format months).
+    // AOSP :192-199 — the month/year header comes from the "MMMMy" skeleton
+    // (DTPG-lite strips the day out of the locale's "MMMM d, y" slot).
     const Locale locale = Locale::getDefault();
-    SimpleDateFormat formatter("LLLL yyyy", locale);
-    mMonthYearLabel = formatter.format(mCalendar.getTimeInMillis());
+    const std::string pattern = DateFormat::getBestDateTimePattern(locale, "MMMMy");
+    SimpleDateFormat formatter(pattern, locale);
+    // SimpleDateFormat formats to UTF-8; store u16 so the draw path never
+    // transcodes (single conversion here per month change).
+    mMonthYearLabel = TextUtils::utf8_utf16(formatter.format(mCalendar.getTimeInMillis()));
 }
 
 void SimpleMonthView::onLocaleChanged() {
     // AOSP rebuilds the whole view on a locale change; CDROID re-localizes
     // in place, so the day formatter rebuilds here too.
     mDayFormatter = NumberFormat::getIntegerInstance(Locale::getDefault());
+    for (auto& s : mDayCellText) s.clear();   // digits may be locale-specific
     updateMonthYearLabel();
     updateDayOfWeekLabels();
     invalidate();
@@ -183,7 +194,9 @@ void SimpleMonthView::updateDayOfWeekLabels(){
     if (mDayOfWeekNameLength == 1) names = &dfs.getShortWeekdays();
     else if (mDayOfWeekNameLength == 2) names = &dfs.getWeekdays();
     for (int i = 0; i < DAYS_IN_WEEK; i++) {
-        mDayOfWeekLabels[i] = (*names)[(mWeekStart + i - 1) % DAYS_IN_WEEK + 1];
+        // Weekday symbols come back UTF-8; store u16 so the header row never
+        // transcodes in the draw loop.
+        mDayOfWeekLabels[i] = TextUtils::utf8_utf16((*names)[(mWeekStart + i - 1) % DAYS_IN_WEEK + 1]);
     }
 }
 
@@ -533,13 +546,14 @@ void SimpleMonthView::drawMonth(Canvas& canvas){
     const float lineHeight = mMonthPaint.ascent() + mMonthPaint.descent();
     const float y = (mMonthHeight - lineHeight) / 2.f;
 
-    const std::u16string u16 = TextUtils::utf8_utf16(mMonthYearLabel);
+    const std::u16string& u16 = mMonthYearLabel;
     mMonthPaint.drawTextRun(canvas, (const char16_t*) u16.c_str(),
             0, u16.length(), 0, 0, x, y, false);
 }
 
 const std::string SimpleMonthView::getMonthYearLabel(){
-    return mMonthYearLabel;
+    // utf8 face: the pager title converts once at the edge.
+    return TextUtils::utf16_utf8(mMonthYearLabel);
 }
 
 void SimpleMonthView::drawDaysOfWeek(Canvas& canvas){
@@ -556,7 +570,7 @@ void SimpleMonthView::drawDaysOfWeek(Canvas& canvas){
         const int colCenter = colWidth * col + colWidth / 2;
         const int colCenterRtl = isLayoutRtl() ? (mPaddedWidth - colCenter) : colCenter;
 
-        const std::u16string u16 = TextUtils::utf8_utf16(mDayOfWeekLabels[col]);
+        const std::u16string& u16 = mDayOfWeekLabels[col];
         mDayOfWeekPaint.drawTextRun(canvas, (const char16_t*) u16.c_str(),
                 0, u16.length(), 0, 0, colCenterRtl, rowCenter - halfLineHeight, false);
     }
@@ -618,7 +632,12 @@ void SimpleMonthView::drawDays(Canvas& canvas){
         }
         mDayPaint.setColor(dayTextColor);
 
-        const std::u16string u16 = TextUtils::utf8_utf16(mDayFormatter->format(day));
+        // Day strings are stable for a given formatter: fill once per day
+        // number instead of decoding UTF-8 inside the draw loop.
+        if (mDayCellText[day].empty()) {
+            mDayCellText[day] = TextUtils::utf8_utf16(mDayFormatter->format(day));
+        }
+        const std::u16string& u16 = mDayCellText[day];
         mDayPaint.drawTextRun(canvas, (const char16_t*) u16.c_str(),
                 0, u16.length(), 0, 0, colCenterRtl, rowCenter - halfLineHeight, false);
 
@@ -899,7 +918,17 @@ void SimpleMonthView::MonthViewTouchHelper::getVisibleVirtualViews(std::vector<i
 }
 
 void SimpleMonthView::MonthViewTouchHelper::onPopulateEventForVirtualView(int virtualViewId, AccessibilityEvent& event) {
-    event.setContentDescription(getDayDescription(virtualViewId));
+    // AOSP formats a localized date (DateFormat); that half is unported and
+    // getDayDescription() currently returns "" for every day, which violates
+    // ExploreByTouchHelper's populate contract (empty text AND description
+    // makes createEventForChild throw — any a11y EVENT on the calendar
+    // aborted the process). Use the day text for valid days; a stale id (a
+    // month swap mid-walk) falls back to a non-empty view name.
+    if (mSMV->isValidDayOfMonth(virtualViewId)) {
+        event.setContentDescription(getDayText(virtualViewId));
+    } else {
+        event.setContentDescription("calendar");
+    }
 }
 
 void SimpleMonthView::MonthViewTouchHelper::onPopulateNodeForVirtualView(int virtualViewId, AccessibilityNodeInfo& node) {

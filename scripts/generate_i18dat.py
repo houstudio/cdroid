@@ -85,20 +85,26 @@ def generate_all_metas(path):
 
 
 def compute_header_bts(locales_num, meta_num):
+    # v2 layout (cdroid extension of the OHOS i18n_lite format — upstream is
+    # still all-16-bit; its string pool ceilinged at 64 KiB, ~60.5 KiB in use).
+    # Offsets and lengths are 32-bit; the header stays 16 bytes by shrinking
+    # the reserved run to one byte:
+    #   hash(4) version=2(1) reserved(1) locales_num(2) meta_offset(4)
+    #   string_pool_offset(4)
     file_hash2bts = int('0').to_bytes(1, 'big') * 4
-    version2bts = int('1').to_bytes(1, 'big')
-    reserved2bts = int('0').to_bytes(1, 'big') * 5
+    version2bts = int('2').to_bytes(1, 'big')
+    reserved2bts = int('0').to_bytes(1, 'big') * 1
 
     header_size = 16
-    locale_index_size = 8
-    meta_data_size = 6
+    locale_index_size = 10   # mask(4) + meta_offset(4) + resource_count(2)
+    meta_data_size = 10      # resource_id(2) + pool_offset(4) + length(4)
     meta_offset = header_size + locale_index_size * locales_num
-    meta_offset2bts = meta_offset.to_bytes(2, 'big')
     locales_num2bts = locales_num.to_bytes(2, 'big')
-    string_pool_offset2bts = (meta_offset + meta_data_size * meta_num).to_bytes(2, 'big')
+    meta_offset2bts = meta_offset.to_bytes(4, 'big')
+    string_pool_offset2bts = (meta_offset + meta_data_size * meta_num).to_bytes(4, 'big')
 
-    header_bts = file_hash2bts + version2bts + reserved2bts + meta_offset2bts + locales_num2bts + \
-        string_pool_offset2bts
+    header_bts = file_hash2bts + version2bts + reserved2bts + locales_num2bts + \
+        meta_offset2bts + string_pool_offset2bts
     return header_bts
 
 
@@ -162,17 +168,36 @@ def content2bytes(all_metas, string_pool, dat_save_path):
     string_pool2bts = string_pool.encode(encoding='utf-8', errors='strict')
     meta_acc = 0
     header_size = 16
-    locale_index_size = 8
-    meta_data_size = 6
+    locale_index_size = 10
+    meta_data_size = 10
     meta_offset = header_size + locale_index_size * locale_num
     total_locale_index2bts = bytes()
     total_meta2bts = bytes()
+    # Implicit upstream contract made explicit (global_i18n_lite generate_dat.py has
+    # the same no-sort write; upstream's shipped dat is ordered only because its
+    # locales.json tag list happens to be mask-ascending): the runtime resolves
+    # locale rows through DataResource::BinarySearchLocale, a plain binary search
+    # that requires the mask table ascending — and duplicates break it just as
+    # badly (he/iw aliased to one mask must never be two rows). Refuse to emit a
+    # table the runtime cannot fully address.
+    emitted_masks = [get_mask(key) for key in all_metas.keys()]
+    if len(set(emitted_masks)) != len(emitted_masks):
+        dupes = [key for key in all_metas.keys()
+                 if emitted_masks.count(get_mask(key)) > 1]
+        raise SystemExit("generate_i18dat: duplicate locale masks (aliases like "
+                         "he/iw must appear once): %s" % ", ".join(sorted(dupes)))
+    if emitted_masks != sorted(emitted_masks):
+        raise SystemExit("generate_i18dat: locales.json tag order is not "
+                         "mask-ascending — BinarySearchLocale would miss rows. "
+                         "Sort the 'locales' list by get_mask() (see upstream "
+                         "global_i18n_lite's shipped locales.json for the "
+                         "reference order).")
     for key, val in all_metas.items():
         locale_mask2bts = get_mask(key)
         locale_meta_offset = meta_offset + meta_data_size * meta_acc
         locale_meta_num = len(val.keys())
         meta_acc += locale_meta_num
-        locale_index2bts = locale_mask2bts + locale_meta_offset.to_bytes(2, 'big') + locale_meta_num.to_bytes(2, 'big')
+        locale_index2bts = locale_mask2bts + locale_meta_offset.to_bytes(4, 'big') + locale_meta_num.to_bytes(2, 'big')
         total_locale_index2bts += locale_index2bts
 
         for resource_id, resource_vals in val.items():
@@ -182,8 +207,8 @@ def content2bytes(all_metas, string_pool, dat_save_path):
             resource_str2bts = resource_str.encode(encoding='utf-8', errors='strict')
             meta2bts = resource_id.to_bytes(2, 'big')
             meta_offset_in_pool = string_pool2bts.find(resource_str2bts)
-            meta2bts += meta_offset_in_pool.to_bytes(2, 'big')
-            meta2bts += len(resource_str2bts).to_bytes(2, 'big')
+            meta2bts += meta_offset_in_pool.to_bytes(4, 'big')
+            meta2bts += len(resource_str2bts).to_bytes(4, 'big')
             total_meta2bts += meta2bts
 
     bts = header_bts + total_locale_index2bts + total_meta2bts + string_pool2bts
@@ -194,12 +219,13 @@ def content2bytes(all_metas, string_pool, dat_save_path):
 
 
 if __name__ == '__main__':
-    # Defaults point at the cdroid tree (src/gui/i18n); optional argv overrides:
+    # Defaults point at the cdroid tree; optional argv overrides:
     #   generate_i18dat.py [resource-dir] [out.dat]
+    # The output IS the pak source (res/raw/i18n.dat) — no intermediate copy.
     current_file_path = os.path.abspath(__file__)
     repo = os.path.join(os.path.dirname(current_file_path), "..")
-    resource_path = os.path.join(repo, "src", "gui", "i18n", "resource")
-    save_path = os.path.join(repo, "src", "gui", "i18n", "i18n.dat")
+    resource_path = os.path.join(repo, "src", "gui", "content", "i18n", "resource")
+    save_path = os.path.join(repo, "src", "gui", "res", "raw", "i18n.dat")
     if len(sys.argv) >= 3:
         resource_path = os.path.abspath(sys.argv[1])
         save_path = os.path.abspath(sys.argv[2])

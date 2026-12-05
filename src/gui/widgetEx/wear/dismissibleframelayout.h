@@ -17,13 +17,14 @@
 */
 #ifndef __DISMISSABLE_FRAME_LAYOUT_H__
 #define __DISMISSABLE_FRAME_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widgetEx/wear/swipedismisscontroller.h>
 
 namespace cdroid{
 class SwipeDismissController;
 class BackButtonDismissController;
-class DismissibleFrameLayout:public FrameLayout {
+class CDROID_PUBLIC_API DismissibleFrameLayout:public FrameLayout {
 public:
     class Callback:public EventSet{
     public:

@@ -11,12 +11,13 @@
  */
 #ifndef CDROID_QWERTYKEYLISTENER_H
 #define CDROID_QWERTYKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/basekeylistener.h>
 
 namespace cdroid {
 
-class QwertyKeyListener : public BaseKeyListener {
+class CDROID_PUBLIC_API QwertyKeyListener : public BaseKeyListener {
 public:
     static QwertyKeyListener* getInstance(bool autoText, Capitalize cap);
     static QwertyKeyListener* getInstanceForFullKeyboard();

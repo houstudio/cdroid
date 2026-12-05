@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITIONVALUES_H__
 #define __CDROID_TRANSITION_TRANSITIONVALUES_H__
+#include <core/cdroidefs.h>
 
 #include <map>
 #include <memory>
@@ -44,7 +45,7 @@ class Transition;
  * the start values and again for the end values. They are then passed into the
  * transitions via Transition#createAnimator.
  */
-class TransitionValues {
+class CDROID_PUBLIC_API TransitionValues {
   public:
     /** @deprecated Use TransitionValues(View) instead */
     TransitionValues() = default;
@@ -53,6 +54,14 @@ class TransitionValues {
     // The View with these values. Nullable only via the deprecated default ctor
     // (android marks it @NonNull; the default ctor is the documented exception).
     View* view = nullptr;
+
+    // No-GC seam: AOSP's TransitionValues holds the View strongly (the GC pins it for the
+    // clone's whole lifetime); CDROID stores the raw pointer, so every consumer must confirm
+    // liveness before dereferencing. Materialized at capture (View::getAliveFlag); ~View
+    // flips it before the shared state dies, so both an expired lock and a false value mean
+    // "the view is gone".
+    std::weak_ptr<bool> viewAlive;
+    bool isViewAlive() const { auto sp = viewAlive.lock(); return sp && *sp; }
 
     // The set of values tracked by transitions for this scene.
     // NOTE: android uses ArrayMap<String,Object> (insertion-ordered); CDROID uses

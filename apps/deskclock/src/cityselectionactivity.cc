@@ -6,10 +6,15 @@
 #include <cctype>
 
 #include <core/calendar.h>
+#include <core/timezone.h>
 #include <core/activityfactory.h>
 #include <view/layoutinflater.h>
+#include <widget/adapter.h>
 #include <widget/checkbox.h>
+#include <widget/filterable.h>
+#include <widget/internal_R.h>
 #include <widget/listview.h>
+#include <widget/toolbar.h>
 #include <widget/textview.h>
 
 #include <city.h>
@@ -20,6 +25,14 @@
 using namespace ::deskclock;
 
 namespace cdroid {
+
+/** ArrayAdapter text binding for City (the dropdown line = the city name).
+ * Fully qualified: an explicit specialization outside its namespace needs
+ * the nested-name-specifier. */
+template <> struct AdapterItemText<deskclock::data::City> {
+    static std::string get(const deskclock::data::City& c) { return c.name; }
+};
+
 namespace deskclock {
 namespace worldclock {
 
@@ -30,7 +43,6 @@ namespace worldclock {
 class CitySelectionActivity::CityAdapter : public BaseAdapter {
 private:
     Context* mContext;
-    actionbarmenu::SearchMenuItemController* mSearchMenuItemController;
     LayoutInflater* mInflater;
 
     /** 12-hour pattern (approximation of DateFormat.getBestDateTimePattern(locale, "hma")). */
@@ -63,14 +75,26 @@ private:
         TextView* name;
         TextView* time;
         CheckBox* selected;
+        /* Stable-address copy backing the CheckBox tag: getCity() returns a
+         * reference into mFilteredCities, which filter() reallocates — a tag
+         * borrowing that address dangles until the next rebind (upstream's
+         * GC keeps the old City object alive instead). */
+        std::unique_ptr<data::City> city;
     };
 
+    /** One CityItemHolder per inflated item view (its convertView tag).
+     * Upstream leans on GC; the adapter owns them here. */
+    std::vector<CityItemHolder*> mItemHolders;
+
 public:
-    CityAdapter(Context* context, actionbarmenu::SearchMenuItemController* searchMenuItemController)
-        : mContext(context), mSearchMenuItemController(searchMenuItemController),
-          mInflater(LayoutInflater::from(context)) {
+    explicit CityAdapter(Context* context)
+        : mContext(context), mInflater(LayoutInflater::from(context)) {
         mCalendar = Calendar::getInstance();
         mCalendar->setTimeInMillis(SystemClock::currentTimeMillis());
+    }
+
+    ~CityAdapter() {
+        for (CityItemHolder* holder : mItemHolders) delete holder;
     }
 
     // --- upstream SectionIndexer is not ported (no fast-scroll thumb); the
@@ -116,11 +140,13 @@ public:
             holder->time = (TextView*) convertView->findViewById(R::id::city_time);
             holder->selected = (CheckBox*) convertView->findViewById(R::id::city_onoff);
             convertView->setTag(holder);
+            mItemHolders.push_back(holder);
         }
 
         // Bind data into the child views.
         CityItemHolder* holder = (CityItemHolder*) convertView->getTag();
-        holder->selected->setTag((void*) &city);
+        holder->city = std::make_unique<data::City>(city);
+        holder->selected->setTag((void*) holder->city.get());
         holder->selected->setChecked(isSelected(city));
         holder->selected->setContentDescription(city.name);
         holder->selected->setOnCheckedChangeListener([this](CompoundButton& b, bool isChecked) {
@@ -178,13 +204,16 @@ public:
         mUserSelectedCities = selected;
         mOriginalUserSelectionCount = (int) selected.size();
 
-        // Recompute filtered cities.
-        filter(mSearchMenuItemController->getQueryText());
+        // Recompute filtered cities (last active query).
+        filter(mQueryText);
     }
+
+    /** The active search text (empty = full browsable list). */
+    std::string mQueryText;
 
     /** Filter the cities using the given queryText. */
     void filter(const std::string& queryText) {
-        mSearchMenuItemController->setQueryText(queryText);
+        mQueryText = queryText;
         std::string query = data::City::removeSpecialCharacters(toUpperCase(queryText));
 
         // Compute the filtered list of cities.
@@ -204,7 +233,16 @@ public:
     }
 
     bool isFiltering() const {
-        return !trim(mSearchMenuItemController->getQueryText()).empty();
+        return !trim(mQueryText).empty();
+    }
+
+    /** Toggle a city's selected state (the ACTV pick action). */
+    void toggleSelection(const data::City& city) {
+        if (!isSelected(city)) {
+            mUserSelectedCities.push_back(city);
+        } else {
+            removeSelection(city);
+        }
     }
 
     const std::vector<data::City>& getSelectedCities() const {
@@ -242,7 +280,7 @@ private:
     }
 
     std::string getTimeString(const TimeZone& timeZone) {
-        mCalendar->setTimeZone(timeZone.getRawOffset() / 1000);
+        mCalendar->setTimeZone(*cdroid::TimeZone::getTimeZone(timeZone.getID()));
         const int hour = mCalendar->get(Calendar::HOUR_OF_DAY);
         const int minute = mCalendar->get(Calendar::MINUTE);
         char buf[32];
@@ -354,8 +392,12 @@ CitySelectionActivity::CitySelectionActivity() : Window(0, 0, -1, -1) {
 }
 
 CitySelectionActivity::~CitySelectionActivity() {
+    // This activity IS the Window: the base dtor tears the view tree down
+    // AFTER this body — detach the adapter view first (adapter provably
+    // alive), or the ListView teardown walks a freed adapter
+    // (adapter-outlives-view contract).
+    if (mCitiesList != nullptr) mCitiesList->setAdapter(nullptr);
     delete mCitiesAdapter;
-    delete mSearchMenuItemController;
     delete mDropShadowController;
 }
 
@@ -368,18 +410,36 @@ void CitySelectionActivity::onCreate(Bundle* savedInstanceState) {
     Utils::setDefaultBackground(content);
     addView(content);
 
-    mSearchMenuItemController = new actionbarmenu::SearchMenuItemController(getContext(),
+    /* Host the options menu on the layout's toolbar (the upstream decor
+       ActionBar role; same hosting as the main screen, deskclock.cc:52-54).
+       Without this the controllers' items - search included - had no menu
+       to render into. */
+    Toolbar* toolbar = (Toolbar*) findViewById(R::id::toolbar);
+    setActionBar(toolbar);
+
+    /* Upstream shape (SearchView now ported): the menu's SearchView filters
+       the browsable list live; collapsing the item clears the query and the
+       list restores to full (SearchMenuItemController routes the clear
+       through the SearchView). Replaces the former ACTV deviation. */
+    mCitiesAdapter = new CityAdapter(getContext());
+    /* CitySelectionActivity.kt:99-108 (android-12): the controller carries the
+       live query; the change callback filters the list (upstream themed-context
+       seam: the port passes the activity context). */
+    mSearchController = new actionbarmenu::SearchMenuItemController(getContext(),
             [this](const std::string& query) {
                 mCitiesAdapter->filter(query);
                 updateFastScrolling();
                 return true;
             });
-    mCitiesAdapter = new CityAdapter(getContext(), mSearchMenuItemController);
     mOptionsMenuManager.addMenuItemController(
             {new actionbarmenu::NavUpMenuItemController(this),
-             mSearchMenuItemController,
+             mSearchController,
              new SortOrderMenuItemController(this),
              new actionbarmenu::SettingsMenuItemController(this)});
+    // Inflate the menu during creation (same order as the main screen,
+    // deskclock.cc:69-70: AFTER the controllers registered, so the items exist).
+    onCreateOptionsMenu(*toolbar->getMenu());
+
     mCitiesList = (ListView*) findViewById(R::id::cities_list);
     mCitiesList->setAdapter(mCitiesAdapter);
 
@@ -399,7 +459,17 @@ void CitySelectionActivity::onResume() {
 void CitySelectionActivity::onPause() {
     Window::onPause();
 
-    mDropShadowController->stop();
+    // Same discipline as the other three owners (deskclock/settings/ringtone):
+    // stop unregisters the UiDataModel tab-scroll listener (it captures this),
+    // and the delete pairs with onResume's fresh controller — leaving the
+    // pointer alive made the next resume overwrite-leak the whole controller.
+    // Null-guarded like the siblings: WindowManager has three pause dispatch
+    // sites (two posted) and a historical double-dispatch record.
+    if (mDropShadowController != nullptr) {
+        mDropShadowController->stop();
+        delete mDropShadowController;
+        mDropShadowController = nullptr;
+    }
 
     // Save the selected cities.
     data::DataModel::getDataModel().setSelectedCities(mCitiesAdapter->getSelectedCities());
@@ -427,8 +497,10 @@ void CitySelectionActivity::updateFastScrolling() {
 }
 
 void CitySelectionActivity::onSortOrderChanged() {
-    // Upstream also clears section headers here; the adapter's filter recomputes them.
-    mCitiesAdapter->filter(mSearchMenuItemController->getQueryText());
+    // Upstream also clears section headers here; the adapter's filter recomputes
+    // them. The live query lives in the search controller (upstream CityAdapter
+    // reads mSearchMenuItemController the same way).
+    mCitiesAdapter->filter(mSearchController->getQueryText());
 }
 
 } // namespace worldclock

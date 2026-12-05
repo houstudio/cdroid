@@ -4,7 +4,15 @@
 // subclasses (Assets) supply getResources()/getAssets()/getDrawable(int)/
 // getColorStateList(int). Header stays declaration-only.
 
+#include <algorithm>
+#include <mutex>
+#include <memory>
+#include <core/handler.h>
+#include <content/intentfilter.h>
+#include <content/intent.h>
+#include <core/broadcastreceiver.h>
 #include "context.h"
+#include <view/layoutinflater.h>   // LayoutInflater (per-Context storage seam)
 #include "content/resourcesimpl.h"   // cdroid::ResourcesImpl (+ Theme)
 #include "resources.h"      // cdroid::Resources (full def — getResources() returns it)
 #include <content/typedarray.h>       // TypedArray (constructed below)
@@ -112,43 +120,60 @@ Typeface* Context::getFont(int id) {
 // AOSP Resources.Theme.obtainStyledAttributes(attrs): resolve each attr against
 // the live theme (defStyleAttr=0, defStyleRes=0). Delegates to getTheme() like
 // the Java final in android.content.Context. `attrs` is sentinel-terminated.
-std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const uint32_t* attrs) {
+namespace {
+// Per-thread resolution scratch for the Context-level obtain paths — same
+// retained-capacity pooling as the Resources/Theme paths (resources.cc's
+// obtainScratch): the engine resolves synchronously, nothing escapes alive,
+// re-entry only happens between calls.
+struct ContextObtainScratch {
+    std::vector<uint32_t> values;
+    std::vector<StyledAttr> styled;
+};
+ContextObtainScratch& contextObtainScratch() {
+    static thread_local ContextObtainScratch s;
+    return s;
+}
+} // namespace
+
+TypedArrayPtr Context::obtainStyledAttributes(const uint32_t* attrs) {
     Resources::Theme _th = getTheme(); cdroid::Theme* theme = static_cast<cdroid::Theme*>(_th._engineHandle());
     AssetManager2& am2 = *theme->GetAssetManager();
     size_t n = 0; while (attrs[n]) ++n;  // count up to the trailing-0 sentinel
-    std::vector<uint32_t> values(n * STYLE_NUM_ENTRIES);
-    ResolveAttrs(theme, 0, 0, nullptr, 0, attrs, n, values.data(), nullptr);
-    std::vector<StyledAttr> styled(n);
-    styledAttrsFromBlocks(values.data(), n, styled.data());
-    return std::make_unique<TypedArray>(&am2, std::move(styled), nullptr,
+    auto& scratch = contextObtainScratch();
+    scratch.values.assign(n * STYLE_NUM_ENTRIES, 0u);
+    ResolveAttrs(theme, 0, 0, nullptr, 0, attrs, n, scratch.values.data(), nullptr);
+    scratch.styled.assign(n, StyledAttr());
+    styledAttrsFromBlocks(scratch.values.data(), n, scratch.styled.data());
+    return TypedArray::obtain(&am2, scratch.styled, nullptr,
                                         getResources().getDisplayMetrics().density, &getResources(), &_th);
 }
 
 // AOSP Theme.obtainStyledAttributes(resId, attrs): resolve against a style on
 // top of the theme (defStyleAttr=0, defStyleRes=resId). `attrs` is sentinel-
 // terminated.
-std::unique_ptr<TypedArray> Context::obtainStyledAttributes(int resid, const uint32_t* attrs) {
+TypedArrayPtr Context::obtainStyledAttributes(int resid, const uint32_t* attrs) {
     Resources::Theme _th = getTheme(); cdroid::Theme* theme = static_cast<cdroid::Theme*>(_th._engineHandle());
     AssetManager2& am2 = *theme->GetAssetManager();
     size_t n = 0; while (attrs[n]) ++n;
-    std::vector<uint32_t> values(n * STYLE_NUM_ENTRIES);
-    ResolveAttrs(theme, 0, (uint32_t)resid, nullptr, 0, attrs, n, values.data(), nullptr);
-    std::vector<StyledAttr> styled(n);
-    styledAttrsFromBlocks(values.data(), n, styled.data());
-    return std::make_unique<TypedArray>(&am2, std::move(styled), nullptr,
+    auto& scratch = contextObtainScratch();
+    scratch.values.assign(n * STYLE_NUM_ENTRIES, 0u);
+    ResolveAttrs(theme, 0, (uint32_t)resid, nullptr, 0, attrs, n, scratch.values.data(), nullptr);
+    scratch.styled.assign(n, StyledAttr());
+    styledAttrsFromBlocks(scratch.values.data(), n, scratch.styled.data());
+    return TypedArray::obtain(&am2, scratch.styled, nullptr,
                                         getResources().getDisplayMetrics().density, &getResources(), &_th);
 }
 
 // AOSP Context.obtainStyledAttributes(set, attrs, defStyleAttr, defStyleRes)
 // is final and resolves against getTheme(); Assets overrides with the same
 // resolution straight through Resources (no virtual detour needed).
-std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const AttributeSet* attrs,
+TypedArrayPtr Context::obtainStyledAttributes(const AttributeSet* attrs,
         const uint32_t* styleable, int32_t defStyleAttr, int32_t defStyleRes) {
     return getTheme().obtainStyledAttributes(attrs, styleable, defStyleAttr, defStyleRes);
 }
 
 // Convenience overload: non-null AttributeSet& delegates to the pointer form.
-std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const AttributeSet& attrs,
+TypedArrayPtr Context::obtainStyledAttributes(const AttributeSet& attrs,
         const uint32_t* styleable, int32_t defStyleAttr, int32_t defStyleRes) {
     return obtainStyledAttributes(&attrs, styleable, defStyleAttr, defStyleRes);
 }
@@ -162,12 +187,17 @@ std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const AttributeSet& 
 std::shared_ptr<SharedPreferences> Context::getSharedPreferences(
         const std::string& name, int mode) {
     const std::string file = getSharedPreferencesPath(name);
-    static std::map<std::string, std::weak_ptr<SharedPreferences>> cache;
-    auto& slot = cache[file];
-    std::shared_ptr<SharedPreferences> sp = slot.lock();
+    // STRONG references, like AOSP's static sSharedPrefsCache: the instances
+    // live for the process. A weak cache here let a window recreate's
+    // teardown drop the last reference; the relaunched context then built a
+    // fresh instance straight from disk, which raced the Editor's async
+    // apply() flush (recreated preference screens read the value the write
+    // had just replaced). Holding the instance keeps the in-memory map —
+    // already updated synchronously by commitToMemory — authoritative.
+    static std::map<std::string, std::shared_ptr<SharedPreferences>> cache;
+    std::shared_ptr<SharedPreferences>& sp = cache[file];
     if (!sp) {
         sp = std::make_shared<SharedPreferencesImpl>(file, mode);
-        slot = sp;
     }
     return sp;
 }
@@ -206,6 +236,16 @@ static void ensureDir(const std::string& path) {
 
 // Context.getDataDir(): /data/data/<pkg> (AOSP :1437; the user_ce dir).
 std::string Context::getDataDir() const {
+    // Android-host seam: the glue (nativeapp.cc) exports the host APK's real
+    // data dir — the payload's logical package name is not writable inside
+    // the host sandbox, so /data/data/<logical-pkg> cannot be created there.
+    // Only the Android glue sets this env; every other platform keeps the
+    // appDataRoot() shape below.
+    const char* hostDataDir = getenv("CDROID_DATA_DIR");
+    if (hostDataDir != nullptr && *hostDataDir != '\0') {
+        ensureDir(hostDataDir);
+        return hostDataDir;
+    }
     const std::string dir = appDataRoot() + "/data/" + getPackageName();
     ensureDir(dir);
     return dir;
@@ -257,6 +297,111 @@ std::string Context::getSharedPreferencesPath(const std::string& name) const {
 // Context.getFileStreamPath(name): <filesDir>/<name> (AOSP :1404).
 std::string Context::getFileStreamPath(const std::string& name) const {
     return getFilesDir() + "/" + name;
+}
+
+// ---- per-Context LayoutInflater (see the header seam) ----
+Context::Context() = default;
+
+Context::~Context() = default;
+
+LayoutInflater* Context::getLayoutInflater() {
+    if (!mLayoutInflater) mLayoutInflater.reset(new LayoutInflater(this));
+    return mLayoutInflater.get();
+}
+
+} // namespace cdroid
+
+namespace cdroid {
+// ---- broadcast face (Context.java:4447/4503/4765) -------------------------
+/* The process receiver registry (AOSP's LoadedApk.mReceivers + the
+ * ActivityManager delivery collapsed in-process). Default-implemented here
+ * so every Context shape (wrappers included) shares one process-wide
+ * channel; AOSP keeps these abstract with ContextImpl implementing. Never
+ * destroyed: entries are borrowed receivers owned by their registrants, and
+ * a statically destroyed container would orphan them at exit reporting. */
+namespace {
+/* AOSP's LoadedApk.ReceiverDispatcher analog: the registry holds one
+ * shared block per registration and deliveries carry the block, so a
+ * dispatch that is already queued (or in flight) when the receiver
+ * unregisters is dropped instead of calling into freed memory — AOSP
+ * keeps in-flight Args dispatches alive the same way. mAlive is set false
+ * by unregisterReceiver under broadcastMutex; freeing a receiver without
+ * unregistering remains the registrant's bug, as in AOSP. */
+struct ReceiverBlock {
+    BroadcastReceiver* receiver;
+    IntentFilter filter;
+    Handler* scheduler;
+    bool mAlive = true;
+};
+std::mutex& broadcastMutex() { static std::mutex m; return m; }
+std::vector<std::shared_ptr<ReceiverBlock>>& broadcastReceivers() {
+    static auto* v = new std::vector<std::shared_ptr<ReceiverBlock>>();
+    return *v;
+}
+} // namespace
+
+void Context::registerReceiver(BroadcastReceiver* receiver, const IntentFilter& filter,
+                               Handler* scheduler) {
+    if (receiver == nullptr) return;
+    std::lock_guard<std::mutex> lock(broadcastMutex());
+    for (std::shared_ptr<ReceiverBlock>& e : broadcastReceivers()) {
+        if (e->receiver == receiver) {
+            // AOSP allows one receiver several distinct filters; CDROID's
+            // channel replaces the single registration (documented
+            // simplification).
+            e->filter = filter;
+            e->scheduler = scheduler;
+            e->mAlive = true;
+            return;
+        }
+    }
+    broadcastReceivers().push_back(
+            std::make_shared<ReceiverBlock>(ReceiverBlock{ receiver, filter, scheduler }));
+}
+
+void Context::unregisterReceiver(BroadcastReceiver* receiver) {
+    std::lock_guard<std::mutex> lock(broadcastMutex());
+    auto& v = broadcastReceivers();
+    v.erase(std::remove_if(v.begin(), v.end(),
+                [receiver](const std::shared_ptr<ReceiverBlock>& e) {
+                    if (e->receiver == receiver) e->mAlive = false;   // drop queued dispatches
+                    return e->receiver == receiver;
+                }),
+            v.end());
+    // unregisterReceiver on an unknown receiver throws in AOSP; silently
+    // ignoring matches the rest of the port's tolerance.
+}
+
+void Context::sendBroadcast(const Intent& intent) {
+    // Snapshot the matching blocks under the lock (a receiver may
+    // (un)register from its own onReceive), then deliver: posted to the
+    // registration's scheduler Handler when there is one, else inline on
+    // the broadcaster's thread. Each delivery re-checks mAlive under the
+    // mutex so an unregister between snapshot and dispatch drops it.
+    std::vector<std::shared_ptr<ReceiverBlock>> entries;
+    {
+        std::lock_guard<std::mutex> lock(broadcastMutex());
+        for (const std::shared_ptr<ReceiverBlock>& e : broadcastReceivers()) {
+            if (e->filter.matchAction(intent.getAction())) entries.push_back(e);
+        }
+    }
+    for (std::shared_ptr<ReceiverBlock>& e : entries) {
+        if (e->scheduler != nullptr) {
+            Intent copy = intent;
+            e->scheduler->post([e, copy]() mutable {
+                std::unique_lock<std::mutex> lock(broadcastMutex());
+                if (!e->mAlive) return;
+                lock.unlock();
+                e->receiver->onReceive(nullptr, copy);
+            });
+        } else {
+            Intent copy = intent;
+            std::unique_lock<std::mutex> lock(broadcastMutex());
+            if (!e->mAlive) continue;
+            lock.unlock();
+            e->receiver->onReceive(nullptr, copy);
+        }
+    }
 }
 
 } // namespace cdroid

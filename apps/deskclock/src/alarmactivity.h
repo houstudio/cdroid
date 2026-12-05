@@ -50,6 +50,11 @@ private:
     ValueAnimator* mSnoozeAnimator = nullptr;
     ValueAnimator* mDismissAnimator = nullptr;
     ValueAnimator* mPulseAnimator = nullptr;
+    /* The snooze/dismiss alert AnimatorSet (getAlertAnimator). AOSP drops the
+     * pointer and lets GC reclaim after the run; the port owns it — the
+     * running set is retained here, replaced (cancel+delete) on a second
+     * alert, and freed in the destructor. */
+    Animator* mAlertAnimator = nullptr;
 
     int mInitialPointerIndex = -1;   // MotionEvent.INVALID_POINTER_ID
 
@@ -76,6 +81,8 @@ private:
     static float getFraction(float x0, float x1, float x);
     ValueAnimator* getButtonAnimator(ImageView* button, int tintColor);
     ValueAnimator* getAlarmBounceAnimator(float translationX, int hintResId);
+    /* Owns + starts a getAlertAnimator() set (AOSP: GC after the run). */
+    void startAlertAnimator(Animator* animator);
     Animator* getAlertAnimator(View& source, int titleResId,
             const std::string& infoText, const std::string& accessibilityText,
             int revealColor, int backgroundColor);

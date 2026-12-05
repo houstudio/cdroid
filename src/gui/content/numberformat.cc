@@ -5,12 +5,10 @@
 #include <cmath>
 #include <content/Locale.h>
 #include <gui_features.h>
-#ifdef ENABLE_I18N
 #include <content/i18nbridge.h>
 #include <content/i18n/locale_info.h>
 #include <content/i18n/number_format.h>
 #include <content/i18n/types.h>
-#endif
 #include <cctype>
 #include <algorithm>
 #include <regex>
@@ -22,7 +20,6 @@ namespace cdroid{
 // when i18n is compiled out or the engine has no data — callers then use
 // the manual algorithm.
 bool NumberFormat::ensureEngine() const {
-#ifdef ENABLE_I18N
     if (fEngine != nullptr) return true;
     Locale loc = fHasLocale ? fLocale : Locale::getDefault();
     i18n::LocaleInfo info = I18nBridge::toLocaleInfo(loc);
@@ -35,9 +32,7 @@ bool NumberFormat::ensureEngine() const {
     }
     fEngine = engine;
     return true;
-#else
     return false;
-#endif
 }
 
 // Zero-pad the integer part to fMinimumIntegerDigits: the engine exposes no
@@ -62,15 +57,23 @@ std::string NumberFormat::padIntegerDigits(const std::string& s) const {
 // (localized separators AND real grouping sizes — hi-IN 2;2;3 etc.), with the
 // fraction bounds pushed through Set{Min,Max}DecimalLength.
 std::string NumberFormat::format(double number) const {
-#ifdef ENABLE_I18N
     if (ensureEngine()) {
         fEngine->SetMinDecimalLength(fMinimumFractionDigits);
         fEngine->SetMaxDecimalLength(fMaximumFractionDigits);
         int status = 0;
         const double scaled = number * fMultiplier;
+        // The engine truncates past maxDecimalLength; java.text/ICU default
+        // rounds HALF_EVEN — pre-round the scaled value. std::nearbyint under
+        // the default FE_TONEAREST mode IS ties-to-even, and rounding in
+        // double space reproduces Java's observable double behavior
+        // (2.675 -> "2.67"; 1234.50 JPY -> "￥1,234").
+        const double roundable = (fMaximumFractionDigits >= 0 && fMaximumFractionDigits < 9)
+                ? std::nearbyint(scaled * std::pow(10.0, fMaximumFractionDigits))
+                        / std::pow(10.0, fMaximumFractionDigits)
+                : scaled;
         std::string out = fGroupingUsed
-                ? fEngine->Format(scaled, i18n::DECIMAL, status)
-                : fEngine->FormatNoGroup(scaled, i18n::DECIMAL, status);
+                ? fEngine->Format(roundable, i18n::DECIMAL, status)
+                : fEngine->FormatNoGroup(roundable, i18n::DECIMAL, status);
         if (status == 0 && !out.empty()) {
             // Zero-fraction configs: the engine keeps a trailing decimal
             // separator ("50,") — java.text integer output has none.
@@ -79,17 +82,22 @@ std::string NumberFormat::format(double number) const {
                                    fDecimalSeparator.size(), fDecimalSeparator) == 0) {
                 out.erase(out.size() - fDecimalSeparator.size());
             }
-            return padIntegerDigits(std::move(out));
+            // java.text negative: the sign precedes the prefix
+            // ("-$1,234.50"), and DecimalFormat affixes wrap the digits.
+            bool negative = false;
+            if (!out.empty() && out[0] == '-') {
+                negative = true;
+                out.erase(0, 1);
+            }
+            out = fPositivePrefix + padIntegerDigits(std::move(out)) + fPositiveSuffix;
+            return negative ? "-" + out : out;
         }
     }
-#endif
     return formatManual(number);
 }
 
 NumberFormat::~NumberFormat() {
-#ifdef ENABLE_I18N
     delete fEngine;
-#endif
 }
 
 
@@ -140,8 +148,8 @@ std::string NumberFormat::formatManual(double number) const {
     if (fGroupingUsed) {
         result = applyGrouping(result);
     }
-    
-    return result;
+
+    return fPositivePrefix + result + fPositiveSuffix;
 }
 
 std::pair<double, size_t> NumberFormat::parse(const std::string& text, size_t pos) const {
@@ -155,7 +163,13 @@ std::pair<double, size_t> NumberFormat::parse(const std::string& text, size_t po
     while (pos < text.length() && std::isspace(text[pos])) {
         ++pos;
     }
-    
+
+    // DecimalFormat positive affixes (percent "%") may lead the digits; the
+    // trailing one simply ends the digit scan below.
+    if (!fPositivePrefix.empty() && text.compare(pos, fPositivePrefix.size(), fPositivePrefix) == 0) {
+        pos += fPositivePrefix.size();
+    }
+
     if (pos >= text.length()) {
         return {0.0, 0};
     }
@@ -223,8 +237,27 @@ std::unique_ptr<NumberFormat>  NumberFormat::getCurrencyInstance() {
     auto nf = std::make_unique<NumberFormat>();
     nf->fLocale = Locale::getDefault();
     nf->fHasLocale = true;
-    nf->setMinimumFractionDigits(2);
-    nf->setMaximumFractionDigits(2);
+    // CLDR currency rows: the symbol rides the pattern's currency sign (en
+    // "$" ahead of the digits, de "€" behind with U+00A0), and the fraction
+    // digits come off the pattern (JPY has none). No data → the plain
+    // 2-fraction default below (the old behavior).
+    std::string code, symbol, pattern;
+    if (I18nBridge::currencyFor(nf->fLocale, code, symbol, pattern)) {
+        I18nBridge::currencyAffixes(nf->fLocale, nf->fPositivePrefix, nf->fPositiveSuffix);
+        size_t dot = pattern.find('.');
+        int frac = 0;   // a currency pattern without a fraction part has none
+        if (dot != std::string::npos) {
+            frac = 0;
+            for (size_t i = dot + 1; i < pattern.size() && (pattern[i] == '0' || pattern[i] == '#'); ++i) {
+                ++frac;
+            }
+        }
+        nf->setMinimumFractionDigits(frac);
+        nf->setMaximumFractionDigits(frac);
+    } else {
+        nf->setMinimumFractionDigits(2);
+        nf->setMaximumFractionDigits(2);
+    }
     return nf;
 }
 
@@ -235,6 +268,7 @@ std::unique_ptr<NumberFormat>  NumberFormat::getPercentInstance() {
     nf->setMultiplier(100);
     nf->setMinimumFractionDigits(0);
     nf->setMaximumFractionDigits(0);
+    applyPercentAffixes(nf.get(), nf->fLocale);
     return nf;
 }
 
@@ -256,14 +290,19 @@ void NumberFormat::applyLocaleSeparators(NumberFormat* nf, const Locale& inLocal
 {
     nf->fLocale = inLocale;
     nf->fHasLocale = true;
-#ifdef ENABLE_I18N
     const std::string dec = I18nBridge::decimalSeparator(inLocale);
     const std::string grp = I18nBridge::groupingSeparator(inLocale);
     if (!dec.empty()) nf->fDecimalSeparator = dec;
     if (!grp.empty()) nf->fGroupingSeparator = grp;
-#else
     (void)nf; (void)inLocale;
-#endif
+}
+
+// DecimalFormat-style literal affixes for percent instances: the CLDR
+// percent pattern's localized prefix/suffix ("50%"; de "50 %" with a narrow
+// no-break space), through the bridge. No data → bare digits (old behavior).
+void NumberFormat::applyPercentAffixes(NumberFormat* nf, const Locale& inLocale)
+{
+    I18nBridge::percentAffixes(inLocale, nf->fPositivePrefix, nf->fPositiveSuffix);
 }
 
 std::unique_ptr<NumberFormat>  NumberFormat::getInstance(const Locale& inLocale) {
@@ -280,12 +319,32 @@ std::unique_ptr<NumberFormat>  NumberFormat::getNumberInstance(const Locale& inL
 std::unique_ptr<NumberFormat>  NumberFormat::getCurrencyInstance(const Locale& inLocale) {
     auto nf = getCurrencyInstance();
     applyLocaleSeparators(nf.get(), inLocale);
+    // Re-resolve the currency affixes/fractions for the requested locale (the
+    // no-arg factory already applied the default locale's).
+    nf->fPositivePrefix.clear();
+    nf->fPositiveSuffix.clear();
+    std::string code, symbol, pattern;
+    if (I18nBridge::currencyFor(inLocale, code, symbol, pattern)) {
+        I18nBridge::currencyAffixes(inLocale, nf->fPositivePrefix, nf->fPositiveSuffix);
+        size_t dot = pattern.find('.');
+        int frac = 0;   // a currency pattern without a fraction part has none
+        if (dot != std::string::npos) {
+            for (size_t i = dot + 1; i < pattern.size() && (pattern[i] == '0' || pattern[i] == '#'); ++i) {
+                ++frac;
+            }
+        }
+        nf->setMinimumFractionDigits(frac);
+        nf->setMaximumFractionDigits(frac);
+    }
     return nf;
 }
 
 std::unique_ptr<NumberFormat>  NumberFormat::getPercentInstance(const Locale& inLocale) {
     auto nf = getPercentInstance();
     applyLocaleSeparators(nf.get(), inLocale);
+    // Re-split the affixes for the requested locale (the no-arg factory
+    // already applied the default locale's).
+    applyPercentAffixes(nf.get(), inLocale);
     return nf;
 }
 
@@ -389,15 +448,19 @@ double DecimalFormat::applyRounding(double value, int scale) const {
 
 std::string DecimalFormat::format(double number) const{
     std::string formatted;
-    const int precision = (fMaximumFractionDigits == fMinimumFractionDigits) ? 
+    const int precision = (fMaximumFractionDigits == fMinimumFractionDigits) ?
         fMinimumFractionDigits : fMaximumFractionDigits;
-    number = applyRounding(number, precision);
+    // Scientific patterns round the MANTISSA (formatNumber normalizes first);
+    // pre-rounding the raw value here would zero out small magnitudes.
+    if (!fUseScientific) {
+        number = applyRounding(number, precision);
+    }
     if (number < 0) {
         formatted = fNegativePrefix + formatNumber(-number) + fNegativeSuffix;
     } else {
         formatted = fPositivePrefix + formatNumber(number) + fPositiveSuffix;
     }
-    
+
     return formatted;
 }
 
@@ -417,7 +480,27 @@ std::pair<double, size_t> DecimalFormat::parse(const std::string& text, size_t p
     // 使用父类解析数字
     auto v/*[value, consumed]*/ = NumberFormat::parse(text, pos);
     pos += v.second/*consumed*/;
-    
+
+    // 科学计数的指数 ("1.23E4"): 尾数与后缀之间
+    if (fUseScientific && pos < text.length() && (text[pos] == 'E' || text[pos] == 'e')) {
+        size_t p = pos + 1;
+        bool negExp = false;
+        if (p < text.length() && (text[p] == '+' || text[p] == '-')) {
+            negExp = (text[p] == '-');
+            ++p;
+        }
+        int exp = 0, n = 0;
+        while (p < text.length() && text[p] >= '0' && text[p] <= '9') {
+            exp = exp * 10 + (text[p] - '0');
+            ++p;
+            ++n;
+        }
+        if (n > 0) {
+            v.first *= std::pow(10.0, negExp ? -exp : exp);
+            pos = p;
+        }
+    }
+
     // 检查后缀
     std::string suffixToCheck = (v.first/*value*/ < 0) ? fNegativeSuffix : fPositiveSuffix;
     if (pos + suffixToCheck.length() <= text.length() &&
@@ -429,23 +512,35 @@ std::pair<double, size_t> DecimalFormat::parse(const std::string& text, size_t p
 }
     
 std::string DecimalFormat::formatNumber(double number) const {
-    double scaledNumber = number * fMultiplier / 100.0;
-    
+    // java.text: the multiplier only (the old unconditional "/100" was the
+    // same disease formatManual carried before its realignment — nothing
+    // compensated it on the parse side either).
+    double scaledNumber = number * fMultiplier;
+
+    // Scientific patterns ("0.##E0"): normalize into a mantissa whose
+    // integer-digit count matches the pre-E pattern, and carry the exponent.
+    int sciExponent = 0;
+    if (fUseScientific && scaledNumber != 0.0) {
+        const int minInt = fMinimumIntegerDigits > 0 ? fMinimumIntegerDigits : 1;
+        sciExponent = (int) std::floor(std::log10(std::fabs(scaledNumber))) - (minInt - 1);
+        scaledNumber /= std::pow(10.0, (double) sciExponent);
+    }
+
     std::ostringstream oss;
     oss.imbue(std::locale::classic());
-    
-    int precision = (fMaximumFractionDigits == fMinimumFractionDigits) ? 
+
+    int precision = (fMaximumFractionDigits == fMinimumFractionDigits) ?
                     fMinimumFractionDigits : fMaximumFractionDigits;
     oss << std::fixed << std::setprecision(precision) << scaledNumber;
-    
+
     std::string result = oss.str();
-    
+
     // 处理小数部分
     size_t dotPos = result.find('.');
     if (dotPos != std::string::npos) {
         std::string integerPart = result.substr(0, dotPos);
         std::string fractionPart = result.substr(dotPos + 1);
-        
+
         // 调整小数位数
         while (static_cast<int>(fractionPart.length()) < fMinimumFractionDigits) {
             fractionPart += '0';
@@ -453,7 +548,7 @@ std::string DecimalFormat::formatNumber(double number) const {
         if (static_cast<int>(fractionPart.length()) > fMaximumFractionDigits) {
             fractionPart = fractionPart.substr(0, fMaximumFractionDigits);
         }
-        
+
         result = integerPart + fDecimalSeparator + fractionPart;
     } else if (fMinimumFractionDigits > 0) {
         result += fDecimalSeparator;
@@ -461,12 +556,19 @@ std::string DecimalFormat::formatNumber(double number) const {
             result += '0';
         }
     }
-    
+
     // 应用千分位分隔符
     if (fGroupingUsed) {
         result = applyGrouping(result);
     }
-    
+
+    if (fUseScientific) {
+        result += 'E';
+        std::string expDigits = std::to_string(std::abs(sciExponent));
+        while ((int) expDigits.length() < fExponentDigits) expDigits.insert(expDigits.begin(), '0');
+        if (sciExponent < 0) result += '-';
+        result += expDigits;
+    }
     return result;
 }
     
@@ -484,23 +586,32 @@ void DecimalFormat::parsePattern(const std::string& pattern) {
 }
 
 void DecimalFormat::analyzeSubpattern(const std::string& subpattern, bool isPositive) {
-    // 简化的子模式分析
-    int integerDigits = 0, fractionDigits = 0;
+    // java.text digit semantics: '0' = required, '#' = optional —
+    // minIntegerDigits counts the integer '0's, minFractionDigits the
+    // fraction '0's, maxFractionDigits every fraction digit. 'E' opens the
+    // scientific subpattern (its '0's only set the exponent width).
+    int intZeros = 0, fracZeros = 0, fracTotal = 0;
     bool inFraction = false;
     bool hasGrouping = false;
-    
+    bool scientific = false;
+    int exponentDigits = 0;
+
     for (char c : subpattern) {
-        if (c == '#') {
+        if (c == 'E') {
+            scientific = true;
+            inFraction = false;
+            continue;
+        }
+        if (scientific) {
+            if (c == '0') exponentDigits++;
+            continue;
+        }
+        if (c == '#' || c == '0') {
             if (!inFraction) {
-                integerDigits++;
+                if (c == '0') intZeros++;
             } else {
-                fractionDigits++;
-            }
-        } else if (c == '0') {
-            if (!inFraction) {
-                integerDigits++;
-            } else {
-                fractionDigits++;
+                fracTotal++;
+                if (c == '0') fracZeros++;
             }
         } else if (c == '.') {
             inFraction = true;
@@ -508,11 +619,14 @@ void DecimalFormat::analyzeSubpattern(const std::string& subpattern, bool isPosi
             hasGrouping = true;
         }
     }
-    
+
     if (isPositive) {
-        fMinimumIntegerDigits = integerDigits;
-        fMinimumFractionDigits = fractionDigits;
+        fMinimumIntegerDigits = intZeros;
+        fMinimumFractionDigits = fracZeros;
+        fMaximumFractionDigits = fracTotal;
         fGroupingUsed = hasGrouping;
+        fUseScientific = scientific;
+        fExponentDigits = exponentDigits > 0 ? exponentDigits : 1;
     }
 }
 

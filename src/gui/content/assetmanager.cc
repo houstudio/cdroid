@@ -257,19 +257,42 @@ void AssetManager::commitApkAssets() const {
 int AssetManager::getIdentifier(const std::string& name, const std::string& type,
                                 const std::string& package) const {
     commitApkAssets();
+    // AOSP accepts the fully-qualified "package:type/name" in `name`; the
+    // embedded segments WIN over the defType/defPackage arguments.
+    std::string namePkg, nameType = type, rest = name;
+    const size_t colon = rest.find(':');
+    if (colon != std::string::npos) {
+        namePkg = rest.substr(0, colon);
+        rest = rest.substr(colon + 1);
+    }
     // Strip a type prefix carried inside the name ("attr/foo" → "foo"): the
     // callers pass type separately (bind, don't copy, the common no-slash case).
-    const size_t slash = name.find('/');
-    const std::string& cleanName = (slash == std::string::npos) ? name : name.substr(slash + 1);
+    const size_t slash = rest.find('/');
+    if (slash != std::string::npos) {
+        const std::string embedded = rest.substr(0, slash);
+        if (!embedded.empty()) nameType = embedded;   // "type/entry" name form
+        rest = rest.substr(slash + 1);
+    }
+    const std::string& cleanName = rest;
     if (cleanName.empty()) return 0;
+    if (!namePkg.empty()) {
+        // The embedded package: try it directly (and its cdroid.-qualified
+        // form), no other fallbacks — an explicit package pins the lookup.
+        auto direct = mAm2->GetResourceId(namePkg + ":" + nameType + "/" + cleanName);
+        if (direct.has_value()) return (int)*direct;
+        direct = mAm2->GetResourceId("cdroid." + namePkg + ":" + nameType + "/" + cleanName);
+        if (direct.has_value()) return (int)*direct;
+        return 0;
+    }
+    const std::string& pkg = namePkg.empty() ? package : namePkg;
 
-    if (!package.empty()) {
-        auto id = mAm2->GetResourceId(package + ":" + type + "/" + cleanName);
+    if (!pkg.empty()) {
+        auto id = mAm2->GetResourceId(pkg + ":" + nameType + "/" + cleanName);
         if (id.has_value()) return (int)*id;
-        id = mAm2->GetResourceId("cdroid." + package + ":" + type + "/" + cleanName);
+        id = mAm2->GetResourceId("cdroid." + pkg + ":" + nameType + "/" + cleanName);
         if (id.has_value()) return (int)*id;
     }
-    auto id = mAm2->GetResourceId("android:" + type + "/" + cleanName);
+    auto id = mAm2->GetResourceId("android:" + nameType + "/" + cleanName);
     if (id.has_value()) return (int)*id;
 
     // Any registered package (the legacy getIdentifier(name, type, "") tail).
@@ -283,7 +306,7 @@ int AssetManager::getIdentifier(const std::string& name, const std::string& type
         });
     }
     for (const auto& p : mPackageNames) {
-        auto anyId = mAm2->GetResourceId(p + ":" + type + "/" + cleanName);
+        auto anyId = mAm2->GetResourceId(p + ":" + nameType + "/" + cleanName);
         if (anyId.has_value()) return (int)*anyId;
     }
     return 0;
@@ -323,29 +346,30 @@ std::vector<std::string> AssetManager::getLocales() const
     return std::vector<std::string>(locs.begin(), locs.end());
 }
 
-// AOSP AssetManager.getNonSystemLocales (AssetManager.java:1543): one delegate
-// to the engine's exclude_system filter — the framework pak registers with
-// PROPERTY_SYSTEM (App::addResource), so LoadedPackage::IsSystem() is the
-// single definition of "system" (the former wrapper-side walk keyed off a
-// hardcoded package id 0x01 instead).
+// AOSP AssetManager.getNonSystemLocales (AssetManager.java:1543): the app-only
+// subset, enumerated directly by the engine (the framework pak registers with
+// PROPERTY_SYSTEM via App::addResource, so LoadedPackage::IsSystem() is the
+// single definition of "system").
 std::vector<std::string> AssetManager::getNonSystemLocales() const
 {
     commitApkAssets();
-    const std::set<std::string> locs = mAm2->GetResourceLocales(true);
+    const std::set<std::string> locs =
+            mAm2->GetResourceLocales(AssetManager2::LocaleSet::kNonSystemOnly);
     return std::vector<std::string>(locs.begin(), locs.end());
 }
 
-// CDROID extension (see header): the system subset of getLocales(). With the
-// engine's IsSystem() as the definition, it is the set difference.
+// CDROID extension (see header): the locales the SYSTEM packages carry,
+// enumerated directly (AssetManager2::LocaleSet::kSystemOnly). The former
+// all-minus-nonSystem set difference lost every locale that both a system and
+// a non-system package ship — the shared widgetex.pak legitimately carries
+// zh-rCN alongside the framework since the upstream-locale-res drop
+// (ASSETS.locales regression, 2026-10-07).
 std::vector<std::string> AssetManager::getSystemLocales() const
 {
     commitApkAssets();
-    const std::set<std::string> all = mAm2->GetResourceLocales();
-    const std::set<std::string> app = mAm2->GetResourceLocales(true);
-    std::vector<std::string> out;
-    std::set_difference(all.begin(), all.end(), app.begin(), app.end(),
-                        std::back_inserter(out));
-    return out;
+    const std::set<std::string> locs =
+            mAm2->GetResourceLocales(AssetManager2::LocaleSet::kSystemOnly);
+    return std::vector<std::string>(locs.begin(), locs.end());
 }
 
 bool AssetManager::isUpToDate() {

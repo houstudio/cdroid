@@ -9,6 +9,7 @@ void setupProgress(cdroid::View* page);
 void setupText(cdroid::View* page);
 void setupImages(cdroid::View* page);
 void setupAnimation(cdroid::View* page);
+void setupAdapter(cdroid::View* page);
 void setupLists(cdroid::View* page);
 void setupMisc(cdroid::View* page);
 void setupDateTime(cdroid::View* page);

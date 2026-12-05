@@ -32,13 +32,28 @@ endif()
 #add_definitions(--include core/stdpatch.h)
 link_directories({CMAKE_BINARY_DIR}/src/gui/Debug)
 if(BUILD_EXAMPLES)
+# Android builds only the whitelist (as NativeActivity payload .so); desktop
+# builds every sample as an executable. add_cdroid_executable picks the shape.
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+  set(ANDROID_SAMPLES edittext)
+endif()
 foreach(Example ${ExamplesFileList})
   message(STATUS "\tCreating build rule for ${Example}")
   get_filename_component(ExampleName ${Example} NAME_WE)
-  # Define example executable
-  add_executable(${ExampleName} ${Example})
-  # Link example against curlpp
-  target_link_libraries(${ExampleName} cdroid)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Android" AND NOT ExampleName IN_LIST ANDROID_SAMPLES)
+    continue()
+  endif()
+  # payload .so on Android, executable elsewhere; links cdroid either way
+  add_cdroid_executable(${ExampleName} ${Example})
+  # tzdemo is a GUI-less engine smoke: no App bootstrap ever runs, so the
+  # tz engine's designed fallback (a ./tzdata.dat sidecar beside the
+  # binary, core/timezone.cc loadInto) needs the blob deployed next to it.
+  if(ExampleName STREQUAL "tzdemo")
+    add_custom_command(TARGET tzdemo POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              ${CMAKE_SOURCE_DIR}/src/gui/core/tzdata.dat
+              $<TARGET_FILE_DIR:tzdemo>/tzdata.dat)
+  endif()
   # make the meta target depend on this example.
   add_dependencies(build_app_examples ${ExampleName})
   install(TARGETS ${ExampleName} DESTINATION bin/examples)

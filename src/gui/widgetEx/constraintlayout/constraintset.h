@@ -28,6 +28,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_SET_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_SET_H
+#include <core/cdroidefs.h>
 
 #include <cmath>
 #include <functional>
@@ -42,7 +43,7 @@ namespace cdroid {
 
 class XmlPullParser; // expat-backed pull parser (src/gui/core/xmlpullparser.h); IS-A AttributeSet
 
-class ConstraintSet {
+class CDROID_PUBLIC_API ConstraintSet {
   public:
     // AndroidX ConstraintSet.parseDimensionRatioString (ConstraintSet.java:970-1021): parses
     // "16:9", "1.5", "W,16:9", "H,3:2" into (ratio, side). The VERTICAL side inverts the
@@ -113,7 +114,9 @@ class ConstraintSet {
         float rotation = 0, rotationX = 0, rotationY = 0;
         float scaleX = 1, scaleY = 1;
         float translationX = 0, translationY = 0, translationZ = 0;
-        float transformPivotX = 0, transformPivotY = 0;
+        // NaN = unset (androidx Transform defaults): applyTo NaN-gates the
+        // pivot writes, and pivot 0.0f must still be expressible.
+        float transformPivotX = NAN, transformPivotY = NAN;
         int   transformPivotTarget = -1;
         bool  applyElevation = false;
         float elevation = 0;

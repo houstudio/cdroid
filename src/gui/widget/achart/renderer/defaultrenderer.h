@@ -16,6 +16,7 @@
 
 #ifndef __DEFAULT_RENDERER_H__
 #define __DEFAULT_RENDERER_H__
+#include <core/cdroidefs.h>
 #include <core/color.h>
 #include <core/typeface.h>
 #include <widget/achart/renderer/simpleseriesrenderer.h>
@@ -24,7 +25,7 @@ namespace cdroid{
 /**
  * An abstract renderer to be extended by the multiple series classes.
  */
-class DefaultRenderer {
+class CDROID_PUBLIC_API DefaultRenderer {
 public:
     /** A no color constant. */
     static constexpr int NO_COLOR = 0;

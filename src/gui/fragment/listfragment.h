@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LISTFRAGMENT_H__
 #define __LISTFRAGMENT_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.ListFragment. A Fragment that hosts a ListView;
  * subclasses override onListItemClick and call setListAdapter.
@@ -25,7 +26,7 @@
 #include <widget/listview.h>
 namespace cdroid{
 
-class ListFragment : public Fragment{
+class CDROID_PUBLIC_API ListFragment : public Fragment{
 public:
     ListFragment();
     cdroid::View* onCreateView(cdroid::LayoutInflater* inflater, cdroid::ViewGroup* container,

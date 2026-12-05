@@ -2,7 +2,7 @@
 """Generate language/region display-name data for i18n.dat (native names).
 
 The upstream OHOS i18n_lite resource set (tools/i18n-dat-tool/resources, 26
-json files — mirrored in src/gui/i18n/resource) carries NO language/territory
+json files — mirrored in src/gui/content/i18n/resource) carries NO language/territory
 display names (that lives in OHOS's standard-system ICU i18n, not the lite
 profile). This script fills the gap for cdroid::Locale's getDisplayName()
 family by mining the NATIVE names from the host glibc locale database
@@ -24,7 +24,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RESOURCE_DIR = os.path.join(HERE, "..", "src", "gui", "i18n", "resource")
+RESOURCE_DIR = os.path.join(HERE, "..", "src", "gui", "content", "i18n", "resource")
 
 GLIBC_DIR = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/i18n/locales"
 
@@ -120,6 +120,13 @@ def main():
             territories[locale_id] = region
         if not lang and not (region and (has_region or by_convention)):
             missed.append(locale_id)
+
+    # Compliance overrides: host-glibc values that must not ship verbatim.
+    # zh-TW's glibc country_name carries a political designation; China's
+    # external-facing convention ("中国台湾") ships instead (re-applied
+    # every rerun so the pipeline cannot resurrect the upstream string).
+    TERRITORY_OVERRIDES = {"zh-TW": "中国台湾"}
+    territories.update(TERRITORY_OVERRIDES)
 
     for name, data in (("languages-display.json", languages),
                        ("territories-display.json", territories)):

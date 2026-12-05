@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_APP_ALERTDIALOGLAYOUT_H__
 #define __CDROID_APP_ALERTDIALOGLAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 
 namespace cdroid{
@@ -33,7 +34,7 @@ namespace cdroid{
  *      <li>buttonPanel: at least minHeight, at most wrap_content, second
  *      priority for extra space</li>
  *  </ul> */
-class AlertDialogLayout:public LinearLayout{
+class CDROID_PUBLIC_API AlertDialogLayout:public LinearLayout{
 private:
     bool tryOnMeasure(int widthMeasureSpec,int heightMeasureSpec);
     void forceUniformWidth(int count,int heightMeasureSpec);

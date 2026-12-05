@@ -23,7 +23,7 @@
                 android:layout_alignParentBottom="true"
                 android:layout_marginLeft="10dp"
                 app:imageTint="@color/theme_color_primary"
-                android:background="@mipmap/recommend_radio"
+                android:background="@drawable/recommend_radio"
                 android:scaleType="fitXY" />
 
             <TextView
@@ -85,7 +85,7 @@
                 android:layout_marginLeft="5dp"
                 android:layout_marginRight="5dp"
                 android:layout_weight="1"
-                android:background="@mipmap/radio_2" />
+                android:background="@drawable/radio_2" />
 
             <ImageView
                 android:layout_width="110dp"
@@ -93,7 +93,7 @@
                 android:layout_marginLeft="5dp"
                 android:layout_marginRight="10dp"
                 android:layout_weight="1"
-                android:background="@mipmap/radio_5" />
+                android:background="@drawable/radio_5" />
 
         </LinearLayout>
 
@@ -111,7 +111,7 @@
                 android:layout_marginLeft="10dp"
                 android:layout_marginRight="5dp"
                 android:layout_weight="1"
-                android:background="@mipmap/radio_4" />
+                android:background="@drawable/radio_4" />
 
             <ImageView
                 android:layout_width="110dp"
@@ -119,7 +119,7 @@
                 android:layout_marginLeft="5dp"
                 android:layout_marginRight="5dp"
                 android:layout_weight="1"
-                android:background="@mipmap/radio_5" />
+                android:background="@drawable/radio_5" />
 
             <ImageView
                 android:layout_width="110dp"

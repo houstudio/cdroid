@@ -38,7 +38,9 @@ set(PREFIX ${CMAKE_INSTALL_PREFIX})
 
 add_library(tvhal SHARED ${INGENIC_SRCS} ../common/graph_fb.c)
 add_library(tvhal-g2d SHARED ${INGENIC_SRCS} ./graph_g2d.c)
-target_link_libraries(tvhal ${INGENIC_LIBS} dl)
-target_link_libraries(tvhal-g2d ${INGENIC_LIBS} 2d)
+# input_linux.cc (in INGENIC_SRCS) needs pthread: without it the shared
+# object leaks pthread_create/pthread_join to the final executables.
+target_link_libraries(tvhal ${INGENIC_LIBS} dl pthread)
+target_link_libraries(tvhal-g2d ${INGENIC_LIBS} 2d pthread)
 add_dependencies(tvhal tvhal-g2d)
 install (TARGETS tvhal tvhal-g2d  DESTINATION lib)

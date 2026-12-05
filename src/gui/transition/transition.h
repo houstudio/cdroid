@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITION_H__
 #define __CDROID_TRANSITION_TRANSITION_H__
+#include <core/cdroidefs.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -26,6 +27,7 @@
 #include <vector>
 
 #include <core/callbackbase.h>   // EventSet, CallbackBase (TransitionListener value type)
+#include <utils/StrongPointer.h>  // sp<Animator> mOwnedAnimators (RC Wave 2)
 #include <core/rect.h>       // Rect (getEpicenter return type)
 
 #include <transition/arraymap.h>                 // ArrayMap
@@ -64,7 +66,7 @@ class ListView;
  *  - Nullable java ArrayLists that exist only as an allocation optimization are
  *    represented by empty std::vectors (empty == null behaviorally).
  */
-class Transition {
+class CDROID_PUBLIC_API Transition {
   public:
     /** With setMatchOrder, match by View instance. */
     static constexpr int MATCH_INSTANCE = 0x1;
@@ -178,6 +180,11 @@ class Transition {
     static void addViewValues(TransitionValuesMaps& transitionValuesMaps,
                               View* view, const TransitionValuesPtr& transitionValues);
     void clearValues(bool start);
+    // No-GC seam: drop every dead view from the captured start/end maps. AOSP's GC pins
+    // captured views for the clone's lifetime; CDROID owners delete eagerly, so consumers
+    // (matching, createAnimators, end()'s transient-state reset) must never see a view that
+    // died between capture and preDraw. Called at the head of playTransition() and end().
+    void scrubDeadViews();
     TransitionValues* getTransitionValues(View* view, bool start);
     TransitionValues* getMatchedTransitionValues(View* view, bool viewInStart);
 
@@ -193,6 +200,9 @@ class Transition {
     virtual void runAnimators();
     virtual void forceToEnd(ViewGroup* sceneRoot);
     virtual void cancel();
+    /** Whether end() has run (lifecycle bookkeeping for teardown paths that must
+     *  distinguish "drained" from "still ticking/paused forever"). */
+    bool isEnded() const { return mEnded; }
     /** App-exit tail (after WindowManager is gone): free throwaway clones whose
      *  deferred self-delete post was dropped by the quitting message queue. */
     static void deleteOrphanedClones();
@@ -213,8 +223,17 @@ class Transition {
     virtual void setEpicenterCallback(EpicenterCallback* epicenterCallback);
     EpicenterCallback* getEpicenterCallback() const;
     Rect getEpicenter() const;
+    // AOSP Transition.setEpicenter(Rect) (API 22): a fixed epicenter rect held
+    // by an internal callback — the shared-element transition sets it from the
+    // first exiting shared view's bounds (androidx Compat21 :77-90). The rect
+    // is COPIED; a null rect clears back to callback-driven.
+    void setEpicenter(const Rect& epicenter);
     virtual void setPathMotion(PathMotion* pathMotion);
+    /** Shared-ownership variant for TransitionSet forwarding: children must SHARE the set's
+     *  PathMotion, not each adopt the same raw pointer (independent owners = double free). */
+    virtual void setPathMotion(const std::shared_ptr<PathMotion>& pathMotion);
     PathMotion* getPathMotion() const;
+    std::shared_ptr<PathMotion> getPathMotionShared() const { return mPathMotion; }
     virtual void setPropagation(std::shared_ptr<TransitionPropagation> transitionPropagation);
     TransitionPropagation* getPropagation() const;
 
@@ -231,6 +250,14 @@ class Transition {
     // android: static final boolean DBG (package-private). Public so TransitionManager
     // (same "package" conceptually) can read it.
     static constexpr bool DBG = false;
+
+    // Explicit copy (the lazy unique_ptr lists would otherwise delete the implicit
+    // copy ctor, breaking every subclass clone() = new Derived(*this)): memberwise
+    // like the old implicit copy — shallow on raw pointers (copyCloneFields fixes
+    // the clone up afterwards), deep on the lazy lists (listeners intentionally
+    // ride the copy; see the copyCloneFields comment).
+    Transition(const Transition& other);
+    Transition& operator=(const Transition& other);
 
     virtual Transition* clone() const;
 
@@ -258,15 +285,18 @@ class Transition {
     const TimeInterpolator* mInterpolator = nullptr;
     std::vector<int>             mTargetIds;
     std::vector<View*>           mTargets;
-    std::vector<std::string>     mTargetNames;
-    std::vector<std::type_index> mTargetTypes;
-    std::vector<int>             mTargetIdExcludes;
-    std::vector<View*>           mTargetExcludes;
-    std::vector<std::type_index> mTargetTypeExcludes;
-    std::vector<std::string>     mTargetNameExcludes;
-    std::vector<int>             mTargetIdChildExcludes;
-    std::vector<View*>           mTargetChildExcludes;
-    std::vector<std::type_index> mTargetTypeChildExcludes;
+    // AOSP null-until-add lists (Transition.java:185-186 and the 7 exclude lists
+    // via ArrayListManager): lazy heap slots materialized on first add and reset
+    // to null when emptied by removal. The common transition carries none of them.
+    std::unique_ptr<std::vector<std::string>>     mTargetNames;
+    std::unique_ptr<std::vector<std::type_index>> mTargetTypes;
+    std::unique_ptr<std::vector<int>>             mTargetIdExcludes;
+    std::unique_ptr<std::vector<View*>>           mTargetExcludes;
+    std::unique_ptr<std::vector<std::type_index>> mTargetTypeExcludes;
+    std::unique_ptr<std::vector<std::string>>     mTargetNameExcludes;
+    std::unique_ptr<std::vector<int>>             mTargetIdChildExcludes;
+    std::unique_ptr<std::vector<View*>>           mTargetChildExcludes;
+    std::unique_ptr<std::vector<std::type_index>> mTargetTypeChildExcludes;
     TransitionValuesMaps mStartValues;
     TransitionValuesMaps mEndValues;
     Transition* mParent = nullptr;     // TransitionSet* in practice
@@ -280,19 +310,31 @@ class Transition {
     bool mPaused = false;
     bool mEnded = false;
     bool mDeleteWhenEnded = false; // throwaway clone: queue for deferred deletion on end()
-    std::vector<TransitionListener> mListeners;
+    // AOSP mListeners = null until the first addListener (Animator.java:40 shape);
+    // reset to null when emptied by removal. The vector is freed with the slot.
+    std::unique_ptr<std::vector<TransitionListener>> mListeners;
     std::vector<Animator*> mAnimators;
-    std::vector<Animator*> mOwnedAnimators; // created by createAnimators; owned, freed in ~Transition
+    /* AOSP lets GC reclaim the animators createAnimators spawned; the port's
+     * answer used to be this raw vector plus a manual delete loop in
+     * ~Transition (and a conditional delete when a running twin makes a
+     * fresh spawn redundant). RC Wave 2: the vector holds sp<Animator> —
+     * the loop and the conditional delete retire, and a transition
+     * handing an animator to another holder (or vice versa) shares instead
+     * of double-freeing. */
+    std::vector<sp<Animator>> mOwnedAnimators; // created by createAnimators; sp-owned
     std::shared_ptr<TransitionPropagation> mPropagation; // shared: TransitionSet shares one across children
     EpicenterCallback* mEpicenterCallback = nullptr;
     ArrayMap<std::string, std::string> mNameOverrides; // empty == null (value semantics; copy-safe)
-    PathMotion* mPathMotion; // set in ctor to STRAIGHT_PATH_MOTION instance
+    std::shared_ptr<PathMotion> mPathMotion; // owned (ctor: shared STRAIGHT_PATH_MOTION)
 
   private:
     friend class TransitionSet; // addTransition sets child->mParent
 
+    // Shared body of the copy ctor / copy assignment (memberwise + lazy deep copy).
+    void copyFieldsFrom(const Transition& other);
+
     // The straight-line default PathMotion (android: STRAIGHT_PATH_MOTION anonymous subclass).
-    static PathMotion* straightPathMotion();
+    static std::shared_ptr<PathMotion> straightPathMotionShared();
 
     void matchInstances(ArrayMap<View*, TransitionValuesPtr>& unmatchedStart,
                         ArrayMap<View*, TransitionValuesPtr>& unmatchedEnd);
@@ -327,26 +369,34 @@ private:
     /**
      * Utility class for managing ArrayLists efficiently (android.transition.Transition
      * .ArrayListManager). Kept as a nested class to mirror the java source. The lists
-     * it manages are non-null std::vectors where empty == android's null.
+     * it manages are null-until-add unique_ptr slots: add() materializes the vector on
+     * first use, remove() returns the slot to null when the removal empties it
+     * (ArrayListManager.remove: "if (list.isEmpty()) list = null").
      */
     class ArrayListManager {
       public:
         template<typename T>
-        static std::vector<T>& add(std::vector<T>& list, const T& item) {
-            if (!Transition::contains(list, item)) {
-                list.push_back(item);
+        static void add(std::unique_ptr<std::vector<T>>& list, const T& item) {
+            if (!list) {
+                list.reset(new std::vector<T>());
             }
-            return list;
+            if (!Transition::contains(*list, item)) {
+                list->push_back(item);
+            }
         }
         template<typename T>
-        static std::vector<T>& remove(std::vector<T>& list, const T& item) {
-            list.erase(std::remove(list.begin(), list.end(), item), list.end());
-            return list;
+        static void remove(std::unique_ptr<std::vector<T>>& list, const T& item) {
+            if (list) {
+                list->erase(std::remove(list->begin(), list->end(), item), list->end());
+                if (list->empty()) {
+                    list.reset();
+                }
+            }
         }
     };
 
     template<typename T>
-    static void excludeObject(std::vector<T>& list, const T& target, bool exclude) {
+    static void excludeObject(std::unique_ptr<std::vector<T>>& list, const T& target, bool exclude) {
         if (exclude) {
             ArrayListManager::add(list, target);
         } else {
@@ -357,7 +407,28 @@ private:
     static bool contains(const std::vector<T>& list, const T& item) {
         return std::find(list.begin(), list.end(), item) != list.end();
     }
+    // Null-safe face for the lazy lists (null == empty, the AOSP shape).
+    template<typename T>
+    static bool contains(const std::unique_ptr<std::vector<T>>& list, const T& item) {
+        return list && contains(*list, item);
+    }
 };
 
 } // namespace cdroid
+
+/* Upstream TransitionInflater.createCustom (TransitionInflater.java:199)
+ * loads a custom <transition class="..."> / <pathMotion class="..."> subclass
+ * by reflection; the port's no-reflection stand-in is the ClassLoader registry
+ * (same shape as DECLARE_WIDGET / REGISTER_BEHAVIOR). App subclasses opt in
+ * with REGISTER_TRANSITION / REGISTER_PATHMOTION from their own TU. */
+#include <core/classloader.h>
+#define REGISTER_TRANSITION(Class, key)                                                \
+    static const bool cdroid_transition_##__COUNTER__ = [](){                         \
+        ::cdroid::ClassLoader<::cdroid::Transition, ::cdroid::Context*,                \
+                ::cdroid::AttributeSet*>::instance().registerFunction(key,       \
+            [](::cdroid::Context* c, ::cdroid::AttributeSet* a)                  \
+                    -> ::cdroid::Transition* {                                        \
+                return new Class(c, a); });       \
+        return true; }()
+
 #endif // __CDROID_TRANSITION_TRANSITION_H__

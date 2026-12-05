@@ -11,4 +11,24 @@
         <item>Medium</item>
         <item>Hard</item>
     </string-array>
+
+    <!-- Ported from AOSP CTS cts/tests/tests/content/res/values/arrays.xml
+         (ResourcesTest arrays; @string/@integer reference resolution included). -->
+    <string-array name="strings">
+        <item>zero</item>
+        <item>1</item>
+        <item>@string/reference</item>
+    </string-array>
+
+    <integer-array name="integers">
+        <item>0</item>
+        <item>1</item>
+        <item>@integer/reference</item>
+    </integer-array>
+
+    <string-array name="string">
+        <item>Test String 1</item>
+        <item>Test String 2</item>
+        <item>Test String 3</item>
+    </string-array>
 </resources>

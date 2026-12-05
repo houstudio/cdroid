@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_VIEWACTION_H
 #define CDROID_ESPRESSO_VIEWACTION_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.ViewAction — responsible for performing an
@@ -18,7 +19,7 @@ namespace espresso {
 
 class UiController;
 
-class ViewAction {
+class CDROID_PUBLIC_API ViewAction {
 public:
     virtual ~ViewAction() = default;
 

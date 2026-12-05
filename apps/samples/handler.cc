@@ -2,6 +2,7 @@
 #include <widget/R.h>   // public cdroid::R (android.R role)
 #include <unistd.h>
 #include <thread>
+using namespace cdroid;
 class MyHandler:public Handler{
 public:
     MyHandler():Handler(){}

@@ -12,6 +12,26 @@
 #include <guienvironment.h>
 #include "keysender.h"
 
+namespace {
+// TouchUtils.clickView analog: a DOWN+UP pair through the window's
+// dispatchPointerEvent — CDROID's touch-mode entry (cdwindow.cc:736
+// ensureTouchMode(true) on ACTION_DOWN; the same entry tests get).
+void tapView(Window* activity, View* view) {
+    const int64_t now = SystemClock::uptimeMillis();
+    Rect r;
+    view->getHitRect(&r);
+    const float x = r.centerX();
+    const float y = r.centerY();
+    MotionEvent* down = MotionEvent::obtain(now, now, MotionEvent::ACTION_DOWN, x, y, 0);
+    activity->dispatchPointerEvent(*down);
+    delete down;
+    MotionEvent* up = MotionEvent::obtain(now, now + 16, MotionEvent::ACTION_UP, x, y, 0);
+    activity->dispatchPointerEvent(*up);
+    delete up;
+    pumpUntilIdle();
+}
+}  // namespace
+
 using namespace cdroid;
 
 class DescendantFocusabilityTest : public testing::Test {
@@ -118,13 +138,29 @@ TEST_F(DescendantFocusabilityTest, testChildOfDescendantBlockerRequestFocusFails
     EXPECT_FALSE(mBlocksDescendantsChild->requestFocus());
 }
 
-/* Needs TouchUtils.clickView (real touch injection to enter touch mode) — not
-   available in this headless harness. */
+/* CTS testBeforeDescendantsEnterTouchMode — TouchUtils.clickView maps to a
+   DOWN+UP pair through the window (the touch-mode entry). */
 TEST_F(DescendantFocusabilityTest, testBeforeDescendantsEnterTouchMode) {
-    GTEST_SKIP() << "needs TouchUtils.clickView touch-mode injection, not expressible headless";
+    mBeforeDescendants->setFocusableInTouchMode(true);
+    ASSERT_TRUE(mBeforeDescendantsChild->requestFocus());
+    pumpUntilIdle();
+    ASSERT_TRUE(mBeforeDescendantsChild->isFocused());
+    EXPECT_FALSE(mBeforeDescendantsChild->isInTouchMode());
+
+    tapView(mActivity, mBeforeDescendantsChild);
+    EXPECT_TRUE(mBeforeDescendantsChild->isInTouchMode());
+    EXPECT_FALSE(mBeforeDescendants->isFocused());
 }
 
-/* Needs TouchUtils.clickView (see testBeforeDescendantsEnterTouchMode). */
+/* CTS testAfterDescendantsEnterTouchMode (see the before-descendants twin). */
 TEST_F(DescendantFocusabilityTest, testAfterDescendantsEnterTouchMode) {
-    GTEST_SKIP() << "needs TouchUtils.clickView touch-mode injection, not expressible headless";
+    mAfterDescendants->setFocusableInTouchMode(true);
+    ASSERT_TRUE(mAfterDescendantsChild->requestFocus());
+    pumpUntilIdle();
+    ASSERT_TRUE(mAfterDescendantsChild->isFocused());
+    EXPECT_FALSE(mAfterDescendantsChild->isInTouchMode());
+
+    tapView(mActivity, mAfterDescendantsChild);
+    EXPECT_TRUE(mAfterDescendantsChild->isInTouchMode());
+    EXPECT_TRUE(mAfterDescendants->isFocused());
 }

@@ -10,6 +10,7 @@
  * UX (FIRED_STATE is reached and logged; a later round can port AlarmActivity).
  *********************************************************************************/
 #include <map>
+#include <memory>
 
 #include <core/handler.h>
 
@@ -82,7 +83,10 @@ private:
     static void cancelScheduledInstanceStateChange(const data::Alarminstance& instance);
 
     struct ScheduledChange;
-    static std::map<int64_t, ScheduledChange*>& scheduledChanges();
+    /* Owning map: the process-exit dtor sweep frees whatever state changes
+     * are still pending (upstream's pending runnables die with the process;
+     * the port's ScheduledChange objects must be freed explicitly). */
+    static std::map<int64_t, std::unique_ptr<ScheduledChange>>& scheduledChanges();
 };
 
 } // namespace alarms

@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/edittext.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/editor.h>
 #include <widget/editorinfo.h>
@@ -40,6 +41,15 @@ EditText::EditText(Context*ctx,const AttributeSet* attrs):EditText(ctx,attrs,cdr
 
 EditText::EditText(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
   :TextView(ctx,pAttrs, defStyleAttr){
+    /* AOSP EditText ctor (EditText.java:128-151): the
+     * useLocalePreferredLineHeightForMinimum flag DEFAULTS TRUE for EditText
+     * unless the styleable explicitly set it (the framework's CompatChanges
+     * LINE_HEIGHT_FOR_LOCALE is on for apps targeting recent SDKs). The port
+     * read only the XML default (false) - the CTS default-EditText case
+     * expected true. */
+    if (pAttrs == nullptr) {
+        setLocalePreferredLineHeightForMinimumUsed(true);
+    }
     // TextView's ctor evaluates virtual getDefaultEditable() while only the
     // base subobject exists, so C++ dispatches statically to TextView's
     // (false) where Java's super() would reach this override (true). Re-apply
@@ -51,9 +61,15 @@ EditText::EditText(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     // Without this mEditor->mInputType stays TYPE_NULL, onCheckIsTextEditor()
     // is false and the soft keyboard never shows on focus.
     if (getInputType() == EditorInfo::TYPE_NULL) {
-        setKeyListener(TextKeyListener::getInstance());
+        // AOSP seeds the default editable listener without latching
+        // mListenerChanged (the TextView ctor direct-assigns it; this post-
+        // ctor compensation exists because getDefaultEditable's virtual
+        // dispatch is not live during the base ctor). setInputType installs
+        // the same TextKeyListener through the input-type path, which — like
+        // AOSP's ctor seeding — leaves the listener locale-swappable.
+        setInputType(EditorInfo::TYPE_CLASS_TEXT);
     }
-    initEditText();
+    setMovementMethod(getDefaultMovementMethod());
     // Android-aligned: an EditText's buffer is Editable from construction via
     // setText(EDITABLE) — not a runtime setEditable() conversion. setText also
     // creates the Editor and syncs mTransformed, so the Layout draws the same
@@ -61,19 +77,24 @@ EditText::EditText(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     setText(mText, BufferType::EDITABLE);
 }
 
-void EditText::initEditText(){
-    afterChanged = nullptr;
-    // Android's default movement method for editable text — arrow/page/home/end
-    // navigation + shift-select via the standard android.text.method path.
-    setMovementMethod(ArrowKeyMovementMethod::getInstance());
-}
-
-void EditText::setTextWatcher(AfterTextChanged ls){
-    afterChanged = ls;
-}
-
 void EditText::setText(const std::string&txt){
     mBufferType = BufferType::EDITABLE;
+    TextView::setText(txt);
+}
+
+void EditText::setText(const std::u16string&txt){
+    // Same contract as the std::string door above: every EditText setText is
+    // EDITABLE (AOSP EditText semantics); without this override the u16 door
+    // would store a NORMAL buffer (Editor/selection/IME all assume Editable).
+    mBufferType = BufferType::EDITABLE;
+    TextView::setText(txt);
+}
+
+void EditText::setText(const CharSequence&txt){
+    TextView::setText(txt);
+}
+
+void EditText::setText(CharSequence*txt){
     TextView::setText(txt);
 }
 
@@ -96,10 +117,23 @@ bool EditText::getDefaultEditable() const{
     return true;
 }
 
+MovementMethod* EditText::getDefaultMovementMethod() const {
+    // android-36 EditText.java:197-199.
+    return ArrowKeyMovementMethod::getInstance();
+}
+
 int EditText::commitText(const std::wstring&ws){
     // Editing logic lives in Editor now (it owns the editable buffer + caret).
     if (getEditor()) return getEditor()->commitText(ws);
     return 0;
+}
+
+void EditText::setComposingText(const std::wstring&ws){
+    if (getEditor()) getEditor()->setComposingText(ws);
+}
+
+void EditText::finishComposingText(){
+    if (getEditor()) getEditor()->finishComposingText();
 }
 
 void EditText::setSelection(int start, int stop) {
@@ -110,6 +144,11 @@ void EditText::setSelection(int start, int stop) {
 void EditText::setSelection(int index) {
     // Android EditText.setSelection(index): Selection.setSelection(getText(), index).
     if (Spannable* e = getEditableText()) Selection::setSelection(e, index);
+}
+
+// AOSP EditText.java:154.
+bool EditText::getFreezesText()const {
+    return true;
 }
 
 void EditText::selectAll() {
@@ -124,7 +163,7 @@ void EditText::extendSelection(int index) {
 
 void EditText::setEllipsize(TextUtils::TruncateAt ellipsis){
     if (ellipsis == TextUtils::TruncateAt::MARQUEE) {
-        FATAL("EditText cannot use the ellipsize mode TextUtils::TruncateAt::MARQUEE");
+        throw std::invalid_argument("EditText cannot use MARQUEE ellipsize");
     }
     TextView::setEllipsize(ellipsis);
 }

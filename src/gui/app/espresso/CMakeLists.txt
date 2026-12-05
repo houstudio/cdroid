@@ -20,7 +20,7 @@ include_directories(
    ${CMAKE_SOURCE_DIR}/src/gui/core
    ${CMAKE_SOURCE_DIR}/src/gui/view
    ${CMAKE_SOURCE_DIR}/src/gui/cairomm
-   ${CMAKE_SOURCE_DIR}/src/gui/image-decoders
+   ${CMAKE_SOURCE_DIR}/src/gui/codecs
    ${CMAKE_SOURCE_DIR}/src/porting/include
    ${CMAKE_SOURCE_DIR}/src/gui/text/minikin/include
    ${CMAKE_SOURCE_DIR}/src/3rdparty/pinyin/include
@@ -30,7 +30,6 @@ include_directories(
    ${CMAKE_BINARY_DIR}/include/porting
    ${CMAKE_BINARY_DIR}/include/pinyin
    ${CDROID_DEPINCLUDES}
-   ${LIBUNIBREAK_INCLUDE_DIRS}
 )
 
 # The Espresso framework as a library: apps that embed in-process espresso

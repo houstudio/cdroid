@@ -24,6 +24,7 @@
  *********************************************************************************/
 #ifndef __LOCAL_FLOATING_TOOLBAR_POPUP_H__
 #define __LOCAL_FLOATING_TOOLBAR_POPUP_H__
+#include <core/cdroidefs.h>
 #include <widget/floatingtoolbarpopup.h>
 #include <widget/popupwindow.h>
 #include <widget/listview.h>
@@ -41,7 +42,7 @@ class ViewGroup;
 class LayoutInflater;
 class MenuItem;
 
-class LocalFloatingToolbarPopup : public FloatingToolbarPopup {
+class CDROID_PUBLIC_API LocalFloatingToolbarPopup : public FloatingToolbarPopup {
 public:
     /** Represents the identity of a MenuItem rendered in a FloatingToolbarPopup.
      *  Ported from AOSP public static final class MenuItemRepr. */
@@ -148,7 +149,12 @@ private:
     int mLineHeight;
     int mIconTextSpacing;
 
-    ViewGroup* mContentContainer;   // holds all contents
+    ViewGroup* mContentContainer;
+    // The PopupWindow's contentView (popupContentHolder) cached at creation:
+    // PopupWindow::dismissImmediate nulls mContentView, so the dtor cannot
+    // recover the holder via getContentView() after a dismiss (the raw
+    // holder then leaked alongside its window).
+    ViewGroup* mPopupContentHolder;   // holds all contents
     ViewGroup* mMainPanel;          // holds menu items initially displayed
     OverflowPanel* mOverflowPanel;          // holds menu items hidden in the overflow
     ImageButton* mOverflowButton;           // opens/closes the overflow

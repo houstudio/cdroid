@@ -24,12 +24,13 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_GROUP_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_GROUP_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/helpers/constrainthelper.h>
 
 namespace cdroid {
 
-class Group : public ConstraintHelper {
+class CDROID_PUBLIC_API Group : public ConstraintHelper {
   public:
     Group(Context* ctx, const AttributeSet* attrs);
     Group(Context* ctx,const AttributeSet* attrs,int defStyleAttr);

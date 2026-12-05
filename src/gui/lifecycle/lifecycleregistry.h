@@ -17,26 +17,29 @@
  *********************************************************************************/
 #ifndef __LIFECYCLEREGISTRY_H__
 #define __LIFECYCLEREGISTRY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.LifecycleRegistry. Manages multiple observers and
  * drives them through the lifecycle state machine with the upstream sync
  * algorithm (forward/backward passes converging on the registry's state).
  * Coroutine/Flow/StateFlow and LifecycleTracer are omitted.
+ *
+ * Storage is the port's EventSet value semantics (the observer migration the
+ * DataSetObserver / AdapterDataObserver families already went through): entries
+ * hold the observer BY VALUE, EventSet identity is the removal key, and
+ * add/remove from inside a callback is identity-checked per dispatched event
+ * (the old SafeIterableMap/Lifecycling pointer machinery retired with it).
  *********************************************************************************/
 #include <memory>
 #include <vector>
 #include <lifecycle/lifecycle.h>
 #include <lifecycle/lifecycleowner.h>
-#include <lifecycle/lifecycleobserver.h>
 #include <lifecycle/lifecycleeventobserver.h>
-#include <lifecycle/defaultlifecycleobserver.h>
-#include <lifecycle/lifecycling.h>
-#include <lifecycle/safeiterablemap.h>
 
 namespace cdroid{
 namespace lifecycle{
 
-class LifecycleRegistry : public Lifecycle{
+class CDROID_PUBLIC_API LifecycleRegistry : public Lifecycle{
 public:
     explicit LifecycleRegistry(LifecycleOwner* provider);
     // Creates a registry without main-thread enforcement (for tests).
@@ -47,39 +50,39 @@ public:
     void setCurrentState(State state);
     void handleLifecycleEvent(Event event);
 
-    void addObserver(LifecycleObserver* observer) override;
-    void removeObserver(LifecycleObserver* observer) override;
+    void addObserver(const LifecycleEventObserver& observer) override;
+    void removeObserver(const LifecycleEventObserver& observer) override;
     State getCurrentState() const override;
     int getObserverCount();
 
 private:
-    // Couples an observer with its current state and the resolved event dispatcher.
+    // Couples an observer (BY VALUE — its EventSet identity is the removal key) with its
+    // bring-up state. No raw observer pointers, no adapter ownership.
     struct ObserverWithState{
-        LifecycleObserver* observer;
+        LifecycleEventObserver observer;
         State state;
-        LifecycleEventObserver* lifecycleObserver; // resolved (owned if adapter)
-        bool ownsLifecycleObserver;
-        explicit ObserverWithState(LifecycleObserver* o, State initial);
-        ~ObserverWithState();
-        void dispatchEvent(LifecycleOwner* owner, Event event);
     };
 
-    using ObserverMap = SafeIterableMap<LifecycleObserver*, std::shared_ptr<ObserverWithState>>;
-
-    LifecycleRegistry(LifecycleOwner* provider, bool enforceMainThread);
-
-    ObserverMap mObserverMap;
+    // Registration order (androidx map order). Entries are heap-stable shared_ptrs — like
+    // upstream, an in-flight dispatch keeps its entry alive across a removeObserver from
+    // inside its own callback (the detached entry's post-callback state write is harmless).
+    // Registration is re-checked by identity before every event.
+    std::vector<std::shared_ptr<ObserverWithState>> mObservers;
     LifecycleOwner* mLifecycleOwner; // owner outlives the registry (no GC in C++)
+    std::vector<State> mParentStates;
+    State mInternalState = State::INITIALIZED;
     int mAddingObserverCounter = 0;
     bool mHandlingEvent = false;
     bool mNewEventOccurred = false;
-    std::vector<State> mParentStates;
-    State mInternalState = State::INITIALIZED;
     bool mEnforceMainThread;
 
+    LifecycleRegistry(LifecycleOwner* provider, bool enforceMainThread);
+
+    std::shared_ptr<ObserverWithState> findObserver(const LifecycleEventObserver& by);
+    static void dispatchEvent(const std::shared_ptr<ObserverWithState>& ows, LifecycleOwner* owner, Event event);
     void moveToState(State next);
     bool isSynced() const;
-    State calculateTargetState(LifecycleObserver* observer) const;
+    State calculateTargetState(const std::shared_ptr<ObserverWithState>& ows) const;
     void forwardPass(LifecycleOwner* owner);
     void backwardPass(LifecycleOwner* owner);
     void sync();

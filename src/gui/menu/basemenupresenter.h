@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __BASE_MENU_PRESENTER_H__
 #define __BASE_MENU_PRESENTER_H__
+#include <core/cdroidefs.h>
 #include <menu/menuview.h>
 #include <menu/menupresenter.h>
 namespace cdroid{
-class BaseMenuPresenter:public MenuPresenter {
+class CDROID_PUBLIC_API BaseMenuPresenter:public MenuPresenter {
 private:
     int mMenuLayoutRes = 0;
     int mItemLayoutRes = 0;

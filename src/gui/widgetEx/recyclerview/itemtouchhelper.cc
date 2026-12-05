@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>  // cdroid::internal::R (framework res ids)
 #include <core/build.h>
 #include <utils/mathutils.h>
@@ -107,15 +108,22 @@ bool ItemTouchHelper::onInterceptTouchEvent(RecyclerView& recyclerView,MotionEve
         if (mSelected == nullptr) {
             RecoverAnimation* animation = findAnimation(event);
             if (animation != nullptr) {
+                // androidx only removes the animation from the list here and
+                // lets the GC keep it alive for the reads below; our
+                // endRecoverAnimation DELETES it, so cache what the tail of
+                // this block needs BEFORE the call — every animation->...
+                // after it is a use-after-free (vg wdcrash-f400 stack).
+                RecyclerView::ViewHolder* viewHolder = animation->mViewHolder;
+                const int animationActionState = animation->mActionState;
                 mInitialTouchX -= animation->mX;
                 mInitialTouchY -= animation->mY;
-                endRecoverAnimation(*animation->mViewHolder, true);
-                auto it = std::find(mPendingCleanup.begin(),mPendingCleanup.end(),animation->mViewHolder->itemView);
+                endRecoverAnimation(*viewHolder, true);
+                auto it = std::find(mPendingCleanup.begin(),mPendingCleanup.end(),viewHolder->itemView);
                 if (it != mPendingCleanup.end()){//remove(animation->mViewHolder->itemView)) {
                     mPendingCleanup.erase(it);
-                    mCallback->clearView(*mRecyclerView, *animation->mViewHolder);
+                    mCallback->clearView(*mRecyclerView, *viewHolder);
                 }
-                select(animation->mViewHolder, animation->mActionState);
+                select(viewHolder, animationActionState);
                 updateDxDy(event, mSelectedFlags, 0);
             }
         }
@@ -230,7 +238,10 @@ void ItemTouchHelper::setupCallbacks() {
 }
 
 void ItemTouchHelper::destroyCallbacks() {
-    mRecyclerView->removeItemDecoration(this);
+    // Detach WITHOUT deleting: removeItemDecoration owns-and-frees the
+    // decoration, which would self-free the helper mid-detach (the caller
+    // then deletes it explicitly after attachToRecyclerView(nullptr)).
+    mRecyclerView->detachItemDecoration(this);
     mRecyclerView->removeOnItemTouchListener(mOnItemTouchListener);
     mRecyclerView->removeOnChildAttachStateChangeListener(mOnChildAttachStateChangeListener);
     // clean all attached
@@ -244,9 +255,6 @@ void ItemTouchHelper::destroyCallbacks() {
     mRecoverAnimations.clear();
     mOverdrawChild = nullptr;
     mOverdrawChildPosition = -1;
-    if(mRecyclerView){
-        mRecyclerView->detachItemDecoration(this); // detach only: remove deletes
-    }
     releaseVelocityTracker();
     stopGestureDetection();
 }
@@ -438,7 +446,12 @@ void ItemTouchHelper::select(RecyclerView::ViewHolder* selected, int actionState
 void ItemTouchHelper::postDispatchSwipe(RecoverAnimation* anim,int swipeDir) {
     // wait until animations are complete.
     MyRecoverAnimation*myAnim = dynamic_cast<MyRecoverAnimation*>(anim);
-    myAnim->mRunnable = ([this,anim,swipeDir]() {
+    myAnim->mRunnable = ([this,anim,swipeDir,alive = std::weak_ptr<bool>(anim->mAlive)]() {
+        if (alive.expired()) {
+            // the animation was freed (endRecoverAnimation / destroyCallbacks /
+            // onDrawOver sweep) while this runnable was still queued
+            return;
+        }
         if (mRecyclerView && mRecyclerView->isAttachedToWindow() && !anim->mOverridden
                 && (anim->mViewHolder->getAbsoluteAdapterPosition() != RecyclerView::NO_POSITION) ) {
             RecyclerView::ItemAnimator* animator = mRecyclerView->getItemAnimator();
@@ -1128,7 +1141,8 @@ void ItemTouchHelper::Callback::onSelectedChanged(RecyclerView::ViewHolder* view
 
 int ItemTouchHelper::Callback::getMaxDragScroll(RecyclerView& recyclerView) {
     if (mCachedMaxScrollSpeed == -1) {
-        mCachedMaxScrollSpeed = 10;//recyclerView.getResources().getDimensionPixelSize(R.dimen.item_touch_helper_max_drag_scroll_per_frame);
+        mCachedMaxScrollSpeed = (int) recyclerView.getContext()->getDimension(
+                cdroid::internal::R::dimen::item_touch_helper_max_drag_scroll_per_frame);
     }
     return mCachedMaxScrollSpeed;
 }
@@ -1339,6 +1353,7 @@ ItemTouchHelper::RecoverAnimation::RecoverAnimation(RecyclerView::ViewHolder* vi
     mOverridden = false;
     mEnded = false;
     mIsPendingCleanup = false;
+    mAlive = std::make_shared<bool>(true);
     mValueAnimator = ValueAnimator::ofFloat({0.f, 1.f});
     ValueAnimator::AnimatorUpdateListener ls;
     ls/*onAnimationUpdate*/ = [this](ValueAnimator& animation) {
@@ -1363,6 +1378,7 @@ ItemTouchHelper::RecoverAnimation::RecoverAnimation(RecyclerView::ViewHolder* vi
 }
 
 ItemTouchHelper::RecoverAnimation::~RecoverAnimation(){
+    *mAlive = false;  // invalidate the posted-runnable liveness token first
     delete mValueAnimator;
 }
 

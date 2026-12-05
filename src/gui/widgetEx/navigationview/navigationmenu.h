@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_MENU_H__
 #define __NAVIGATION_MENU_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.internal.NavigationMenu and
 // NavigationSubMenu: the only MenuBuilder customization is which SubMenu
 // implementation addSubMenu() creates.
@@ -25,13 +26,13 @@
 
 namespace cdroid{
 
-class NavigationSubMenu:public SubMenuBuilder{
+class CDROID_PUBLIC_API NavigationSubMenu:public SubMenuBuilder{
 public:
     NavigationSubMenu(Context* context, MenuBuilder* parentMenu, MenuItemImpl* item)
         :SubMenuBuilder(context, parentMenu, item){}
 };
 
-class NavigationMenu:public MenuBuilder{
+class CDROID_PUBLIC_API NavigationMenu:public MenuBuilder{
 public:
     NavigationMenu(Context* context):MenuBuilder(context){}
 

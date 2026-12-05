@@ -17,7 +17,9 @@
  *********************************************************************************/
 #include <preference/twostatepreference.h>
 #include <preference/preferenceviewholder.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <view/view.h>
 #include <widget/textview.h>

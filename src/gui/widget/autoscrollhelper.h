@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __AUTOSCROLL_HELPER_H__
 #define __AUTOSCROLL_HELPER_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <limits.h>
 namespace cdroid{
 class AbsListView;
-class AutoScrollHelper{
+class CDROID_PUBLIC_API AutoScrollHelper{
 public:
     static constexpr float RELATIVE_UNSPECIFIED = 0;
     static constexpr float NO_MAX = 100000.f;//FLT_MAX;//Float.MAX_VALUE;
@@ -133,7 +134,7 @@ public:
     virtual bool canTargetScrollVertically(int direction)=0;
 };
 
-class AbsListViewAutoScroller:public AutoScrollHelper{
+class CDROID_PUBLIC_API AbsListViewAutoScroller:public AutoScrollHelper{
 public:
     AbsListViewAutoScroller(AbsListView* target);
     void scrollTargetBy(int deltaX, int deltaY)override;

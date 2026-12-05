@@ -15,18 +15,26 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/numberpicker.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <text/inputtype.h>
+#include <core/inputmethodmanager.h>
 #include <widget/editorinfo.h>
 #include <view/accessibility/accessibilitymanager.h>
 #include <core/color.h>
 #include <content/Locale.h>
 #include <content/numberformat.h>
 #include <text/textutils.h>
+#include <text/spannablestring.h>
 #include <utils/mathutils.h>
+#include <algorithm>
+#include <cctype>
+#include <memory>
+#include <stdexcept>
 #include <porting/cdlog.h>
 
 //https://gitee.com/awang/WheelView/blob/master/src/com/wangjie/wheelview/WheelView.java
@@ -176,7 +184,7 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
             changeValueByOne(false);
         }
     };
-    View::OnLongClickListener onLongClick=[this](View& v) {
+    View::OnLongClickListener onLongClick{[this](View& v) {
         hideSoftInput();
         mInputText->clearFocus();
         if (v.getId() == R::id::increment) {
@@ -185,7 +193,7 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
             postChangeCurrentByOneFromLongPress(false, 0);
         }
         return true;
-    };
+    }};
     if(!mHasSelectorWheel){
         mIncrementButton =(ImageButton*)findViewById(R::id::increment);
         mDecrementButton =(ImageButton*)findViewById(R::id::decrement);
@@ -208,10 +216,32 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
     // the soft keyboard walks the text path and inserts '\n' — the single-line
     // edit box turns multi-line (Android never shows this because the number
     // pad + IME_ACTION_DONE produce no newline).
+    mInputTextFilter.mOwner = this;   // Java inner-class outer reference
     mInputText->setInputType(EditorInfo::TYPE_CLASS_NUMBER);
     mInputText->setImeOptions(EditorInfo::IME_ACTION_DONE);
-    mInputText->setEnabled(false);
-    mInputText->setFocusable(false);
+    /* AOSP ctor (NumberPicker.java:763-776): focus wiring + the InputTextFilter.
+       The old port hard-disabled the input (setEnabled(false) +
+       setFocusable(false) - nowhere in AOSP): the input never joined
+       addFocusables, could not take focus, and typed digits never committed
+       (focus-loss validation). AOSP instead:
+         gain  -> selectAll
+         loss  -> setSelection(0,0) + validateInputTextView
+         edits -> InputTextFilter (max-value cap / displayed-value prefix). */
+    mInputText->setOnFocusChangeListener(
+            [this, alive = getAliveFlag()](View& v, bool hasFocus) {
+        // Liveness rides the base View handle: lock() fails only after the
+        // picker is fully destroyed (never during its own teardown, where
+        // the early flip below already bails us out).
+        auto flag = alive.lock();
+        if (!flag || !*flag) return;   // dying picker: no teardown-time validation
+        if (hasFocus) {
+            mInputText->selectAll();
+        } else {
+            mInputText->setSelection(0, 0);
+            validateInputTextView(&v);
+        }
+    });
+    mInputText->setFilters({ &mInputTextFilter });
     mUpdateInputTextInFling = taCd->getBoolean(R::styleable::NumberPickerCdroid_updateInputTextInFling, mUpdateInputTextInFling);
     mTextAlign = mInputText->getGravity();
     mTextSize2 = mInputText->getTextSize();
@@ -289,7 +319,21 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
     }
 }
 
+void NumberPicker::onDetachedFromWindow() {
+    // AOSP NumberPicker.java:1612: purge the delayed wheel commands when the
+    // picker detaches — the command objects are ViewRunnables posted on the
+    // window handler; without this they (and their captured picker state)
+    // keep firing past the detach edge.
+    LinearLayout::onDetachedFromWindow();
+    removeAllCallbacks();
+}
+
 NumberPicker::~NumberPicker(){
+    /* FIRST, as before: the input's focus listener bails on a dying picker.
+     * The flip now goes through the base View token (getAliveFlag), so the
+     * ~ViewGroup child-removal window is covered too — the base flag would
+     * otherwise only drop at the top of ~View. */
+    if (auto alive = getAliveFlag().lock()) *alive = false;
     delete mPressedStateHelper;
     delete mDividerDrawable;
     delete mItemBackground;
@@ -446,7 +490,10 @@ void NumberPicker::onLayout(bool changed, int left, int top, int width, int heig
         initializeSelectorWheel();
         initializeFadingEdges();
         if(isHorizontalMode()){
-            const int w = std::max(inptTxtMsrdWdth,mSelectorElementSize);
+            // Divider slot = one selector element (ShawnLin), never the
+            // fill_parent input width — that drove the dividers to the view
+            // edges and left the selected slot spanning the whole picker.
+            const int w = mSelectorElementSize;
             if(w > mDividerDistance) mDividerDistance = w;
             mStartDividerStart = (getWidth() - mDividerDistance)/2 - mDividerThickness;
             mEndDividerEnd= mStartDividerStart + mDividerDistance + 2*mDividerThickness;
@@ -530,6 +577,7 @@ bool NumberPicker::onInterceptTouchEvent(MotionEvent& event){
     mIgnoreMoveEvents = false;
     mPerformClickOnTap = false;
     removeAllCallbacks();
+    hideSoftInput();   // AOSP :908 — a fresh gesture parks the field before the tap decides
     if(isHorizontalMode()){
         mLastDownOrMoveEventX = mLastDownEventX = event.getX();
         mLastDownEventTime = event.getEventTime();
@@ -985,16 +1033,33 @@ bool NumberPicker::performLongClick() {
 }
 
 void NumberPicker::showSoftInput(){
-    if(mHasSelectorWheel){
-	   mInputText->setVisibility(View::VISIBLE);
+    /* AOSP NumberPicker.java:1320 — visibility alone is only half the story:
+     * the tap must also focus the input and SHOW the IME for it (both lines
+     * the port was missing; a bare setVisibility left touch-taps with a
+     * visible-but-unfocused field and no keyboard, while TAB — which focuses
+     * through the navigation path — popped the IME via the TextView
+     * onFocusChanged chain). peekInstance() keeps the getSystemService(null)
+     * arm: no singleton yet -> the whole body is a no-op (getInstance()
+     * would fabricate one). */
+    if(InputMethodManager* imm = InputMethodManager::peekInstance()){
+        if(mHasSelectorWheel){
+            mInputText->setVisibility(View::VISIBLE);
+        }
+        mInputText->requestFocus();
+        imm->showSoftInput(mInputText, 0);
     }
 }
 
 void NumberPicker::hideSoftInput(){
-    if (mInputText->getInputType() != InputType::TYPE_NULL) {
-        if(mHasSelectorWheel){
-            mInputText->setVisibility(View::INVISIBLE);
-        }
+    /* AOSP NumberPicker.java:1333 — hide the IME for the input, then park
+     * the field (the old inputType!=TYPE_NULL gate was an invention: the
+     * field is TYPE_CLASS_NUMBER from the ctor, so the gate never tripped,
+     * and AOSP has no such condition). Same null arm as showSoftInput. */
+    if(InputMethodManager* imm = InputMethodManager::peekInstance()){
+        imm->hideSoftInputFromView(mInputText, 0);
+    }
+    if(mHasSelectorWheel){
+        mInputText->setVisibility(View::INVISIBLE);
     }
 }
 
@@ -1046,7 +1111,9 @@ void NumberPicker::setWrapSelectorWheel(bool wrapSelectorWheel) {
 }
 
 void NumberPicker::updateWrapSelectorWheel() {
-    const bool wrappingAllowed = (mMaxValue - mMinValue + 1) >= mSelectorIndices.size();
+    // android-36:1430 — (max - min) >= selectorCount, no +1: a 3-wide
+    // range [20,22] must NOT wrap on a 3-slot wheel.
+    const bool wrappingAllowed = (mMaxValue - mMinValue) >= (int) mSelectorIndices.size();
     mWrapSelectorWheel = wrappingAllowed && mWrapSelectorWheelPreferred;
 }
 
@@ -1058,12 +1125,24 @@ EditText*NumberPicker::getSelectedText()const{
     return mInputText;
 }
 
+/* AOSP NumberPicker.java:1567 (@hide @TestApi). The cache is final and synced
+ * by ensureCachedScrollSelectorValue on every state-changing call, so the read
+ * needs no null arm — the framework comment carries over verbatim. */
+std::string NumberPicker::getDisplayedValueForCurrentSelection()const{
+    auto it = mSelectorIndexToStringCache.find(getValue());
+    return it != mSelectorIndexToStringCache.end()
+            ? TextUtils::utf16_utf8(it->second) : std::string();
+}
+
 Drawable*NumberPicker::getDivider()const{
     return mDividerDrawable;
 }
 
 void NumberPicker::setDivider(Drawable*d){
-    delete mDividerDrawable;
+    /* Identity-guarded (survey latent-UAF): setDivider(getDivider()) safe. */
+    if (mDividerDrawable != d) {
+        delete mDividerDrawable;
+    }
     mDividerDrawable = d;
     if (mDividerDrawable) {
         mDividerDrawable->setCallback(this);
@@ -1239,6 +1318,17 @@ void NumberPicker::drawableStateChanged() {
     }
 }
 
+/* Resolves the virtual-button press-wash color (theme colorControlHighlight).
+ * Called once per press START — the bools only ever flip to true inside
+ * PressedStateHelper::run(), so any onDraw that sees a pressed button has
+ * already gone through here. onDraw itself must stay free of themed-attribute
+ * lookups (it runs every frame while +/- is held). */
+void NumberPicker::resolveVirtualButtonPressedHighlight() {
+    const uint32_t highlightAttrs[1] = {(uint32_t) internal::R::attr::colorControlHighlight};
+    auto ta = getContext()->obtainStyledAttributes(highlightAttrs);
+    mVirtualButtonPressedHighlight = ta->getColor(0, 0x1F000000);   // AOSP ripple_material_light
+}
+
 void NumberPicker::jumpDrawablesToCurrentState() {
     ViewGroup::jumpDrawablesToCurrentState();
 
@@ -1269,6 +1359,8 @@ void NumberPicker::setTextColor(int color,int color2){
     // The onDraw gradient shader (mPat) bakes the colors in when first built;
     // a runtime color change must drop it or the wheel keeps the old gradient.
     mPat = nullptr;
+    mSelectorWheelPaint.setColor(color);
+    mInputText->setTextColor(color);
     invalidate();
 }
 
@@ -1282,6 +1374,8 @@ void NumberPicker::setTextSize(int size){
 void NumberPicker::setTextSize(int size,int size2){
     mTextSize  = size;
     mTextSize2 = size2;
+    mSelectorWheelPaint.setTextSize(size2);
+    mInputText->setTextSize(TypedValue::COMPLEX_UNIT_PX, size);
     requestLayout();
     invalidate();
 }
@@ -1305,7 +1399,9 @@ int  NumberPicker::getSelectedTextSize()const{
 
 void NumberPicker::setSelectedTextSize(int textSize) {
     mTextSize2 = textSize;
-    mInputText->setTextSize(textSize);
+    // AOSP NumberPicker.java:1755 — the input text takes raw pixels; the
+    // single-arg TextView overload is SP-scaled, which would double-convert.
+    mInputText->setTextSize(TypedValue::COMPLEX_UNIT_PX, textSize);
     requestLayout();
     invalidate();
 }
@@ -1313,8 +1409,8 @@ void NumberPicker::setSelectedTextSize(int textSize) {
 void NumberPicker::setSelectedTypeface(Typeface* typeface){
     if (typeface != nullptr) {
         mSelectorWheelPaint.setTypeface(typeface);
-    } else if (mTypeface != nullptr) {
-        mSelectorWheelPaint.setTypeface(mTypeface);
+    } else if (mTypeface.get() != nullptr) {
+        mSelectorWheelPaint.setTypeface(mTypeface.get());
     } else {
         mSelectorWheelPaint.setTypeface(Typeface::MONOSPACE);
     }
@@ -1324,14 +1420,14 @@ void NumberPicker::setSelectedTypeface(const std::string& string, int style){
     setSelectedTypeface(Typeface::create(string, style));
 }
 
-Typeface* NumberPicker::getSelectedTypeface()const{
+sp<Typeface> NumberPicker::getSelectedTypeface()const{
     return mSelectorWheelPaint.getTypeface();
 }
 
 void NumberPicker::setTypeface(Typeface* typeface){
     mTypeface = typeface;
-    if (mTypeface != nullptr) {
-        mInputText->setTypeface(mTypeface);
+    if (mTypeface.get() != nullptr) {
+        mInputText->setTypeface(mTypeface.get());
     } else {
         mInputText->setTypeface(Typeface::MONOSPACE);
     }
@@ -1341,7 +1437,7 @@ void NumberPicker::setTypeface(const std::string& string, int style){
     setTypeface(Typeface::create(string, style));
 }
 
-Typeface* NumberPicker::getTypeface()const{
+sp<Typeface> NumberPicker::getTypeface()const{
     return mTypeface;
 }
 
@@ -1376,10 +1472,10 @@ void NumberPicker::onDraw(Canvas&canvas){
     // self-clearing (the parent background repaints the zone on release).
     if (showSelectorWheel && (mScrollState == OnScrollListener::SCROLL_STATE_IDLE)
             && (mDecrementVirtualButtonPressed || mIncrementVirtualButtonPressed)) {
-        const uint32_t highlightAttrs[1] = {(uint32_t) internal::R::attr::colorControlHighlight};
-        auto ta = getContext()->obtainStyledAttributes(highlightAttrs);
-        const int highlight = ta->getColor(0, 0x1F000000);   // AOSP ripple_material_light
-        canvas.set_color(highlight);
+        // mVirtualButtonPressedHighlight is resolved once per press start
+        // (resolveVirtualButtonPressedHighlight) — this block runs every frame
+        // while +/- is held, so no themed-attribute lookups may happen here.
+        canvas.set_color(mVirtualButtonPressedHighlight);
         if (mDecrementVirtualButtonPressed) {
             if (isHorizontalMode())
                 canvas.rectangle(0, 0, mStartDividerStart, getHeight());
@@ -1420,6 +1516,14 @@ void NumberPicker::onDraw(Canvas&canvas){
     canvas.set_font_face(mInputText->getTypeface()->getFontFace());
     canvas.set_font_size(mTextSize);
     // draw the selector wheel
+    // AOSP anchors the wheel text to the input text's baseline; the vertical
+    // path keeps its per-cell metric-box centering (AOSP sizes the wheel
+    // cells so the two coincide there).
+    const int wheelBaselineY = isHorizontalMode()
+            ? (mInputText->getTop() + mInputText->getBaseline()) : -1;
+    // One drawable-state fetch per draw (it builds a fresh vector) — the loop
+    // below used to refetch it for every wheel slot on every frame.
+    const std::vector<int> drawableState = getDrawableState();
     for (int i = 0; i < mSelectorIndices.size(); i++) {
         float font_size  = mTextSize;
         int selectedSize = mSelectorElementSize;
@@ -1432,7 +1536,8 @@ void NumberPicker::onDraw(Canvas&canvas){
         }
 
         const int selectorIndex = mSelectorIndices[isAscendingOrder() ? i : mSelectorIndices.size() - i - 1];
-        std::string scrollSelectorValue = mSelectorIndexToStringCache.at(selectorIndex);
+        // u16 straight from the cache — measure/draw ride the char16_t overloads, no transcode.
+        std::u16string scrollSelectorValue = mSelectorIndexToStringCache.at(selectorIndex);
         if (scrollSelectorValue.empty()) {
             if(isHorizontalMode()){
                 x += selectedSize;
@@ -1449,8 +1554,13 @@ void NumberPicker::onDraw(Canvas&canvas){
                     selectedSize = std::max(mSelectorElementSize,mInputText->getHeight());
                 recText.height = selectedSize;
             }else{
+                // ShawnLin parity: uniform element cells. Widening the middle
+                // cell by the input view's width (fill_parent = the whole
+                // picker) pushed every trailing neighbor off the view; only
+                // the middle VALUE's own ink may exceed the element.
                 if(i==mWheelMiddleItemIndex)
-                    selectedSize = std::max(mSelectorElementSize,mInputText->getWidth());
+                    selectedSize = std::max(mSelectorElementSize,
+                        (int)mSelectorWheelPaint.measureText(scrollSelectorValue.c_str(),0,(int)scrollSelectorValue.length()));
                 recText.width = selectedSize;
             }
         }
@@ -1476,15 +1586,18 @@ void NumberPicker::onDraw(Canvas&canvas){
                     if(mTextColor != mTextColor2)
                         mItemBackground->setAlpha(255*(1.0-fraction));
                     if(mItemBackground->isStateful()){
-                        std::vector<int>state = getDrawableState();
-                        if(i==mWheelMiddleItemIndex)
+                        if(i==mWheelMiddleItemIndex){
+                            std::vector<int>state = drawableState;
                             state.push_back((int)cdroid::internal::R::attr::state_selected);
-                        mItemBackground->setState(state);
+                            mItemBackground->setState(state);
+                        }else{
+                            mItemBackground->setState(drawableState);
+                        }
                     }
                     mItemBackground->draw(canvas);
                 }
                 mSelectorWheelPaint.setColor(mTextColor);
-                drawText(scrollSelectorValue,recText,textGravity,canvas);
+                drawText(scrollSelectorValue,recText,textGravity,canvas,wheelBaselineY);
             }
         }
         if (isHorizontalMode()) {
@@ -1562,11 +1675,10 @@ void NumberPicker::drawVerticalDividers(Canvas& canvas) {
     }
 }
 
-void NumberPicker::drawText(const std::string& text,const Rect&r,int gravity,Canvas& canvas) {
-    std::u16string u16s=TextUtils::utf8_utf16(text);
+void NumberPicker::drawText(const std::u16string& text,const Rect&r,int gravity,Canvas& canvas,int baselineY) {
     auto fm = mSelectorWheelPaint.getFontMetricsInt();
     auto textHeight = (fm.bottom-fm.top);
-    auto textWidth = mSelectorWheelPaint.measureText(text,0,text.length());
+    auto textWidth = mSelectorWheelPaint.measureText(text.c_str(),0,(int)text.length());
     int x,y;
     switch(gravity&Gravity::HORIZONTAL_GRAVITY_MASK){
     case Gravity::LEFT: x = r.left; break;
@@ -1578,19 +1690,27 @@ void NumberPicker::drawText(const std::string& text,const Rect&r,int gravity,Can
         break;
     default: x = r.left + (r.width - textWidth)/2; break; // FILL et al → center
     }
-    switch(gravity&Gravity::VERTICAL_GRAVITY_MASK){
-    case Gravity::TOP: y = r.top; break;
-    case Gravity::CENTER_VERTICAL:
-        y = r.top + (r.height - textHeight)/2;
-        break;
-    case Gravity::BOTTOM:
-        y = r.top + r.height - textHeight;
-        break;
-    default: y = r.top + (r.height - textHeight)/2; break; // FILL et al → center
+    if (baselineY >= 0) {
+        // AOSP anchor (NumberPicker.initializeSelectorWheel:
+        // mInputText.getBaseline() + getTop()): the wheel text shares the
+        // input text's baseline, so the selected value and its neighbors sit
+        // on one line — font-metric box centering floats them a few px high.
+        y = baselineY;
+    } else {
+        switch(gravity&Gravity::VERTICAL_GRAVITY_MASK){
+        case Gravity::TOP: y = r.top; break;
+        case Gravity::CENTER_VERTICAL:
+            y = r.top + (r.height - textHeight)/2;
+            break;
+        case Gravity::BOTTOM:
+            y = r.top + r.height - textHeight;
+            break;
+        default: y = r.top + (r.height - textHeight)/2; break; // FILL et al → center
+        }
+        y-=fm.ascent;
     }
-    y-=fm.ascent;
     //mSelectorWheelPaint.setTextAlign(Paint::Align::LEFT);
-    mSelectorWheelPaint.drawTextRun(canvas,u16s.c_str(),0,u16s.length(),0,0,x,y,false);
+    mSelectorWheelPaint.drawTextRun(canvas,text.c_str(),0,(int)text.length(),0,0,x,y,false);
 }
 
 int NumberPicker::makeMeasureSpec(int measureSpec, int maxSize){
@@ -1603,7 +1723,7 @@ int NumberPicker::makeMeasureSpec(int measureSpec, int maxSize){
     case MeasureSpec::EXACTLY:     return measureSpec;
     case MeasureSpec::AT_MOST:     return MeasureSpec::makeMeasureSpec(std::min(size, maxSize), MeasureSpec::EXACTLY);
     case MeasureSpec::UNSPECIFIED: return MeasureSpec::makeMeasureSpec(maxSize, MeasureSpec::EXACTLY);
-    default:        throw std::string("Unknown measure mode: ")+std::to_string(mode);
+    default:        throw std::runtime_error("Unknown measure mode: " + std::to_string(mode));
     }
 }
 
@@ -1625,8 +1745,6 @@ void NumberPicker::initializeSelectorWheelIndices(){
         if (mWrapSelectorWheel) {
             selectorIndex = getWrappedSelectorIndex(selectorIndex);
         }
-        //if(mSelectorIndices.size() > count)
-        //    selectorIndex = (selectorIndex + count)%count;
         mSelectorIndices[i] = selectorIndex;
         ensureCachedScrollSelectorValue(mSelectorIndices[i]);
     }
@@ -1655,6 +1773,9 @@ void NumberPicker::setValueInternal(int current, bool notifyChng){
 }
 
 void NumberPicker::changeValueByOne(bool increment){
+    if(mHasSelectorWheel){
+        hideSoftInput();   // AOSP :1871 — wheel-driven changes close the input session
+    }
     if (!moveToFinalScrollerPosition(mFlingScroller)) {
         moveToFinalScrollerPosition(mAdjustScroller);
     }
@@ -1691,14 +1812,18 @@ void NumberPicker::initializeSelectorWheel(){
     const float textGapCount = selectorIndices.size();
     const int inputEdit_Size = isHorizontalMode()?mInputText->getWidth():mInputText->getHeight();
     if (isHorizontalMode()) {
-        int selectedWidth= (mInputText->getVisibility()==View::VISIBLE)?std::max(mTextSize2,inputEdit_Size):inputEdit_Size;
-        const int totalTextSize = int ((selectorIndices.size() - 1) * mTextSize + selectedWidth);
+        // ShawnLin parity: the horizontal element math runs on the TEXT sizes
+        // (mTextSize / mTextSize2), never on the input view's measured width —
+        // the Material internal layout is fill_parent, so mInputText->getWidth()
+        // is the whole picker, the gap went negative and mSelectorElementSize
+        // collapsed to 0 (every neighbor stacked half-clipped on the view
+        // edges). Gap divides by the item count and the grid anchors to the
+        // picker center, like the vertical AOSP math.
+        const int totalTextSize = int ((selectorIndices.size() - 1) * mTextSize + mTextSize2);
         const float totalTextGapWidth = getWidth() - totalTextSize;
-        mInputTextGapWidth = (int) (totalTextGapWidth / (textGapCount-1));
-        mSelectorElementSize = std::min(getMaxTextSize() + mInputTextGapWidth,getWidth()/textGapCount);
-        if( (mInputText->getVisibility()==View::INVISIBLE) || (selectedWidth-mSelectorElementSize<0))
-            selectedWidth = mSelectorElementSize;
-        mInitialScrollOffset = (int) (mInputTextCenter - mSelectorElementSize * mWheelMiddleItemIndex-(selectedWidth-mSelectorElementSize)/2);
+        mInputTextGapWidth = (int) (totalTextGapWidth / textGapCount);
+        mSelectorElementSize = (int) getMaxTextSize() + mInputTextGapWidth;
+        mInitialScrollOffset = (int) (mInputTextCenter - mSelectorElementSize * mWheelMiddleItemIndex);
     } else {
         int selectedHeight= std::max(mSelectorElementSize,inputEdit_Size);
         const int totalTextSize = int ((selectorIndices.size() - 1) * mTextSize + selectedHeight);
@@ -1793,14 +1918,16 @@ void NumberPicker::decrementSelectorIndices(std::vector<int>&selectorIndices) {
 }
 
 void NumberPicker::ensureCachedScrollSelectorValue(int selectorIndex) {
-    std::string scrollSelectorValue;
-    std::unordered_map<int,std::string>& cache = mSelectorIndexToStringCache;
+    // Cache stores pool-native u16 — the single utf8→u16 transcode for a wheel
+    // value happens HERE, once per cache fill, never on the draw path.
+    std::u16string scrollSelectorValue;
+    std::unordered_map<int,std::u16string>& cache = mSelectorIndexToStringCache;
     auto itr= cache.find(selectorIndex);
 
     if (cache.size()&&(itr != cache.end())) return;
 
     if ((selectorIndex < mMinValue)||(selectorIndex > mMaxValue)||(mMinValue==mMaxValue)) {
-        scrollSelectorValue = "";
+        scrollSelectorValue = u"";
     } else {
         if (mDisplayedValues.size()){
             const int displayedValueIndex = selectorIndex - mMinValue;
@@ -1809,9 +1936,9 @@ void NumberPicker::ensureCachedScrollSelectorValue(int selectorIndex) {
                 return;
             }*/
             if((displayedValueIndex>=0)&&(displayedValueIndex<mDisplayedValues.size()))
-                scrollSelectorValue = mDisplayedValues[displayedValueIndex];
+                scrollSelectorValue = TextUtils::utf8_utf16(mDisplayedValues[displayedValueIndex]);
         } else {
-            scrollSelectorValue = formatNumber(selectorIndex);
+            scrollSelectorValue = TextUtils::utf8_utf16(formatNumber(selectorIndex));
         }
     }
     cache[selectorIndex] = scrollSelectorValue;
@@ -1819,6 +1946,93 @@ void NumberPicker::ensureCachedScrollSelectorValue(int selectorIndex) {
 
 std::string NumberPicker::formatNumber(int value){
     return (mFormatter != nullptr) ? mFormatter(value):formatNumberWithLocale(value);
+}
+
+// AOSP NumberPicker.DIGIT_CHARACTERS (NumberPicker.java:2198-2216).
+std::u16string NumberPicker::InputTextFilter::getAcceptedChars() const {
+    static const char16_t kDigits[] =
+        u"0123456789"
+        u"٠١٢٣٤٥٦٧٨٩"
+        u"۰۱۲۳۴۵۶۷۸۹"
+        u"०१२३४५६७८९"
+        u"০১২৩৪৫৬৭৮৯"
+        u"೦೧೨೩೪೫೬೭೮೯";
+    return kDigits;
+}
+
+// AOSP InputTextFilter#filter (NumberPicker.java:2234-2262), ported.
+CharSequence* NumberPicker::InputTextFilter::filter(CharSequence* source, int start, int end,
+        Spanned* dest, int dstart, int dend) {
+    // We don't know what the output will be, so always cancel any pending
+    // set selection command. (AOSP mSetSelectionCommand is not ported.)
+    /* subSequence returns an OWNED slice that may be null (the base
+       CharSequence default - e.g. the static EMPTY_SPANNED handed to the
+       first setText during the picker ctor). Guarded + freed reader. */
+    auto slice16 = [](CharSequence* c) -> std::u16string {
+        std::u16string out;
+        if (c != nullptr) {
+            out = c->toUTF16();
+            delete c;
+        }
+        return out;
+    };
+    if (mOwner->mDisplayedValues.empty()) {
+        CharSequence* superResult = NumberKeyListener::filter(source, start, end, dest, dstart, dend);
+        std::unique_ptr<CharSequence> owned(superResult);   // super's result is owned
+        std::u16string filteredText;
+        if (superResult != nullptr) {
+            filteredText = superResult->toUTF16();
+        } else if (CharSequence* sl = source->subSequence(start, end)) {
+            filteredText = sl->toUTF16();
+            delete sl;
+        } else {
+            /* The port's subSequence may return null (base default; Java's
+               never does) - read the source's own text for the window. */
+            filteredText = source->toUTF16().substr(start, (size_t)(end - start));
+        }
+
+        std::u16string result = slice16(dest->subSequence(0, dstart))
+                + filteredText
+                + slice16(dest->subSequence(dend, (int)dest->length()));
+        if (result.empty()) {
+            return new SpannableString(std::u16string());   // reject (empty)
+        }
+        const std::string resultStr = TextUtils::utf16_utf8(result);
+        const int val = mOwner->getSelectedPos(resultStr);
+
+        /* Ensure the user can't type in a value greater than the max
+           allowed. We have to allow less than min as the user might
+           want to delete some numbers and then type a new number.
+           And prevent multiple-"0" that exceeds the length of upper
+           bound number. */
+        const std::string maxStr = std::to_string(mOwner->mMaxValue);
+        if (val > mOwner->mMaxValue || (int)resultStr.length() > (int)maxStr.length()) {
+            return new SpannableString(std::u16string());   // reject (empty)
+        }
+        return new SpannableString(filteredText);
+    }
+    // Displayed-values mode: prefix-match the entries ('a'/'p' selects AM/PM).
+    const std::string filteredStr = TextUtils::utf16_utf8(slice16(source->subSequence(start, end)));
+    if (filteredStr.empty()) {
+        return new SpannableString(std::u16string());   // reject (empty)
+    }
+    const std::string result = TextUtils::utf16_utf8(slice16(dest->subSequence(0, dstart))) + filteredStr
+            + TextUtils::utf16_utf8(slice16(dest->subSequence(dend, (int)dest->length())));
+    std::string lower = result;
+    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+    for (const std::string& value : mOwner->mDisplayedValues) {
+        std::string valueLower = value;
+        std::transform(valueLower.begin(), valueLower.end(), valueLower.begin(), ::tolower);
+        if (valueLower.compare(0, lower.length(), lower) == 0
+                && (int)valueLower.length() >= (int)lower.length()) {
+            // AOSP also posts a selection command (result.length -> val.length);
+            // the selection machinery is not ported - the commit path
+            // (validateInputTextView on focus loss) carries the value.
+            return new SpannableString(TextUtils::utf8_utf16(
+                    value.substr(std::min((size_t)dstart, value.length()))));
+        }
+    }
+    return new SpannableString(std::u16string());   // reject (empty)
 }
 
 void NumberPicker::validateInputTextView(View* v){
@@ -1915,7 +2129,11 @@ void NumberPicker::removeAllCallbacks(){
 
 int NumberPicker::getSelectedPos(const std::string& value){
     if (mDisplayedValues.size()==0){
-        return std::strtol(value.c_str(),nullptr,10);
+        try {
+            return TextUtils::parseInt(value);
+        } catch (std::invalid_argument& e) {
+            // Ignore as if it's not a number we don't care
+        }
     } else {
         for (int i = 0; i < mDisplayedValues.size(); i++) {
             // Don't force the user to type in jan when ja will do
@@ -1925,7 +2143,11 @@ int NumberPicker::getSelectedPos(const std::string& value){
         }
         /* The user might have typed in a number into the month field i.e.
         * 10 instead of OCT so support that too.*/
-        return std::strtol(value.c_str(),nullptr,10);//Integer.parseInt(value);
+        try {
+            return TextUtils::parseInt(value);
+        } catch (std::invalid_argument& e) {
+            // Ignore as if it's not a number we don't care
+        }
     }
     return mMinValue;
 }
@@ -1994,6 +2216,7 @@ void NumberPicker::PressedStateHelper::run(){
         switch (mManagedButton) {
         case BUTTON_INCREMENT:
              mNP->mIncrementVirtualButtonPressed = true;
+             mNP->resolveVirtualButtonPressedHighlight();
              if(!mNP->isHorizontalMode())
                  mNP->invalidate(0, mNP->mEndDividerEnd, mNP->mRight, mNP->mBottom-mNP->mEndDividerEnd);
              else
@@ -2001,6 +2224,7 @@ void NumberPicker::PressedStateHelper::run(){
              break;
         case BUTTON_DECREMENT:
              mNP->mDecrementVirtualButtonPressed = true;
+             mNP->resolveVirtualButtonPressedHighlight();
              if(!mNP->isHorizontalMode())
                  mNP->invalidate(0,0, mNP->mRight, mNP->mStartDividerStart);
              else
@@ -2013,6 +2237,7 @@ void NumberPicker::PressedStateHelper::run(){
         case BUTTON_INCREMENT:
             if (!mNP->mIncrementVirtualButtonPressed) {
                 postDelayed(ViewConfiguration::getPressedStateDuration());
+                mNP->resolveVirtualButtonPressedHighlight();
             }
             mNP->mIncrementVirtualButtonPressed ^= true;
             if(!mNP->isHorizontalMode())
@@ -2023,6 +2248,7 @@ void NumberPicker::PressedStateHelper::run(){
         case BUTTON_DECREMENT:
             if (!mNP->mDecrementVirtualButtonPressed) {
                 postDelayed(ViewConfiguration::getPressedStateDuration());
+                mNP->resolveVirtualButtonPressedHighlight();
             }
             mNP->mDecrementVirtualButtonPressed ^= true;
             if(!mNP->isHorizontalMode())

@@ -139,6 +139,7 @@ void OpReorderer::swapMoveRemove(std::vector<AdapterHelper::UpdateOp*>& list, in
         list[removePos]=moveOp;//list.set(removePos, moveOp);
     } else {
         list.erase(list.begin()+removePos);//list.remove(removePos);
+        mCallback.recycleUpdateOp(moveOp);  // upstream drops it for GC; we pool
     }
     if (extraRm != nullptr) {
         list.insert(list.begin()+movePos,extraRm);//list.add(movePos, extraRm);

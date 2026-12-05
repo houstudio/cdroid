@@ -6,6 +6,7 @@
  * through Paint::drawTextRun (which honors Paint::Align), shapes/colors are
  * drawn straight onto the cairo context (Canvas is-a Cairo::Context).
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <widget/radialtimepickerview.h>
 #include <content/numberformat.h>
 #include <content/Locale.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 #include <core/calendar.h>
@@ -113,11 +115,12 @@ static LocaleIntCache& intCache() {
     }
     return cache;
 }
-static std::string formatWithLocale(int value) {
-    return intCache().plain->format(value);
+// u16: pool-native, single edge transcode from the utf8 formatter
+static std::u16string formatWithLocale(int value) {
+    return TextUtils::utf8_utf16(intCache().plain->format(value));
 }
-static std::string formatTwoDigitsWithLocale(int value) {
-    return intCache().twoDigit->format(value);
+static std::u16string formatTwoDigitsWithLocale(int value) {
+    return TextUtils::utf8_utf16(intCache().twoDigit->format(value));
 }
 } // namespace
 
@@ -518,13 +521,13 @@ void RadialTimePickerView::drawHours(Canvas& canvas, Path& selectorPath, float a
 
 void RadialTimePickerView::drawHoursClipped(Canvas& canvas, Paint& paint, int hoursAlpha, bool showActivated) {
     // Draw outer hours.
-    drawTextElements(canvas, mTextSize[HOURS], mTypeface, mTextColor[HOURS].get(), mOuterTextHours,
+    drawTextElements(canvas, mTextSize[HOURS], mTypeface.get(), mTextColor[HOURS].get(), mOuterTextHours,
             mOuterTextX[HOURS], mOuterTextY[HOURS], paint, hoursAlpha,
             showActivated && !mIsOnInnerCircle, mSelectionDegrees[HOURS], showActivated);
 
     // Draw inner hours (13-00) for 24-hour time.
     if (mIs24HourMode && !mInnerTextHours.empty()) {
-        drawTextElements(canvas, mTextSize[HOURS_INNER], mTypeface, mTextColor[HOURS_INNER].get(),
+        drawTextElements(canvas, mTextSize[HOURS_INNER], mTypeface.get(), mTextColor[HOURS_INNER].get(),
                 mInnerTextHours, mInnerTextX, mInnerTextY, paint, hoursAlpha,
                 showActivated && mIsOnInnerCircle, mSelectionDegrees[HOURS], showActivated);
     }
@@ -550,7 +553,7 @@ void RadialTimePickerView::drawMinutes(Canvas& canvas, Path& selectorPath, float
 }
 
 void RadialTimePickerView::drawMinutesClipped(Canvas& canvas, Paint& paint, int minutesAlpha, bool showActivated) {
-    drawTextElements(canvas, mTextSize[MINUTES], mTypeface, mTextColor[MINUTES].get(), mMinutesText,
+    drawTextElements(canvas, mTextSize[MINUTES], mTypeface.get(), mTextColor[MINUTES].get(), mMinutesText,
             mOuterTextX[MINUTES], mOuterTextY[MINUTES], paint, minutesAlpha,
             showActivated, mSelectionDegrees[MINUTES], showActivated);
 }
@@ -656,7 +659,7 @@ void RadialTimePickerView::calculatePositions(Paint& paint, float radius, float 
 }
 
 void RadialTimePickerView::drawTextElements(Canvas& canvas, float textSize, Typeface* typeface,
-        ColorStateList* textColor, const std::vector<std::string>& texts, float* textX, float* textY,
+        ColorStateList* textColor, const std::vector<std::u16string>& texts, float* textX, float* textY,
         Paint& paint, int alpha, bool showActivated, int activatedDegrees, bool activatedOnly) {
     paint.setTextSize(textSize);
     paint.setTypeface(typeface);
@@ -680,8 +683,8 @@ void RadialTimePickerView::drawTextElements(Canvas& canvas, float textSize, Type
         const int finalAlpha = getMultipliedAlpha(color, alpha);
         paint.setColor((color & 0x00FFFFFF) | ((finalAlpha & 0xFF) << 24));
 
-        const std::u16string u16 = TextUtils::utf8_utf16(texts[i]);
-        paint.drawTextRun(canvas, (const char16_t*) u16.c_str(), 0, u16.length(),
+        const std::u16string& text = texts[i];
+        paint.drawTextRun(canvas, text.c_str(), 0, text.length(),
                 0, 0, textX[i], textY[i], false);
     }
 }
@@ -935,10 +938,14 @@ void RadialTimePickerView::RadialPickerTouchHelper::getVisibleVirtualViews(std::
 
 void RadialTimePickerView::RadialPickerTouchHelper::onPopulateEventForVirtualView(
         int virtualViewId, AccessibilityEvent& event) {
-    // AccessibilityEvent has no setClassName/setContentDescription in this port;
-    // intentionally left minimal (accessibility not required for this view).
-    (void) virtualViewId;
-    (void) event;
+    // AOSP RadialTimePickerView.RadialPickerTouchHelper populates the event
+    // with the virtual view's description. The port's former no-op violated
+    // ExploreByTouchHelper's populate contract — empty text AND description
+    // makes createEventForChild throw, so ANY accessibility event on the
+    // radial picker (an autotest focus request, deep soak) aborted the
+    // process.
+    event.setContentDescription(getVirtualViewDescription(
+            getTypeFromId(virtualViewId), getValueFromId(virtualViewId)));
 }
 
 void RadialTimePickerView::RadialPickerTouchHelper::onPopulateNodeForVirtualView(

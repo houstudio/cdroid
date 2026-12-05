@@ -20,6 +20,7 @@
  * See documentation in RefBase.h
  */
 
+#include <core/cdroidefs.h>
 #include <atomic>
 
 #include <sys/types.h>
@@ -63,7 +64,7 @@ private:
 
 // This is a wrapper around LightRefBase that simply enforces a virtual
 // destructor to eliminate the template requirement of LightRefBase
-class VirtualLightRefBase : public LightRefBase<VirtualLightRefBase> {
+class CDROID_PUBLIC_API VirtualLightRefBase : public LightRefBase<VirtualLightRefBase> {
 public:
     virtual ~VirtualLightRefBase() = default;
 };

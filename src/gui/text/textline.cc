@@ -1,4 +1,5 @@
 #include <text/layout.h>
+#include <text/char16scratch.h>
 #include <porting/cdlog.h>
 #include <text/textline.h>
 #include <text/precomputedtext.h>
@@ -7,6 +8,9 @@
 namespace cdroid{
 const auto MetricAffectingSpanFilter=Predicate<const ParcelableSpan*>([](const ParcelableSpan* span){return dynamic_cast<const MetricAffectingSpan*>(span) != nullptr;});
 TextLine* TextLine::sCached[3];
+// AOSP pooled-array limit: arrays above 10000 elements are released rather than
+// kept (AutoGrowArray.java:36 MAX_CAPACITY_TO_BE_KEPT).
+static constexpr size_t MAX_CAPACITY_TO_BE_KEPT = 10000;
 TextLine* TextLine::obtain() {
     TextLine* tl;
     for (int i = sizeof(sCached)/sizeof(sCached[0]); --i >= 0;) {
@@ -26,19 +30,36 @@ TextLine* TextLine::recycle(TextLine* tl) {
     tl->mDirections = nullptr;
     tl->mSpanned = nullptr;
     tl->mTabs = nullptr;   // borrowed (see ~TextLine) — just drop the reference
-    tl->mChars.clear();//mChars = nullptr;
+    // AOSP nulls mChars (TextLine.java:181) so the GC frees the buffer; the
+    // no-GC translation keeps pooled capacity only up to AOSP's own array
+    // limit of 10000 elements (AutoGrowArray.java:36), releasing anything bigger.
+    tl->mChars.clear();
+    tl->mScratchAdvances.clear();
+    tl->mScratchBounds.clear();
+    tl->mScratchExtracted.clear();
+    tl->mScratchTargets.clear();
+    if (tl->mChars.capacity() > MAX_CAPACITY_TO_BE_KEPT) tl->mChars = std::vector<char16_t>();
+    if (tl->mScratchAdvances.capacity() > MAX_CAPACITY_TO_BE_KEPT) tl->mScratchAdvances = std::vector<float>();
+    if (tl->mScratchBounds.capacity() > MAX_CAPACITY_TO_BE_KEPT) tl->mScratchBounds = std::vector<float>();
+    if (tl->mScratchExtracted.capacity() > MAX_CAPACITY_TO_BE_KEPT) tl->mScratchExtracted = std::vector<char16_t>();
+    if (tl->mScratchTargets.capacity() > MAX_CAPACITY_TO_BE_KEPT) tl->mScratchTargets = std::vector<int>();
     tl->mComputed = nullptr;
 
     tl->mMetricAffectingSpanSpanSet->recycle();
     tl->mCharacterStyleSpanSet->recycle();
     tl->mReplacementSpanSpanSet->recycle();
 
+    bool cached = false;
     for (int i = 0; i < sizeof(sCached)/sizeof(sCached[0]); ++i) {
         if (sCached[i] == nullptr) {
             sCached[i] = tl;
+            cached = true;
             break;
         }
     }
+    // AOSP relies on GC for the object when all 3 cache slots are taken; with
+    // no collector the overflow TextLine must be freed explicitly.
+    if (!cached) delete tl;
     return nullptr;
 }
 
@@ -97,7 +118,6 @@ void TextLine::set(const TextPaint* paint, CharSequence* text, int start, int li
             mChars.resize(mLen);// = ArrayUtils.newUnpaddedCharArray(mLen);
         }
         TextUtils::getChars(text, start, limit, mChars.data(), 0);
-        text->getChars(start,limit,mChars.data(),0);
         if (hasReplacement) {
             // Handle these all at once so we don't have to do it as we go.
             // Replace the first character of each replacement run with the
@@ -277,21 +297,19 @@ float TextLine::measure(int offset, bool trailing, Paint::FontMetricsInt* fmi,
 }
 
 void TextLine::measureAllBounds(float* bounds, float* advances) {
-    std::vector<float> localAdvances;
     float* adv = advances;
     if (adv == nullptr) {
-        localAdvances.assign(mLen, 0.f);
-        adv = localAdvances.data();
+        mScratchAdvances.assign(mLen, 0.f);
+        adv = mScratchAdvances.data();
     }
 
     const char16_t* buf;
-    std::vector<char16_t> extracted;
     if (mCharsValid) {
         buf = mChars.data();
     } else {
-        extracted.resize(mLen);
-        mText->getChars(mStart, mStart + mLen, extracted.data(), 0);
-        buf = extracted.data();
+        mScratchExtracted.resize(mLen);
+        mText->getChars(mStart, mStart + mLen, mScratchExtracted.data(), 0);
+        buf = mScratchExtracted.data();
     }
 
     float h = 0;
@@ -356,23 +374,22 @@ int TextLine::countClusters(int end) {
     const int n = std::min(end, mLen);
 
     // GraphemeBreak needs per-char advances (for emoji width); get them via measureAllBounds.
-    std::vector<float> bounds(2 * mLen);
-    std::vector<float> advances(mLen);
-    measureAllBounds(bounds.data(), advances.data());
+    mScratchBounds.assign(2 * mLen, 0.f);
+    mScratchAdvances.assign(mLen, 0.f);
+    measureAllBounds(mScratchBounds.data(), mScratchAdvances.data());
 
-    std::vector<char16_t> extracted;
     const uint16_t* buf;
     if (mCharsValid) {
         buf = reinterpret_cast<const uint16_t*>(mChars.data());
     } else {
-        extracted.resize(mLen);
-        mText->getChars(mStart, mStart + mLen, extracted.data(), 0);
-        buf = reinterpret_cast<const uint16_t*>(extracted.data());
+        mScratchExtracted.resize(mLen);
+        mText->getChars(mStart, mStart + mLen, mScratchExtracted.data(), 0);
+        buf = reinterpret_cast<const uint16_t*>(mScratchExtracted.data());
     }
 
     int count = 1;  // the cluster beginning at offset 0
     for (int i = 1; i < n; i++) {
-        if (minikin::GraphemeBreak::isGraphemeBreak(advances.data(), buf, 0, mLen, i)) {
+        if (minikin::GraphemeBreak::isGraphemeBreak(mScratchAdvances.data(), buf, 0, mLen, i)) {
             count++;
         }
     }
@@ -382,8 +399,9 @@ int TextLine::countClusters(int end) {
 std::vector<float> TextLine::measureAllOffsets(const std::vector<bool>& trailing, Paint::FontMetricsInt* fmi) {
     std::vector<float> measurement(mLen + 1);
 
-    std::vector<int> target(mLen + 1);
-    for (int offset = 0; offset < target.size(); ++offset) {
+    mScratchTargets.resize(mLen + 1);
+    std::vector<int>& target = mScratchTargets;
+    for (int offset = 0; offset < (int)target.size(); ++offset) {
         target[offset] = trailing[offset] ? offset - 1 : offset;
     }
     if (target[0] < 0) {
@@ -463,7 +481,7 @@ int TextLine::getOffsetToLeftRightOf(int cursor, bool toLeft) {
     int lineStart = 0;
     int lineEnd = mLen;
     bool paraIsRtl = mDir == -1;
-    auto& runs = mDirections->mDirections;
+    auto runs = mDirections->runs();
 
     int runIndex, runLevel = 0, runStart = lineStart, runLimit = lineEnd, newCaret = -1;
     bool trailing = false;
@@ -1012,7 +1030,9 @@ float TextLine::handleRun(int start, int measureLimit,
             continue;
         }
 
-        TextPaint activePaint = mActivePaint;
+        // AOSP: `TextPaint activePaint = mActivePaint;` aliases the field (Java
+        // reference assignment). Bind the member directly — no per-run copy.
+        TextPaint& activePaint = mActivePaint;
         activePaint.set(*mPaint);
         int activeStart = i;
         int activeEnd = mlimit;
@@ -1088,10 +1108,17 @@ void TextLine::drawTextRun(Canvas& c, TextPaint& wp, int start, int end,
                 x, y, runIsRtl);
     } else {
         const int delta = mStart;
-        std::vector<char16_t>buf(end-start+1);
-        mText->getChars(mStart+start,mStart+end,buf.data(),0);
-        //LOGD("drawTextRun start=%d end=%d contextStart=%d contextEnd=%d",mStart+start,mStart+end,contextStart,contextEnd);
-        wp.drawTextRun(c,buf.data(), 0, end-start, contextStart, delta + contextEnd, x, y, runIsRtl);
+        if (const char16_t* data = mText->u16data()) {
+            // Zero-copy for storage-backed sequences; window stays
+            // [mStart+start, mStart+end) against the full-buffer view.
+            wp.drawTextRun(c, data, mStart + start, end - start, contextStart, delta + contextEnd,
+                    x, y, runIsRtl);
+        } else {
+            ScopedChar16Buffer buf(end-start+1);
+            mText->getChars(mStart+start,mStart+end,buf.data(),0);
+            //LOGD("drawTextRun start=%d end=%d contextStart=%d contextEnd=%d",mStart+start,mStart+end,contextStart,contextEnd);
+            wp.drawTextRun(c,buf.data(), 0, end-start, contextStart, delta + contextEnd, x, y, runIsRtl);
+        }
     }
 }
 
@@ -1127,6 +1154,9 @@ bool TextLine::equalAttributes(const TextPaint& lp, const TextPaint& rp) {
             lp.getTypeface() == rp.getTypeface()
            // && lp.getXfermode() == rp.getXfermode()
            // && lp.getTextLocales().equals(rp.getTextLocales())
+           //   ^ restored below: locale-differing paints must not share a
+           //     cached TextLine (font selection / shaping differ).
+            && lp.getTextLocales() == rp.getTextLocales()
            // && TextUtils.equals(lp.getFontFeatureSettings(), rp.getFontFeatureSettings())
            // && TextUtils.equals(lp.getFontVariationSettings(), rp.getFontVariationSettings())
            // && lp.getShadowLayerRadius() == rp.getShadowLayerRadius()

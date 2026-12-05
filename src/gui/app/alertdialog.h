@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ALERT_DIALOG_H__
 #define __ALERT_DIALOG_H__
+#include <core/cdroidefs.h>
 #include <widget/button.h>
 #include <widget/listview.h>
 #include <app/dialog.h>
@@ -24,7 +25,7 @@
 
 namespace cdroid{
 	
-class AlertDialog :public Dialog{
+class CDROID_PUBLIC_API AlertDialog :public Dialog{
 public:
     static constexpr int LAYOUT_HINT_NONE = 0;
     static constexpr int LAYOUT_HINT_SIDE = 1;
@@ -50,27 +51,27 @@ public:
         Builder& setIcon(int iconId);
         Builder& setIcon(Drawable*icon);
         Builder& setIconAttribute(int attrId);
-        Builder& setPositiveButton(const std::string& text,OnClickListener listener);
-        Builder& setPositiveButton(int textId,OnClickListener listener);
-        Builder& setNegativeButton(const std::string& text, OnClickListener listener);
-        Builder& setNegativeButton(int textId, OnClickListener listener);
-        Builder& setNeutralButton(const std::string& text, OnClickListener listener);
-        Builder& setNeutralButton(int textId, OnClickListener listener);
+        Builder& setPositiveButton(const std::string& text,const OnClickListener& listener);
+        Builder& setPositiveButton(int textId,const OnClickListener& listener);
+        Builder& setNegativeButton(const std::string& text, const OnClickListener& listener);
+        Builder& setNegativeButton(int textId, const OnClickListener& listener);
+        Builder& setNeutralButton(const std::string& text, const OnClickListener& listener);
+        Builder& setNeutralButton(int textId, const OnClickListener& listener);
         Builder& setCancelable(bool cancelable);
-        Builder& setOnCancelListener(OnCancelListener onCancelListener);
-        Builder& setOnDismissListener(OnDismissListener onDismissListener);
-        Builder& setOnKeyListener(OnKeyListener onKeyListener);
-        Builder& setItems(int itemsId,OnClickListener listener);
-        Builder& setItems(const std::vector<std::string>&items, OnClickListener listener);
-        Builder& setAdapter(ListAdapter* adapter,OnClickListener listener);
+        Builder& setOnCancelListener(const OnCancelListener& onCancelListener);
+        Builder& setOnDismissListener(const OnDismissListener& onDismissListener);
+        Builder& setOnKeyListener(const OnKeyListener& onKeyListener);
+        Builder& setItems(int itemsId,const OnClickListener& listener);
+        Builder& setItems(const std::vector<std::string>&items,const OnClickListener& listener);
+        Builder& setAdapter(ListAdapter* adapter,const OnClickListener& listener);
         Builder& setMultiChoiceItems(int itemsId,const std::vector<bool>& checkedItems,
-                OnMultiChoiceClickListener listener);
+                const OnMultiChoiceClickListener& listener);
         Builder& setMultiChoiceItems(const std::vector<std::string>&items, const std::vector<bool>& checkedItems,
-                OnMultiChoiceClickListener listener);
-        Builder& setSingleChoiceItems(int itemsId, int checkedItem, OnClickListener listener);
-        Builder& setSingleChoiceItems(const std::vector<std::string>&items, int checkedItem,OnClickListener listener);
-        Builder& setSingleChoiceItems(ListAdapter* adapter, int checkedItem,OnClickListener listener);
-        Builder& setOnItemSelectedListener(AdapterView::OnItemSelectedListener listener);
+                const OnMultiChoiceClickListener& listener);
+        Builder& setSingleChoiceItems(int itemsId, int checkedItem,const OnClickListener& listener);
+        Builder& setSingleChoiceItems(const std::vector<std::string>&items, int checkedItem,const OnClickListener& listener);
+        Builder& setSingleChoiceItems(ListAdapter* adapter, int checkedItem,const OnClickListener& listener);
+        Builder& setOnItemSelectedListener(const AdapterView::OnItemSelectedListener& listener);
         Builder& setView(int themeResId);
         Builder& setView(View* view);
         Builder& setRecycleOnMeasureEnabled(bool enabled);
@@ -85,7 +86,7 @@ protected:
 protected:
     AlertDialog(Context*ctx);
     AlertDialog(Context*ctx,int themeResId,bool createContextThemeWrapper=true);
-    AlertDialog(Context*ctx,bool cancelable,OnCancelListener listener);
+    AlertDialog(Context*ctx,bool cancelable,const OnCancelListener& listener);
     // AOSP AlertDialog.resolveDialogTheme: THEME_* selectors map to the
     // framework alert-dialog styles, real ids pass through, 0 resolves
     // ?attr/alertDialogTheme from the context theme.
@@ -110,7 +111,8 @@ public:
     virtual void setView(View* view);
     void setView(View* view, int viewSpacingLeft, int viewSpacingTop, int viewSpacingRight,
             int viewSpacingBottom);
-    void setButton(int whichButton,const std::string&text, OnClickListener listener);
+    void setButton(int whichButton,const std::string&text, const OnClickListener& listener);
+    void setButtonPanelLayoutHint(int hint);
     void setIcon(int iconId);
     void setIcon(Drawable*);
     void setIconAttribute(int attrId);

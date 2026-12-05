@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __GESTURE_PREDICTION_H__
 #define __GESTURE_PREDICTION_H__
+#include <core/cdroidefs.h>
 #include <string>
 namespace cdroid{
 
-struct Prediction{
+struct CDROID_PUBLIC_API Prediction{
     std::string name;
     double score;
 };

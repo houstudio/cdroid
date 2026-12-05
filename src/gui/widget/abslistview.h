@@ -1,5 +1,6 @@
 #ifndef __ABS_LISTVIEW_H__
 #define __ABS_LISTVIEW_H__
+#include <core/cdroidefs.h>
 #include <core/sparsearray.h>
 #include <widget/adapterview.h>
 #include <widget/recyclebin.h>
@@ -11,7 +12,11 @@
 
 namespace cdroid{
 class ListPopupWindow;
-class AbsListView:public AdapterView{//,Filter::FilterListener{
+class CDROID_PUBLIC_API AbsListView:public AdapterView{//,Filter::FilterListener{
+public:
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    Parcelable* onSaveInstanceState()override;      // AOSP public (AbsListView.java:1891)
+    void onRestoreInstanceState(Parcelable& state)override;   // :1989
 private:
     static constexpr float FLING_DESTRETCH_FACTOR = 4.f;
     static constexpr int OVERSCROLL_LIMIT_DIVISOR = 3;
@@ -19,6 +24,8 @@ private:
 public:
     friend RecycleBin;
     friend ListPopupWindow;
+    void requestLayout()override;   // AOSP keeps View.requestLayout public; the
+                                    // protected override hid it from callers
     static constexpr int CHOICE_MODE_NONE=0;
     static constexpr int CHOICE_MODE_SINGLE=1;
     static constexpr int CHOICE_MODE_MULTIPLE=2;
@@ -181,11 +188,9 @@ private:
     // teardown hands back a fresh floating observer and the remove misses the
     // real one, leaving a dangling listener that crashes the next layout.
     ViewTreeObserver* mTouchObserverRegistered = nullptr;
-    // Weak-liveness flag (the PopupWindow mAliveFlag pattern): copies of the
-    // listener captured by tree observers share it; the dtor flips it so a
-    // stale registration can never dereference the dead list. AOSP relies on
-    // GC for exactly this window.
-    std::shared_ptr<bool> mAliveFlag;
+    // The tree-observer listener copies retire via the View-level alive flag
+    // (getAliveFlag, flipped at the top of ~View) — no list-owned gate. AOSP
+    // relies on GC for exactly this window.
     AbsListView::PerformClick* mPerformClick;
     FlingRunnable* mFlingRunnable;
     Runnable mTouchModeReset;
@@ -290,11 +295,11 @@ protected:
     float mVerticalScrollFactor;
     int mLayoutMode;
     RecycleBin*mRecycler;
-    AdapterDataSetObserver*mDataSetObserver;
+    /* mDataSetObserver lives on AdapterView (value member) */
     SparseBooleanArray* mCheckStates;
     LongSparseArray<int>* mCheckedIdStates;
     Drawable* mSelector;
-    int mMotionPosition;
+    int mMotionPosition = -1;   // INVALID_POSITION: getChildAt(-1 - mFirstPosition) bails
     int mMotionViewOriginalTop;
     int mMotionViewNewTop;
     int mMotionX,mMotionY;
@@ -337,6 +342,7 @@ protected:
     View*getAccessibilityFocusedChild(View* focusedView);
     bool shouldDrawSelector();
     void dispatchDraw(Canvas& canvas)override;
+    float getOverscrollStretchOffset();
     void dispatchSetPressed(bool pressed)override;
     void onLayout(bool changed, int l, int t, int w, int h)override;
     void onCancelPendingInputEvents()override;
@@ -347,14 +353,8 @@ protected:
     void positionSelector(int position, View* sel);
     void hideSelector();
     void setVisibleRangeHint(int start,int end);
-    void setEdgeEffectColor(int color);
-    void setBottomEdgeEffectColor( int color);
-    void setTopEdgeEffectColor(int color);
-    int  getTopEdgeEffectColor()const;
-    int  getBottomEdgeEffectColor()const;
     int  reconcileSelectedPosition();
     void requestLayoutIfNecessary();
-    void requestLayout()override;
     int getSelectionModeForAccessibility();
  
     bool resurrectSelection(); 
@@ -370,7 +370,9 @@ protected:
     virtual void fillGap(bool down)=0;
     int findClosestMotionRow(int y);
     
-    ContextMenuInfo*createContextMenuInfo(View* view, int position, long id);
+    /* virtual: Java method — ExpandableListView overrides it to return
+     * ExpandableListContextMenuInfo (36 ExpandableListView.java:1135). */
+    virtual ContextMenuInfo*createContextMenuInfo(View* view, int position, long id);
     ContextMenuInfo*getContextMenuInfo()override;
     void positionSelectorLikeTouch(int position, View* sel, float x, float y);
     void positionSelectorLikeFocus(int position, View* sel);
@@ -469,14 +471,21 @@ public:
     void onNestedScroll(View* target, int dxConsumed, int dyConsumed,int dxUnconsumed, int dyUnconsumed)override;
     bool onNestedFling(View* target, float velocityX, float velocityY, bool consumed)override;
     void requestDisallowInterceptTouchEvent(bool disallowIntercept)override;
-    void addTouchables(std::vector<View*>& views)override;
+    void addTouchables(std::vector<View*>& views) const override;
     View* getSelectedView()override;
     LayoutParams*generateLayoutParams(const AttributeSet& attrs)const override;
     void setSelectionFromTop(int position, int y);
     int getCacheColorHint()const;
     virtual void setCacheColorHint(int color);
+    int getSolidColor()const override;   // AOSP (12:6372, 36:6635): plain mCacheColorHint
     int getListPaddingTop()const;
     int getListPaddingBottom()const;
+    // AOSP public edge-effect color API (API 29, AbsListView).
+    void setEdgeEffectColor(int color);
+    void setBottomEdgeEffectColor(int color);
+    void setTopEdgeEffectColor(int color);
+    int  getTopEdgeEffectColor()const;
+    int  getBottomEdgeEffectColor()const;
     int getListPaddingLeft()const;
     int getListPaddingRight()const;
     void setTranscriptMode(int);
@@ -499,21 +508,42 @@ public:
     void reclaimViews(std::vector<View*>& views);
 };
 
-class AbsListView::AbsRunnable:public View::ViewRunnable{
+/* AOSP AbsListView.SavedState (AbsListView.java:1797-1887): the selection/
+ * scroll/choice state that survives save/restore. */
+class CDROID_PUBLIC_API AbsListView::SavedState:public View::BaseSavedState {
+public:
+    int64_t selectedId = -1;
+    int64_t firstId = -1;
+    int viewTop = 0;
+    int position = 0;
+    int height = 0;
+    std::string filter;
+    bool inActionMode = false;
+    int checkedItemCount = 0;
+    SparseBooleanArray* checkState = nullptr;      // owned (parcel ctor/assign)
+    LongSparseArray<int>* checkIdState = nullptr;  // owned
+public:
+    explicit SavedState(Parcelable* superState) : View::BaseSavedState(superState) {}
+    explicit SavedState(Parcel& in);
+    ~SavedState() override;
+    void writeToParcel(Parcel& out, int flags) override;
+};
+
+class CDROID_PUBLIC_API AbsListView::AbsRunnable:public View::ViewRunnable{
 protected:
     AbsListView*mLV;
 public:
     AbsRunnable(AbsListView*);
 };
 
-class AbsListView::CheckForTap:public AbsRunnable{
+class CDROID_PUBLIC_API AbsListView::CheckForTap:public AbsRunnable{
 public:
     CheckForTap(AbsListView*);
     float x,y;
     void run()override;
 };
 
-class AbsListView::WindowRunnable:public AbsRunnable{
+class CDROID_PUBLIC_API AbsListView::WindowRunnable:public AbsRunnable{
 protected:
     int mOriginalAttachCount;
 public:
@@ -522,14 +552,14 @@ public:
     bool sameWindow();
 };
 
-class AbsListView::PerformClick:public WindowRunnable{
+class CDROID_PUBLIC_API AbsListView::PerformClick:public WindowRunnable{
 public:
     PerformClick(AbsListView*lv);
     int mClickMotionPosition;
     void run()override;
 };
 
-class AbsListView::CheckForLongPress:public WindowRunnable{
+class CDROID_PUBLIC_API AbsListView::CheckForLongPress:public WindowRunnable{
 private:
     friend class AbsListView;
     static constexpr int INVALID_COORD=-1;
@@ -540,13 +570,13 @@ public:
     void run()override;
 };
 
-class AbsListView::CheckForKeyLongPress:public WindowRunnable{
+class CDROID_PUBLIC_API AbsListView::CheckForKeyLongPress:public WindowRunnable{
 public:
     CheckForKeyLongPress(AbsListView*lv);
     void run()override;
 };
 
-class AbsListView::FlingRunnable:public AbsRunnable{
+class CDROID_PUBLIC_API AbsListView::FlingRunnable:public AbsRunnable{
 public:
     static constexpr int FLYWHEEL_TIMEOUT = 40;
     OverScroller* mScroller;

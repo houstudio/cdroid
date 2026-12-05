@@ -16,11 +16,21 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <drawable/hwvectordrawable.h>
+#include <core/memorytag.h>   // Tree raster-cache accounting (memlimiter P0)
 #include <drawable/hwvectordrawableutils.h>
 #include <drawable/hwpathparser.h>
 #include <core/pathmeasure.h>
 #include <porting/cdlog.h>
 #include <float.h>
+#include <sys/mman.h>
+
+// memlimiter P0: the VD raster-cache tag. Tree cache bitmaps are NEVER shared
+// (mmap/malloc per Cache slot, freed in ~Cache) — plain add/sub is exact here,
+// no surface-guard needed.
+static cdroid::MemoryTag* vdRasterTag() {
+    static cdroid::MemoryTag* tag = cdroid::MemoryTagRegistry::findOrCreate("drawable.vd-raster");
+    return tag;
+}
 namespace cdroid{
 namespace hwui{
 const int Tree::MAX_CACHED_BITMAP_SIZE = 2048;
@@ -103,9 +113,17 @@ const Cairo::RefPtr<cdroid::Path> FullPath::getUpdatedPath(bool useStagingData,C
     Cairo::RefPtr<cdroid::Path> outPath;
 
     if (useStagingData) {
-        Cairo::RefPtr<cdroid::Path> inPath = std::make_shared<cdroid::Path>(*tempStagingPath);
-        applyTrim(tempStagingPath, inPath, mStagingProperties.getTrimPathStart(),
-                  mStagingProperties.getTrimPathEnd(), mStagingProperties.getTrimPathOffset());
+        // Mirror the non-staging branch's trim gate below: only non-identity
+        // trim needs the pre-trim snapshot (PathMeasure walks `in` while
+        // `out` is appended to). Skipping the identity case avoids a full
+        // path deep copy per staging draw, which is every frame of an
+        // animated vector.
+        if (mStagingProperties.getTrimPathStart() != 0.0f
+                || mStagingProperties.getTrimPathEnd() != 1.0f) {
+            Cairo::RefPtr<cdroid::Path> inPath = std::make_shared<cdroid::Path>(*tempStagingPath);
+            applyTrim(tempStagingPath, inPath, mStagingProperties.getTrimPathStart(),
+                      mStagingProperties.getTrimPathEnd(), mStagingProperties.getTrimPathOffset());
+        }
         outPath = tempStagingPath;
     } else {
         if (mProperties.getTrimPathStart() != 0.0f || mProperties.getTrimPathEnd() != 1.0f) {
@@ -139,7 +157,7 @@ static inline uint32_t applyAlpha(uint32_t color, float alpha) {
 }
 
 void FullPath::draw(Canvas& outCanvas, bool useStagingData) {
-    Cairo::RefPtr<cdroid::Path> tempStagingPath = std::make_shared<cdroid::Path>();
+    Cairo::RefPtr<cdroid::Path> tempStagingPath = obtainTempStagingPath();
     const FullPathProperties& properties = useStagingData ? mStagingProperties : mProperties;
     const Cairo::RefPtr<cdroid::Path> renderPath = getUpdatedPath(useStagingData, tempStagingPath);
     // AOSP gates fill/stroke on color != TRANSPARENT and applies alpha via
@@ -235,7 +253,7 @@ void FullPath::FullPathProperties::setPropertyValue(int propertyId, float value)
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 void ClipPath::draw(Canvas& outCanvas, bool useStagingData) {
-    Cairo::RefPtr<cdroid::Path> tempStagingPath=std::make_shared<cdroid::Path>();
+    Cairo::RefPtr<cdroid::Path> tempStagingPath = obtainTempStagingPath();
     getUpdatedPath(useStagingData, tempStagingPath);
     tempStagingPath->append_to_context(&outCanvas);
     outCanvas.clip();
@@ -496,11 +514,57 @@ void Tree::updateBitmapCache(Bitmap& bitmap, bool useStagingData) {
     }
 }
 
+Tree::Cache::~Cache() {
+    // memlimiter P0: unwind the raster accounting while the dimensions are
+    // still readable (the reset below destroys the surface).
+    if (bitmap && mmapBuffer == nullptr) {
+        vdRasterTag()->sub((uint64_t)bitmap->get_width() * bitmap->get_height() * 4);
+    } else if (mmapBuffer != nullptr) {
+        vdRasterTag()->sub(mmapBytes);
+    }
+    // Drop the cairo surface BEFORE unmapping its pixels: the RefPtr release
+    // destroys the (for_data) image surface, which never touches the buffer,
+    // and the mapping stays valid for the surface's whole lifetime.
+    bitmap.reset();
+    if (mmapBuffer != nullptr) ::munmap(mmapBuffer, mmapBytes);
+}
+
 bool Tree::allocateBitmapIfNeeded(Cache& cache, int width, int height) {
     if (!canReuseBitmap(cache.bitmap, width, height)) {
+        // Release the outgoing bitmap's backing first: a reused Cache slot
+        // may hold an mmap'd buffer whose mapping must die with its surface.
+        cache.bitmap.reset();
+        if (cache.mmapBuffer != nullptr) {
+            ::munmap(cache.mmapBuffer, cache.mmapBytes);
+            cache.mmapBuffer = nullptr;
+            cache.mmapBytes = 0;
+        }
+        // Arena bypass for the big caches (same policy as GFXCreateSurface's
+        // surface_buffer_alloc and Window::captureGhost): full-screen cache
+        // bitmaps are multi-MB and re-created whenever a larger scale is
+        // requested; malloc-arena holes of interleaved sizes never return
+        // to the OS, mmap frees at once. Smaller bitmaps ride cairo's own
+        // allocation. Pre-zeroed pages match a fresh image surface.
+        static constexpr size_t CACHE_BITMAP_MMAP_MIN = 512 * 1024;
+        const size_t bytes = (size_t)width * (size_t)height * 4;
+        if (bytes >= CACHE_BITMAP_MMAP_MIN) {
+            void* buf = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (buf != MAP_FAILED) {
+                cache.mmapBuffer = buf;
+                cache.mmapBytes = bytes;
+                cache.bitmap = Cairo::ImageSurface::create(
+                        static_cast<unsigned char*>(buf),
+                        Cairo::Surface::Format::ARGB32, width, height, width * 4);
+                vdRasterTag()->add(bytes);
+                return true;
+            }
+        }
         cache.bitmap = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,width, height);//Bitmap::allocateHeapBitmap(info);
+        vdRasterTag()->add(bytes);
         return true;
     }
+    vdRasterTag()->add((uint64_t)width * height * 4);   // the reused slot stays on the books
     return false;
 }
 

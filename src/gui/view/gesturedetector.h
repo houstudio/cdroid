@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GESTURE_DETECTOR_H__
 #define __GESTURE_DETECTOR_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <view/motionevent.h>
 #include <view/velocitytracker.h>
@@ -25,7 +26,7 @@
 
 namespace cdroid{
 class Handler;
-class GestureDetector {
+class CDROID_PUBLIC_API GestureDetector {
 public:
     /**
      * The listener that is used to notify when gestures occur.
@@ -195,6 +196,10 @@ public:
     GestureDetector(Context* context,const OnGestureListener& listener);
     GestureDetector(Context* context,const OnGestureListener& listener,Handler*);
     GestureDetector(Context* context,const OnGestureListener& listener, Handler* handler,int velocityTrackerStrategy);
+    /** android-36 GestureDetector.java:370 (@Deprecated) - listener-first form. */
+    GestureDetector(const OnGestureListener& listener,Handler* handler);
+    /** android-36 GestureDetector.java:387 (@Deprecated) - listener-only form. */
+    explicit GestureDetector(const OnGestureListener& listener);
     virtual ~GestureDetector();
     void setOnDoubleTapListener(const OnDoubleTapListener& onDoubleTapListener);
     void setContextClickListener(const OnContextClickListener& onContextClickListener);

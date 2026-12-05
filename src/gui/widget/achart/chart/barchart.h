@@ -15,13 +15,14 @@
  */
 #ifndef __BAR_CHART_H__
 #define __BAR_CHART_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/chart/xychart.h>
 
 namespace cdroid{
 /**
  * The bar chart rendering class.
  */
-class BarChart :public XYChart {
+class CDROID_PUBLIC_API BarChart :public XYChart {
 public:
     enum Type {
         DEFAULT, STACKED, HEAPED

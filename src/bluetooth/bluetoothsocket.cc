@@ -40,7 +40,13 @@ public:
     int write(const char* buffer, int len) override {
         const int fd = *mFd;
         if (fd < 0) return -EBADF;
-        const ssize_t rc = ::write(fd, buffer, (size_t)len);
+        /* Java OutputStream.write on a closed peer throws IOException (EPIPE);
+         * Linux raw write() would raise SIGPIPE and kill the process. Send
+         * with MSG_NOSIGNAL so the failure returns as an errno instead — the
+         * faithful translation of the Java contract (board review: an OBEX
+         * reply in flight when the peer vanishes must not take the app down).
+         */
+        const ssize_t rc = ::send(fd, buffer, (size_t)len, MSG_NOSIGNAL);
         return rc >= 0 ? (int)rc : -errno;
     }
     void flush() override { /* streams are unbuffered */ }

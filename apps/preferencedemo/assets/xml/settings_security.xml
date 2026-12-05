@@ -2,50 +2,50 @@
 <!-- Port of AOSP 12 Settings res/xml/security_settings.xml fragments. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="security_dashboard_screen"
-    android:title="Security &amp; privacy">
+    android:title="@string/prefdemo_security_amp_privacy">
 
-    <PreferenceCategory android:title="Device security">
+    <PreferenceCategory android:title="@string/lock_settings_title">
 
         <ListPreference
             android:key="screen_lock"
-            android:title="Screen lock"
+            android:title="@string/unlock_set_unlock_launch_picker_title"
             android:entries="@array/prefdemo_lock_type_entries"
             android:entryValues="@array/prefdemo_lock_type_values"
             android:defaultValue="pin" />
 
         <SwitchPreference
             android:key="make_passwords_visible"
-            android:title="Show passwords"
-            android:summary="Show characters briefly as you type"
+            android:title="@string/show_password"
+            android:summary="@string/prefdemo_show_characters_briefly_as_you_type"
             android:defaultValue="false" />
 
         <SwitchPreference
             android:key="lock_after_timeout"
-            android:title="Lock after screen timeout"
+            android:title="@string/lock_after_timeout"
             android:defaultValue="true" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Security">
+    <PreferenceCategory android:title="@string/security_settings_title">
 
         <SwitchPreference
             android:key="play_protect"
-            android:title="Google Play Protect"
-            android:summary="Check apps for harmful behavior"
+            android:title="@string/prefdemo_google_play_protect"
+            android:summary="@string/prefdemo_check_apps_for_harmful_behavior"
             android:defaultValue="true" />
 
-        <Preference android:key="security_updates" android:title="Security &amp; system updates" />
+        <Preference android:key="security_updates" android:title="@string/prefdemo_security_amp_system_updates" />
 
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="find_my_device" android:title="Find My Device" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="find_my_device" android:title="@string/prefdemo_find_my_device" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Privacy">
+    <PreferenceCategory android:title="@string/security_passwords_title">
 
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="permission_manager" android:title="Permission manager" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="permission_manager" android:title="@string/app_permissions" />
         <SwitchPreference
             android:key="auto_revoke_permissions"
-            android:title="Remove permissions if app unused"
+            android:title="@string/prefdemo_remove_permissions_if_app_unused"
             android:defaultValue="true" />
 
     </PreferenceCategory>

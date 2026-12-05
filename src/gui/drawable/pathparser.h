@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __PARTH_PARSER_H__
 #define __PARTH_PARSER_H__
+#include <core/cdroidefs.h>
 #include <core/path.h>
 namespace cdroid{
-class PathParser {
+class CDROID_PUBLIC_API PathParser {
 public:
     /**
      * PathData class is a wrapper around the native PathData object, which contains

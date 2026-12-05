@@ -18,12 +18,13 @@
 
 #ifndef __CANDIDATE_VIEW_H__
 #define __CANDIDATE_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <text/paint.h>
 #include <view/gesturedetector.h>
 namespace cdroid{
 
-class CandidateView:public View{
+class CDROID_PUBLIC_API CandidateView:public View{
 public:
     DECLARE_UIEVENT(void,OnPredictChange,CandidateView&,const std::string&,int candidateId);
 private:
@@ -37,7 +38,8 @@ private:
     int mColorNormal;
     int mColorRecommended;
     int mColorOther;
-    int mVerticalPadding;
+    int mColorCellIdle;      /* unselected cell wash */
+    int mColorCellActive;    /* touched/selected cell fill */
     int mTargetScrollX;
     // Java field default (0). Only onMeasure assigns it; the ctor enables the
     // horizontal fading edge, so a draw between inflate and the first measure
@@ -47,6 +49,9 @@ private:
     bool mScrolled;
     bool mTypedWordValid;
     std::vector<std::string>mSuggestions;
+    // Draw-side u16 mirror of mSuggestions (Java String is UTF-16; AOSP's draw
+    // loop transcodes nothing per frame) — filled at setSuggestions boundary.
+    std::vector<std::u16string>mSuggestionTexts;
     Drawable*mSelectionHighlight;
     GestureDetector* mGestureDetector;
     Paint mPaint;

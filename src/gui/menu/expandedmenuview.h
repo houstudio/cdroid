@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __EXPANDED_MENU_VIEW_H__
 #define __EXPANDED_MENU_VIEW_H__
+#include <core/cdroidefs.h>
 #include <menu/menuview.h>
 #include <widget/listview.h>
 namespace cdroid{
-class ExpandedMenuView:public ListView,public MenuView{// implements ItemInvoker, MenuView, OnItemClickListener {
+class CDROID_PUBLIC_API ExpandedMenuView:public ListView,public MenuView{// implements ItemInvoker, MenuView, OnItemClickListener {
 private:
     int mAnimations;
     MenuBuilder* mMenu;

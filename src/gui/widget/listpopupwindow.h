@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __LISTPOPUP_WINDOW_H__
 #define __LISTPOPUP_WINDOW_H__
+#include <core/cdroidefs.h>
 #include <widget/dropdownlistview.h>
 #include <memory>
 #include <widget/popupwindow.h>
 namespace cdroid{
 
-class ListPopupWindow{
+class CDROID_PUBLIC_API ListPopupWindow{
 public:
     static constexpr int POSITION_PROMPT_ABOVE = 0;
     static constexpr int POSITION_PROMPT_BELOW = 1;
@@ -37,6 +38,10 @@ private:
     int mDropDownWidth = LayoutParams::WRAP_CONTENT;
     int mDropDownHorizontalOffset = 0;
     int mDropDownVerticalOffset = 0;
+    // AOSP mDropDownVerticalOffsetSet (36:82): "explicitly set" is a separate
+    // flag, NOT a zero check — 0 set explicitly must survive buildDropDown's
+    // derive-from-background (36:1260), and unset must read back 0 (36:460).
+    bool mDropDownVerticalOffsetSet = false;
     int mDropDownWindowLayoutType = 0;
     int mDropDownGravity = Gravity::NO_GRAVITY;
     int mPromptPosition = POSITION_PROMPT_BELOW;
@@ -44,7 +49,7 @@ private:
     bool mModal = true;
     bool mDropDownAlwaysVisible = false;
     bool mForceIgnoreOutsideTouch = false;
-    DataSetObserver*mObserver;
+    DataSetObserver mObserver;   // value; onChanged set = registered
     View*mPromptView;
     View*mDropDownAnchorView;
     Drawable*mDropDownListHighlight;
@@ -65,6 +70,24 @@ private:
     PopupWindow::OnDismissListener mOnDismissListener;
 protected:
     PopupWindow*mPopup;
+    /* Derived teardown that DELETES the adapter it handed to setAdapter
+     * (Spinner's popups retire their DropDownAdapter wrap in their own
+     * destructor) must call this first: it clears our adapter reference so
+     * our dtor's observer-unregister hygiene cannot forward through the
+     * freed wrap (Spinner's sever ordering intentionally makes that
+     * unregister a no-op for a dead host anyway). */
+    void retireAdapterReference() { mAdapter = nullptr; }
+    /* Contract-shaped teardown: unregister the popup observer through the
+     * adapter while it is provably alive — the caller guarantees the
+     * adapter outlives this window (the port's rule everywhere: the owner
+     * frees adapters only after their views; AbsListView detaches the same
+     * way). Derived classes that delete their adapter in their own
+     * destructor call this first, then retireAdapterReference. */
+    void unregisterPopupObserver() {
+        if (mAdapter != nullptr && static_cast<bool>(mObserver))
+            mAdapter->unregisterDataSetObserver(mObserver);
+        mObserver = DataSetObserver();   // clear: the sentinel must read "absent"
+    }
 private:
     void initPopupWindow();
     void removePromptView();
@@ -77,6 +100,7 @@ public:
     ListPopupWindow(Context* context,const AttributeSet* attrs, int defStyleAttr, int defStyleRes);
     virtual ~ListPopupWindow();
     void setAdapter(Adapter*adapter);
+    Adapter* getAdapter() const { return mAdapter; }   // stored (possibly wrapper) adapter
     void setPromptPosition(int position);
     int getPromptPosition()const;
     void setModal(bool modal);

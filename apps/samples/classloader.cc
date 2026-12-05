@@ -46,6 +46,17 @@ public:
 // 使用简化宏注册类
 using namespace cdroid;
 
+// The library keeps ClassLoader itself macro-free (the old REGISTER_CLASS
+// family lived unused outside this demo and carried an MSVC __VA_ARGS__
+// trap); this demo redefines the one shape it needs, locally.
+#define REGISTER_CLASS_1ARG(ClassName, BaseClass, ArgType) \
+    static BaseClass* create##ClassName##Factory(ArgType arg) { \
+        return new ClassName(arg); \
+    } \
+    static const bool registered##ClassName = \
+        cdroid::ClassLoader<BaseClass, ArgType>::instance() \
+            .template registerClass<ClassName>(#ClassName, create##ClassName##Factory);
+
 REGISTER_CLASS_1ARG(Dog, Animal, const std::string&)
 REGISTER_CLASS_1ARG(Cat, Animal, const std::string&)
 

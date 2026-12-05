@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ARRAY_BLOCKING_QUEUE_H__
 #define __ARRAY_BLOCKING_QUEUE_H__
+#include <core/cdroidefs.h>
 #include <queue>
 #include <mutex>
 #include <condition_variable>
@@ -24,7 +25,7 @@
 namespace cdroid{
 
 template<typename T>
-class ArrayBlockingQueue {
+class CDROID_PUBLIC_API ArrayBlockingQueue {
 private:
     std::queue<T> mQueue;
     std::mutex mMutex;

@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/nestedscrollview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/nestedscrollinghelper.h>
 #include <view/focusfinder.h>
@@ -1675,6 +1677,37 @@ void NestedScrollView::ensureGlows() {
     }
 }
 
+/* AOSP 31+ TYPE_STRETCH overscroll (see ScrollView for the mechanism note:
+ * canvas translation, EdgeEffect-driven, damped like EdgeEffect.draw()).
+ * No overScrollMode gate here: androidx NestedScrollView has no
+ * shouldDisplayEdgeEffects; its visual path is ungated (NSV.java draw()
+ * checks isFinished() only) and distance only accumulates when the
+ * canOverScroll()-gated feeding allowed it. */
+float NestedScrollView::getOverscrollStretchOffset() {
+    if (mEdgeGlowTop == nullptr || mEdgeGlowBottom == nullptr) return 0;
+    if (mEdgeGlowTop->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
+    if (!mEdgeGlowTop->isFinished() && mEdgeGlowTop->getDistance() > 0)
+        return mEdgeGlowTop->dampStretchVector(mEdgeGlowTop->getDistance()) * getHeight();
+    if (!mEdgeGlowBottom->isFinished() && mEdgeGlowBottom->getDistance() > 0)
+        return -mEdgeGlowBottom->dampStretchVector(mEdgeGlowBottom->getDistance()) * getHeight();
+    return 0;
+}
+
+void NestedScrollView::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) {
+        canvas.save();
+        canvas.translate(0, stretch);
+        FrameLayout::dispatchDraw(canvas);
+        canvas.restore();
+        /* postInvalidateOnAnimation (not invalidate): this runs inside the
+         * draw pass; post- is the safe scheduling form. */
+        postInvalidateOnAnimation();
+    } else {
+        FrameLayout::dispatchDraw(canvas);
+    }
+}
+
 void NestedScrollView::draw(Canvas& canvas) {
     FrameLayout::draw(canvas);
     if (mEdgeGlowTop != nullptr) {
@@ -1943,7 +1976,6 @@ int NestedScrollView::scrollBy(int verticalScrollDistance, int verticalScrollAxi
 
     return totalScrollOffset;
 }
-}/*endof namespace*/
 
 // androidx NestedScrollView: the a11y surface is identical in shape to the
 // framework ScrollView twin (already ported) — page-height scroll actions,
@@ -2011,3 +2043,4 @@ void NestedScrollView::onInitializeAccessibilityEventInternal(AccessibilityEvent
 std::string NestedScrollView::getAccessibilityClassName() const {
     return "NestedScrollView";
 }
+}/*endof namespace*/

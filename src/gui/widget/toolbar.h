@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TOOLBAR_H__
 #define __TOOLBAR_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 #include <widget/imageview.h>
 #include <widget/imagebutton.h>
@@ -34,7 +35,7 @@ namespace cdroid{
 class ActionMenuView;
 class Menu;
 class MenuInflater;
-class Toolbar:public ViewGroup{
+class CDROID_PUBLIC_API Toolbar:public ViewGroup{
 public:
     class LayoutParams:public ActionBar::LayoutParams{
     public:
@@ -87,15 +88,15 @@ private:
 
     int mGravity = Gravity::START | Gravity::CENTER_VERTICAL;
 
-    std::string mTitleText;
-    std::string mSubtitleText;
+    std::u16string mTitleText;   // u16: pool-native, title TextView binds exact
+    std::u16string mSubtitleText;
 
     int mTitleTextColor;
     int mSubtitleTextColor;
 
-    bool mEatingTouch;
-    std::vector<View*> mHiddenViews;
     bool mCollapsible;
+    bool mEatingTouch;
+    std::vector<View*> mHiddenViews; 
     Runnable mShowOverflowMenuRunnable;
     MenuItem::OnMenuItemClickListener mOnMenuItemClickListener;
     //ToolbarWidgetWrapper mWrapper;
@@ -148,7 +149,10 @@ public:
     Toolbar(Context*ctx);   // AOSP Toolbar(Context)
     Toolbar(Context*,const AttributeSet*);
     Toolbar(Context*,const AttributeSet* attrs,int defStyleAttr);
+    Toolbar(Context*,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~Toolbar()override;
+    void setPopupTheme(int resId);
+    int getPopupTheme()const;
     void setTitleMargin(int start, int top, int end, int bottom);
     int getTitleMarginStart()const;
     void setTitleMarginStart(int margin);
@@ -161,6 +165,11 @@ public:
     void onRtlPropertiesChanged(int layoutDirection)override;
     bool canShowOverflowMenu()const;
     bool isOverflowMenuShowing()const;
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    // AOSP protected pair made public with the View base (Toolbar.java:1542/
+    // :1555); CTS drives them directly.
+    Parcelable* onSaveInstanceState()override;
+    void onRestoreInstanceState(Parcelable& state)override;
     bool isOverflowMenuShowPending()const;
     bool showOverflowMenu();
     bool hideOverflowMenu();
@@ -175,9 +184,17 @@ public:
     bool hasExpandedActionView()const;
     void collapseActionView();
     std::string getTitle()const;
+    void setTitle(int resId);
     void setTitle(const std::string&);
+    void setTitle(const std::u16string&);   // u16 door: member + TextView bind exact
     std::string getSubtitle()const;
+    void setSubtitle(int resId);
     void setSubtitle(const std::string&);
+    void setSubtitle(const std::u16string&);
+    void setTitleTextAppearance(Context* context,int resId);
+    void setTitleTextAppearance(int resId);
+    void setSubtitleTextAppearance(Context* context,int resId);
+    void setSubtitleTextAppearance(int resId);
     void setTitleTextColor(int);
     void setSubtitleTextColor(int);
     View*getNavigationView()const;
@@ -185,14 +202,17 @@ public:
     std::string getCollapseContentDescription()const;
     void setCollapseContentDescription(const std::string&);
     Drawable* getCollapseIcon() const;
+    void setCollapseIcon(int resId);
     void setCollapseIcon(Drawable* icon);
     Drawable* getOverflowIcon();
     void setOverflowIcon(Drawable* icon);
     void setNavigationContentDescription(const std::string&);
+    void setNavigationIcon(int resId);
     void setNavigationIcon(Drawable*);
     Drawable*getNavigationIcon()const;
     void setNavigationOnClickListener(const View::OnClickListener&);
     Menu*getMenu();
+    void inflateMenu(int resId);
     void inflateMenu(const std::string&);
     void setOnMenuItemClickListener(const MenuItem::OnMenuItemClickListener& listener);
     void setContentInsetsRelative(int contentInsetStart, int contentInsetEnd);
@@ -215,7 +235,7 @@ public:
     void setMenuCallbacks(const MenuPresenter::Callback& pcb,const MenuBuilder::Callback& mcb);
 };
 
-class Toolbar::ExpandedActionViewMenuPresenter:public MenuPresenter {
+class CDROID_PUBLIC_API Toolbar::ExpandedActionViewMenuPresenter:public MenuPresenter {
 private:
     friend Toolbar;
     MenuBuilder* mMenu;
@@ -243,7 +263,7 @@ public:
     void onRestoreInstanceState(Parcelable& state)override;
 };
 
-class ToolbarUtils{
+class CDROID_PUBLIC_API ToolbarUtils{
 private:
     ToolbarUtils()=default;
 public:
@@ -251,6 +271,22 @@ public:
     static ActionMenuView*getActionMenuView(Toolbar* toolbar);
     static ImageButton*getNavigationIconButton(Toolbar* toolbar);
     static ActionMenuItemView*getActionMenuItemView(Toolbar* toolbar, int menuItemId);
+};
+
+/* AOSP Toolbar.SavedState (Toolbar.java:2366): the expanded action-view item
+ * id and the overflow-open flag that survive save/restore. */
+class CDROID_PUBLIC_API Toolbar::SavedState:public View::BaseSavedState {
+public:
+    int expandedMenuItemId = 0;
+    bool isOverflowOpen = false;
+    explicit SavedState(Parcelable* superState) : View::BaseSavedState(superState) {}
+    explicit SavedState(Parcel& source) : View::BaseSavedState(source),
+            expandedMenuItemId(source.readInt()), isOverflowOpen(source.readInt() != 0) {}
+    void writeToParcel(Parcel& out, int flags)override{
+        View::BaseSavedState::writeToParcel(out, flags);
+        out.writeInt(expandedMenuItemId);
+        out.writeInt(isOverflowOpen ? 1 : 0);
+    }
 };
 
 }/*endof namespace*/

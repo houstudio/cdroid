@@ -1,9 +1,10 @@
 #ifndef __GRID_VIEW_H__
 #define __GRID_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/abslistview.h>
 namespace cdroid{
 
-class GridView:public AbsListView{
+class CDROID_PUBLIC_API GridView:public AbsListView{
 public:
     enum {
         AUTO_FIT        =-1,

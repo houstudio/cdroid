@@ -33,7 +33,14 @@ void NumericTextView::onFocusChanged(bool focused, int direction,Rect* previousl
         if (mCount == 0) {
             // No digits were entered, revert to previous value.
             mValue = mPreviousValue;
-            setText(getHint());
+            // Java's setText(getHint()) copies; the C++ setText(CharSequence*)
+            // TRANSFERS ownership — handing it the live mHint object would leave
+            // mHint aliased to the new mText, and the setHint("") right below
+            // then deletes that shared object in setHintInternal (delete
+            // prevHint), dangling mText (deep-soak SEGV inside setHintInternal
+            // on the next focus cycle). Route a UTF-8 copy through the safe
+            // string overload instead.
+            if (getHint() != nullptr) setText(getHint()->toUTF8());
             setHint("");
         }
         // Ensure the committed value is within range.

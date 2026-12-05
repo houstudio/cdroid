@@ -23,13 +23,23 @@
 #include "fcntl.h"
 #include "types.h"
 
+/* i18n.dat format v2 (cdroid extension; upstream OHOS i18n_lite is still
+ * v1 all-16-bit, whose string pool ceilinged at 64 KiB — ~60.5 KiB in use).
+ * v2 widens offsets and lengths to 32 bits; the header stays 16 bytes:
+ *   hash(4) version=2(1) reserved(1) locales_num(2)@6
+ *   meta_offset(4)@8 string_pool_offset(4)@12
+ * locale record: mask(4) + meta_offset(4) + resource_count(2)
+ * meta record:   resource_id(2) + pool_offset(4) + length(4)
+ */
 #define GLOBAL_RESOURCE_HEADER_SIZE 16
 #define GLOBAL_RESOURCE_HEADER_LEFT 4
 #define GLOBAL_RESOURCE_HEADER_SKIP 12
 #define GLOBAL_RESOURCE_INDEX_OFFSET 2
 #define GLOBAL_RESOURCE_MASK_OFFSET 4
-#define GLOBAL_LOCALE_MASK_ITEM_SIZE 8
-#define GLOBAL_RESOURCE_CONFIG_SIZE 6
+#define GLOBAL_RESOURCE_LENGTH_OFFSET 6
+#define GLOBAL_RESOURCE_COUNT_OFFSET 8
+#define GLOBAL_LOCALE_MASK_ITEM_SIZE 10
+#define GLOBAL_RESOURCE_CONFIG_SIZE 10
 #define MONTH_SEP '_'
 #define DAY_SEP '_'
 #define PATTERN_SEP '_'
@@ -95,7 +105,12 @@ enum DataResourceType {
     LANGUAGES_DISPLAY, // 23 — native language names (languages-display.json)
     TERRITORIES_DISPLAY, // 24 — native country/region names (territories-display.json)
     GREGORIAN_AM_PMS_NARROW, // 25 — CLDR narrow am/pm markers (am-pm-narrow.json)
-    RESOURCE_TYPE_END // 26
+    RELATIVE_DAYS, // 26 — CLDR relative-day words, yesterday/today/tomorrow
+                   //          (relative-days.json, mined by
+                   //          scripts/extract_relative_days_currency.py)
+    CURRENCY, // 27 — ISO code / symbol / CLDR currency pattern
+              //          (currency.json, same miner)
+    RESOURCE_TYPE_END // 28
 };
 
 class DataResource {
@@ -122,6 +137,12 @@ private:
     static uint32_t GetFallbackMask(const LocaleInfo &src);
     bool ReadHeader();
     bool PrepareData();
+    // AOSP isLocaleBetterThan (ResourceTypes.cpp:2423) translated to the mask
+    // domain: among the locale table's rows that share the query's language,
+    // prefer the script match, then the region match, then fewer specified
+    // fields. Used when the exact-mask binary search misses, replacing the
+    // single coarse GetFallbackMask tier for the primary row.
+    int32_t FindBestMatchLocale(unsigned char *locales);
     int32_t BinarySearchLocale(const uint32_t mask, unsigned char *locales);
     bool GetStringFromStringPool(char *configs, const uint32_t configsSize, LocaleDataType type);
     uint32_t ConvertUint(unsigned char *src);

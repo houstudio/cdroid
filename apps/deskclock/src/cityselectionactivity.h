@@ -4,21 +4,25 @@
  * Port of com.android.deskclock.worldclock.CitySelectionActivity — allows the
  * user to alter the cities selected for display.
  *
- * CDROID notes: extends Window (the Activity); the androidx SearchView is not
- * ported, so the search controller uses a plain EditText action view; the
- * SectionIndexer fast-scroll face is not ported (section indexes render, the
- * thumb does not).
+ * CDROID notes: extends Window (the Activity); the SectionIndexer
+ * fast-scroll face is not ported (section indexes render, the thumb does
+ * not).
+ *
+ * Upstream shape (android-12 CitySelectionActivity.kt): the menu's SearchView
+ * filters the browsable list live; the controller carries the live query
+ * (SearchView ported 2026-10; the former ACTV deviation is retired).
  *********************************************************************************/
 #include <widget/cdwindow.h>
 #include <widget/listview.h>
 
 #include <actionbarmenu.h>
-#include <dropshadowcontroller.h>
 #include <searchmenuitemcontroller.h>
+#include <dropshadowcontroller.h>
 
 namespace cdroid {
 namespace deskclock {
 namespace worldclock {
+
 
 class CitySelectionActivity : public Window {
 private:
@@ -34,8 +38,9 @@ private:
     /** Manages all action bar menu display and click handling. */
     actionbarmenu::OptionsMenuManager mOptionsMenuManager;
 
-    /** Menu item controller for the search view. */
-    actionbarmenu::SearchMenuItemController* mSearchMenuItemController = nullptr;
+    /** The menu search controller (owned by mOptionsMenuManager; borrowed) -
+     *  upstream CitySelectionActivity.mSearchMenuItemController. */
+    actionbarmenu::SearchMenuItemController* mSearchController = nullptr;
 
     /** The controller that shows the drop shadow when content is not scrolled to the top. */
     DropShadowController* mDropShadowController = nullptr;

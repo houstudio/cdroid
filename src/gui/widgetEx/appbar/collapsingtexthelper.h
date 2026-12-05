@@ -8,6 +8,7 @@
  *********************************************************************************/
 #ifndef __COLLAPSING_TEXT_HELPER_H__
 #define __COLLAPSING_TEXT_HELPER_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <text/textpaint.h>
 #include <string>
@@ -16,7 +17,7 @@ namespace cdroid {
 class Canvas;
 class View;
 
-class CollapsingTextHelper {
+class CDROID_PUBLIC_API CollapsingTextHelper {
 private:
     View* mView;
     TextPaint mTextPaint;

@@ -1,7 +1,14 @@
-#include <cdroid.h>
+#include <core/app.h>
+#include <widget/cdwindow.h>
+#include <widget/horizontalscrollview.h>
+#include <widget/linearlayout.h>
+#include <widget/imageview.h>
+#include <drawable/colordrawable.h>
+#include <porting/cdlog.h>
 #include <dirent.h>
 #include <fstream>
 using namespace Cairo;
+using namespace cdroid;
 int main(int argc,const char*argv[]){
     App app(argc,argv);
     Window*w=new Window(0,0,-1,-1);

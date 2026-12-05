@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_GROUP_H__
 #define __CDROID_PREFERENCE_GROUP_H__
+#include <core/cdroidefs.h>
 
 #include <map>
 #include <string>
@@ -35,7 +36,7 @@ class PreferenceDataStore;
  * Preferences. It is a base class for preference objects that are parents,
  * such as PreferenceCategory and PreferenceScreen.
  */
-class PreferenceGroup : public Preference {
+class CDROID_PUBLIC_API PreferenceGroup : public Preference {
 public:
     /**
      * Interface for PreferenceGroup adapters to implement so that

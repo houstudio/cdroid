@@ -12,14 +12,24 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <list>
+#include <mutex>
+#include <algorithm>
+#include <unistd.h>
+#include <unordered_set>
 #include <fstream>
 #include <sstream>
+#include <functional>
 
 // androidfw native readers — hidden from resourcesimpl.h (the facade contract).
+#include <core/lrucache.h>                // LruCache (DrawableCache base)
 #include <content/androidfw/resourcetypes.h>  // ResTable_config, Res_value, pakPathCandidates
 #include <content/androidfw/assetmanager2.h>  // AM2 engine (ResolvedBag, SelectedValue)
 #include <content/androidfw/LocaleData.h>     // localeDataComputeScript (arsc locale config)
 #include <content/LocaleList.h>               // LocaleList::getDefault (start-up locale seed)
+#include <content/i18n/locale_info.h>         // LocaleInfo (plural-class lookup)
+#include <content/i18n/plural_format.h>       // PluralFormat::GetPluralRuleIndex
+#include <content/i18n/types.h>               // PluralRuleType, I18nStatus
 #include <content/assetmanager.h>        // AssetManager
 #include <content/asset.h>               // Asset
 #include <content/typedvalue.h>     // TypedValue
@@ -29,12 +39,47 @@
 #include <drawable/colordrawable.h>   // ColorDrawable (color-drawable path)
 #include <drawable/colorstatelist.h>  // ColorStateList cache + createFromXml
 #include <drawable/drawableinflater.h>  // DrawableInflater::inflateFromXml (xml drawable self-load)
-#include <image-decoders/imagedecoder.h>  // ImageDecoder::decodeDrawable(id) (image self-load)
+#include <codecs/imagedecoder.h>  // ImageDecoder::decodeDrawable(id) (image self-load)
 #include <core/context.h>             // inflation bridge (mCtx)
 #include <core/xmlpullparser.h>       // ColorStateList::createFromXml inline inflate
 #include <content/xmlblock.h>          // XmlBlock::Parser (binary-strict getXml sniff)
+#include <content/fontresourcesparser.h> // <font-family> xml font documents (loadFont)
 #include <animation/animator.h>             // AnimatorCache: ConstantState<Animator*>
 #include <animation/statelistanimator.h>    // StateListAnimatorCache
+
+namespace cdroid {
+namespace detail {
+
+struct DrawableCacheKey {
+    uint32_t themeGeneration;
+    int32_t density;
+    uint32_t resourceId;
+
+    bool operator==(const DrawableCacheKey& other) const noexcept {
+        return themeGeneration == other.themeGeneration
+                && density == other.density
+                && resourceId == other.resourceId;
+    }
+};
+
+} // namespace detail
+} // namespace cdroid
+
+namespace std {
+
+template <>
+struct hash<cdroid::detail::DrawableCacheKey> {
+    size_t operator()(const cdroid::detail::DrawableCacheKey& key) const noexcept {
+        size_t seed = hash<uint32_t>()(key.themeGeneration);
+        seed ^= hash<int32_t>()(key.density) + static_cast<size_t>(0x9e3779b9)
+                + (seed << 6) + (seed >> 2);
+        seed ^= hash<uint32_t>()(key.resourceId) + static_cast<size_t>(0x9e3779b9)
+                + (seed << 6) + (seed >> 2);
+        return seed;
+    }
+};
+
+} // namespace std
 
 using namespace cdroid;
 using cdroid::ResTable_config;
@@ -95,8 +140,6 @@ ResourcesImpl::ResourcesImpl(AssetManager* am, const ResTable_config* config,
     mStateListAnimatorCache = std::make_unique<StateListAnimatorCache>();
 }
 
-ResourcesImpl::~ResourcesImpl() {
-}
 
 
 // AOSP ResourcesImpl.updateConfigurationImpl → mAssets.setConfigurationInternal:
@@ -236,7 +279,9 @@ bool ResourcesImpl::getValue(int id, TypedValue* outValue, bool resolveRefs) con
     outValue->data = v.data;
     outValue->resourceId = (uint32_t)id;
     outValue->density = (int)v.config.density;
-    outValue->changingConfigurations = v.flags;
+    // AOSP AssetManager converts the native typeSpec bits to the Java CONFIG_*
+    // face here (ActivityInfo.activityInfoConfigNativeToJava).
+    outValue->changingConfigurations = Configuration::nativeConfigToJavaConfig(v.flags);
     outValue->string = nullptr;
     outValue->stringLen = 0;
     if (v.type == Res_value::TYPE_STRING) {
@@ -255,6 +300,39 @@ bool ResourcesImpl::getValue(const std::string& name, TypedValue* outValue, bool
     return getValue(id, outValue, resolveRefs);
 }
 
+bool ResourcesImpl::getValueForDensity(int id, int density, TypedValue* outValue, bool resolveRefs) const {
+    // Mirrors getValue, with AM2's density_override selecting the config to
+    // match against (AOSP Resources.getValueForDensity).
+    if (mAssets == nullptr || id <= 0 || outValue == nullptr) return false;
+    AssetManager2& am2 = mAssets->getAssetManager2();
+
+    auto result = am2.GetResource((uint32_t)id, false, (uint16_t)density);
+    if (!result.has_value()) return false;
+    AssetManager2::SelectedValue v = *result;
+
+    if (resolveRefs) {
+        if (!am2.ResolveReference(v).has_value()) return false;
+    }
+
+    outValue->type = v.type;
+    outValue->data = v.data;
+    outValue->resourceId = (uint32_t)id;
+    outValue->density = (int)v.config.density;
+    // AOSP AssetManager converts the native typeSpec bits to the Java CONFIG_*
+    // face here (ActivityInfo.activityInfoConfigNativeToJava).
+    outValue->changingConfigurations = Configuration::nativeConfigToJavaConfig(v.flags);
+    outValue->string = nullptr;
+    outValue->stringLen = 0;
+    if (v.type == Res_value::TYPE_STRING) {
+        size_t len = 0;
+        const ResStringPool* pool = am2.GetStringPoolForCookie(v.cookie);
+        const char16_t* s = pool ? pool->stringAt(v.data, &len) : nullptr;
+        outValue->string = s;
+        outValue->stringLen = len;
+    }
+    return true;
+}
+
 std::string ResourcesImpl::getString(int id) const {
     TypedValue tv;
     if (!getValue(id, &tv, true) || tv.type != Res_value::TYPE_STRING) return std::string();
@@ -262,35 +340,72 @@ std::string ResourcesImpl::getString(int id) const {
 }
 
 std::u16string ResourcesImpl::getText(int id) const {
+    /* Mirror Resources.getString's contract (resources.cc): a NONZERO id that
+       resolves to no string throws (TextView.setText(-1), Toast.setText(-1)
+       and the CTS rely on it); id 0 / legitimately-empty strings return "".
+       AOSP Resources.getText throws Resources.NotFoundException the same way.
+       Also guard the (ptr, len) u16string ctor against a null tv.string. */
     TypedValue tv;
-    if (!getValue(id, &tv, true) || tv.type != Res_value::TYPE_STRING) return std::u16string();
+    const bool found = getValue(id, &tv, true) && tv.type == Res_value::TYPE_STRING;
+    if (id != 0 && !found) {
+        throw std::runtime_error("Resources.getText(id): resource not found 0x"
+                + std::to_string(id));
+    }
+    if (!found || !tv.string) return std::u16string();
     return std::u16string(tv.string, tv.stringLen);
 }
 
 std::u16string ResourcesImpl::getText(int id, const std::u16string& def) const {
-    std::u16string s = getText(id);
-    return s.empty() ? def : s;
+    /* AOSP Resources.java:664 — a null probe, not a catch: def for a missing
+       resource, "" (not def) for a found-but-empty string. The throwing
+       getText(id) stays (TextView.setText(-1) contract). */
+    TypedValue tv;
+    const bool found = (id != 0) && getValue(id, &tv, true)
+            && tv.type == Res_value::TYPE_STRING;
+    if (!found) return def;
+    return tv.string ? std::u16string(tv.string, tv.stringLen) : std::u16string();
 }
 
-// AOSP Resources.getStringArray/getIntArray/getTextArray — a typed array
-// resource (<string-array>/<integer-array>) is stored as a bag; each map entry
-// is one element. Reads raw values; reference entries (@string/...) are left
-// for the caller to follow (rare in arrays).
+// AOSP Resources.getStringArray/getIntArray/getTextArray → AssetManager
+// getStringArrayResource/getIntArrayResource: a typed array resource
+// (<string-array>/<integer-array>) is a bag; each entry is followed through
+// @-references and then rendered per its resolved type (ints/colors/floats
+// become strings for the string faces; non-int entries stay 0 for the int
+// face, keeping the bag length — the Java array is zero-initialized).
+static AssetManager2::SelectedValue resolveBagEntry(AssetManager2& am2,
+        const ResolvedBag* bag, size_t i) {
+    AssetManager2::SelectedValue v(bag, bag->entries[i]);
+    if (v.type == Res_value::TYPE_REFERENCE) {
+        // Follow @string/x inside the array; an unresolvable ref keeps its
+        // raw value (the caller's type switch then skips/zeroes it).
+        (void)am2.ResolveReference(v);
+    }
+    return v;
+}
+
 std::vector<std::string> ResourcesImpl::getStringArray(int id) const {
     std::vector<std::string> out;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     auto bagResult = am2.GetBag((uint32_t)id);
-    if (!bagResult.has_value()) return out;
+    if (!bagResult.has_value()) {
+        throw std::runtime_error("Resources array resource not found: id=0x" +
+                std::to_string((uint32_t)id));
+    }
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
+    out.reserve(count);
     for (size_t i = 0; i < count; i++) {
-        const Res_value& v = bag->entries[i].value;
-        if (v.dataType == Res_value::TYPE_STRING) {
+        // AOSP getStringArrayResource: only STRING entries carry text (through
+        // references); everything else is a Java null — the empty string here,
+        // keeping the bag length.
+        const AssetManager2::SelectedValue v = resolveBagEntry(am2, bag, i);
+        if (v.type == Res_value::TYPE_STRING) {
             size_t len = 0;
-            const ResStringPool* pool = am2.GetStringPoolForCookie(bag->entries[i].cookie);
+            const ResStringPool* pool = am2.GetStringPoolForCookie(v.cookie);
             const char16_t* s = pool ? pool->stringAt(v.data, &len) : nullptr;
-            if (s && len) out.push_back(u16to8(s, len));
+            if (s && len) { out.push_back(u16to8(s, len)); continue; }
         }
+        out.emplace_back();
     }
     return out;
 }
@@ -299,17 +414,22 @@ std::vector<std::u16string> ResourcesImpl::getTextArray(int id) const {
     std::vector<std::u16string> out;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     auto bagResult = am2.GetBag((uint32_t)id);
-    if (!bagResult.has_value()) return out;
+    if (!bagResult.has_value()) {
+        throw std::runtime_error("Resources array resource not found: id=0x" +
+                std::to_string((uint32_t)id));
+    }
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
+    out.reserve(count);
     for (size_t i = 0; i < count; i++) {
-        const Res_value& v = bag->entries[i].value;
-        if (v.dataType == Res_value::TYPE_STRING) {
+        const AssetManager2::SelectedValue v = resolveBagEntry(am2, bag, i);
+        if (v.type == Res_value::TYPE_STRING) {
             size_t len = 0;
-            const ResStringPool* pool = am2.GetStringPoolForCookie(bag->entries[i].cookie);
+            const ResStringPool* pool = am2.GetStringPoolForCookie(v.cookie);
             const char16_t* s = pool ? pool->stringAt(v.data, &len) : nullptr;
-            if (s && len) out.emplace_back(s, len);
+            if (s && len) { out.emplace_back(s, len); continue; }
         }
+        out.emplace_back();
     }
     return out;
 }
@@ -318,14 +438,17 @@ std::vector<int> ResourcesImpl::getIntArray(int id) const {
     std::vector<int> out;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     auto bagResult = am2.GetBag((uint32_t)id);
-    if (!bagResult.has_value()) return out;
+    if (!bagResult.has_value()) {
+        throw std::runtime_error("Resources array resource not found: id=0x" +
+                std::to_string((uint32_t)id));
+    }
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
+    out.resize(count, 0);   // Java int[] is zero-initialized; non-int entries stay 0
     for (size_t i = 0; i < count; i++) {
-        const Res_value& v = bag->entries[i].value;
-        if (v.dataType == Res_value::TYPE_INT_DEC || v.dataType == Res_value::TYPE_INT_HEX
-            || v.dataType == Res_value::TYPE_INT_BOOLEAN) {
-            out.push_back((int)v.data);
+        const AssetManager2::SelectedValue v = resolveBagEntry(am2, bag, i);
+        if (v.type >= Res_value::TYPE_FIRST_INT && v.type <= Res_value::TYPE_LAST_INT) {
+            out[i] = (int)v.data;
         }
     }
     return out;
@@ -405,12 +528,79 @@ float ResourcesImpl::getFraction(int id, float base, float pbase) const {
     return (unit == Res_value::COMPLEX_UNIT_FRACTION_PARENT) ? f * pbase : f * base;
 }
 
-std::string ResourcesImpl::getQuantityString(int id, int /*quantity*/) const {
-    return getString(id);   // plural selection deferred (needs ICU plural rules)
+namespace {
+
+// aapt2's builtin plural map keys — the API-1-era android attrs emitted
+// verbatim as the map keys of every compiled <plurals> entry (verified
+// against a six-quantity test arsc and deskclock's own pak: one=0x01000006,
+// other=0x01000004).
+constexpr uint32_t kPluralAttrZero  = 0x01000005;
+constexpr uint32_t kPluralAttrOne   = 0x01000006;
+constexpr uint32_t kPluralAttrTwo   = 0x01000007;
+constexpr uint32_t kPluralAttrFew   = 0x01000008;
+constexpr uint32_t kPluralAttrMany  = 0x01000009;
+constexpr uint32_t kPluralAttrOther = 0x01000004;
+
+// PluralRuleType (i18n/types.h) enum order → plural map key. -1 (PluralFormat
+// init failure) and unknown values land on OTHER.
+uint32_t pluralAttrForIndex(int index) {
+    switch (index) {
+    case i18n::PluralRuleType::ZERO: return kPluralAttrZero;
+    case i18n::PluralRuleType::ONE:  return kPluralAttrOne;
+    case i18n::PluralRuleType::TWO:  return kPluralAttrTwo;
+    case i18n::PluralRuleType::FEW:  return kPluralAttrFew;
+    case i18n::PluralRuleType::MANY: return kPluralAttrMany;
+    default:                          return kPluralAttrOther;
+    }
 }
 
-std::u16string ResourcesImpl::getQuantityText(int id, int /*quantity*/) const {
-    return getText(id);
+} // namespace
+
+// AOSP ResourcesImpl.getQuantityText: read the plurals bag and take the
+// entry keyed by the locale's plural class for `quantity`, retrying the
+// OTHER slot before giving up (AOSP throws NotFoundException there — this
+// port returns the empty string, the getText convention). The plural class
+// comes from the i18n CLDR engine (PluralFormat over the i18n.dat rule
+// data — the machinery MeasureFormat already uses); AOSP's analog is
+// NativePluralRules over ICU, and a locale without rule data classifies as
+// OTHER in both.
+std::u16string ResourcesImpl::getQuantityText(int id, int quantity) const {
+    AssetManager2& am2 = getAssets()->getAssetManager2();
+    auto bagResult = am2.GetBag((uint32_t)id);
+    if (!bagResult.has_value()) return std::u16string();
+    const ResolvedBag* bag = *bagResult;
+
+    const Locale& locale = getConfiguration().getLocales().get(0);
+    uint32_t wanted = kPluralAttrOther;
+    if (!locale.getLanguage().empty()) {
+        i18n::LocaleInfo localeInfo(locale.getLanguage().c_str(), locale.getScript().c_str(),
+                                    locale.getCountry().c_str());
+        i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+        i18n::PluralFormat pluralFormat(localeInfo, status);
+        if (status == i18n::I18nStatus::ISUCCESS) {
+            wanted = pluralAttrForIndex(pluralFormat.GetPluralRuleIndex(quantity, status));
+        }
+    }
+
+    const uint32_t attrs[2] = { wanted, kPluralAttrOther };
+    for (uint32_t attr : attrs) {
+        for (size_t i = 0; i < bag->entry_count; i++) {
+            if (bag->entries[i].key != attr) continue;
+            const Res_value& v = bag->entries[i].value;
+            if (v.dataType != Res_value::TYPE_STRING) continue;
+            size_t len = 0;
+            const ResStringPool* pool = am2.GetStringPoolForCookie(bag->entries[i].cookie);
+            const char16_t* s = pool ? pool->stringAt(v.data, &len) : nullptr;
+            if (s && len) return std::u16string(s, len);
+        }
+        if (wanted == kPluralAttrOther) break;   // no OTHER→OTHER double pass
+    }
+    return std::u16string();
+}
+
+std::string ResourcesImpl::getQuantityString(int id, int quantity) const {
+    const std::u16string text = getQuantityText(id, quantity);
+    return text.empty() ? std::string() : u16to8(text.c_str(), text.size());
 }
 
 bool ResourcesImpl::pathOf(int id, std::string* out) const {
@@ -462,18 +652,34 @@ Asset* ResourcesImpl::getXml(int id) const {
 }
 
 std::unique_ptr<XmlPullParser> ResourcesImpl::loadXmlResourceParser(int resid) const {
-    // ID-based path: fetch the bytes via the resource face. Text paks have
-    // no arsc -> getXml returns null -> empty parser.
+    // ID-based path: fetch the bytes via the resource face.
     Asset* asset = getXml(resid);
-    std::unique_ptr<std::istream> strm;
+    // AOSP throws NotFoundException for a nonzero id that fails to load
+    // (runtime_error is the house stand-in); -1 included (the CTS
+    // getAnimation/getLayout legs and inflate(invalidId) all expect it). 0
+    // is CDROID's nameless/no-id fallback and stays on the empty-parser
+    // fallthrough (BadgeDrawable's attr-miss resolution lands there).
+    if (asset == nullptr && resid != 0) {
+        throw std::runtime_error("Resource ID #0x" + std::to_string((uint32_t)resid)
+                + " not found");
+    }
+    std::unique_ptr<XmlPullParser> parser;
     if(asset){
         const off64_t sz = asset->getLength();
-        std::string buf((size_t)(sz > 0 ? sz : 0), '\0');
-        if (sz > 0) asset->read(&buf[0], (size_t)sz);
+        // ONE materialization: the vector XmlBlock ends up owning. The old
+        // buf -> istringstream -> detect read-back -> vector chain copied
+        // the bytes four times per inflate.
+        std::vector<uint8_t> buf((size_t)(sz > 0 ? sz : 0));
+        if (sz > 0) asset->read(buf.data(), (size_t)sz);
         delete asset;
-        strm = std::make_unique<std::istringstream>(buf);
+        parser = XmlPullParser::detectAndCreate(mCtx, std::move(buf), std::to_string(resid));
+    } else {
+        parser = XmlPullParser::detectAndCreate(mCtx, nullptr, std::to_string(resid));
     }
-    auto parser = XmlPullParser::detectAndCreate(mCtx, std::move(strm), std::to_string(resid));
+    // AOSP XmlBlock.Parser carries its source resource id for
+    // Resources.getAttributeSetSourceResId.
+    if (auto* blockParser = dynamic_cast<XmlBlock::Parser*>(parser.get()))
+        blockParser->setSourceResId((uint32_t)resid);
     if (dynamic_cast<const XmlBlock::Parser*>(parser.get()) == nullptr) {
         // Paks are binary-only since the res/ unification (text-mode paks are
         // retired): text bytes here mean a broken or stale pak. Keep the
@@ -503,20 +709,141 @@ static uint64_t themedCacheKey(int id, const void* themeEngine) {
     return (theme << 32) | (uint32_t)id;
 }
 
-class ResourcesImpl::DrawableCache {
+// Keep the full identity tuple. Packing a 32-bit generation, density, and
+// resource ID into 64 bits truncates at least one axis and can cross-serve
+// drawables after theme churn or for unusual density requests.
+static cdroid::detail::DrawableCacheKey drawableCacheKey(
+    int id, int density, const void* themeEngine) {
+    const uint32_t theme = themeEngine
+            ? static_cast<const cdroid::Theme*>(themeEngine)->cacheGeneration()
+            : 0;
+    return cdroid::detail::DrawableCacheKey{theme, density, static_cast<uint32_t>(id)};
+}
+
+// AOSP ThemedResourceCache.pruneLocked(): drop entries whose generation no
+// longer belongs to any live theme (dead dialogs/popup themes, superseded
+// mutations). Lazy on two gates, like AOSP's shouldPrune() size threshold:
+// the registry revision must have advanced AND the map must have grown past
+// the threshold — below it the retained retired entries are bounded-small
+// and every put skips the walk. Unthemed keys (generation 0) always stay.
+// The live set is snapshotted once under a single registry lock; the walk
+// itself stays off the registry mutex.
+template <typename EntryMap>
+static void PruneRetiredThemedGenerations(EntryMap& entries, uint64_t& prunedVersion) {
+    static constexpr size_t kPruneThreshold = 64;
+    const uint64_t version = Theme::CacheGenerationRegistryVersion();
+    if (version == prunedVersion) return;
+    if (entries.size() < kPruneThreshold) return;   // not updating prunedVersion: retry when grown
+    prunedVersion = version;
+    std::unordered_set<uint32_t> live;
+    Theme::CollectLiveCacheGenerations(live);
+    for (auto it = entries.begin(); it != entries.end();) {
+        const uint32_t generation = static_cast<uint32_t>(it->first >> 32);
+        if (generation != 0 && live.count(generation) == 0) {
+            it = entries.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+// Same lazy gates for caches whose values need an erase callback. shouldDrop
+// owns any cache-specific key interpretation.
+template <typename EntryMap, typename ShouldDrop, typename OnErase>
+static void PruneRetiredThemedGenerationsCb(EntryMap& entries, uint64_t& prunedVersion,
+                                            ShouldDrop shouldDrop, OnErase onErase) {
+    static constexpr size_t kPruneThreshold = 64;
+    const uint64_t version = Theme::CacheGenerationRegistryVersion();
+    if (version == prunedVersion) return;
+    if (entries.size() < kPruneThreshold) return;
+    prunedVersion = version;
+    std::unordered_set<uint32_t> live;
+    Theme::CollectLiveCacheGenerations(live);
+    for (auto it = entries.begin(); it != entries.end();) {
+        if (shouldDrop(it->first, live)) {
+            onErase(it->second);
+            it = entries.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+class ResourcesImpl::DrawableCache : public cdroid::LruCache<cdroid::detail::DrawableCacheKey,
+    std::shared_ptr<Drawable::ConstantState>> {
 public:
-    void clear() { mEntries.clear(); }   // AOSP onConfigurationChange drops entries
-    std::shared_ptr<Drawable::ConstantState> get(uint64_t key) {
-        auto it = mEntries.find(key);
-        if (it == mEntries.end()) return nullptr;
-        if (it->second.expired()) { mEntries.erase(it); return nullptr; }
-        return it->second.lock();
+    DrawableCache()
+        : LruCache(16 /*placeholder; resized from RAM below*/) {
+        // 1/16 of physical RAM (Android's LruCache bitmap guidance); clamp to
+        // [8MB, 64MB] so tiny and huge boards both get a sane budget.
+        const long pages = sysconf(_SC_PHYS_PAGES);
+        const long pageSize = sysconf(_SC_PAGE_SIZE);
+        const uint64_t bytes = (pages > 0 && pageSize > 0)
+                ? (uint64_t)pages * (uint64_t)pageSize / 16 : 0;
+        const uint64_t budget = bytes
+                ? std::min<uint64_t>(std::max<uint64_t>(bytes, 8u << 20), 64u << 20)
+                : (16u << 20);
+        LruCache::resize((int)std::min<uint64_t>(budget, 0x7fffffff));
     }
-    void put(uint64_t key, const std::shared_ptr<Drawable::ConstantState>& cs) {
-        if (cs) mEntries[key] = cs;
+
+    // AOSP onConfigurationChange drops entries
+    void clear() { evictAll(); }
+
+    // Test hook: shrink the budget so the eviction path is observable on big
+    // hosts (the real budget is 1/16 RAM clamped [8,64]MB — x64 boards never
+    // fill it with framework drawables). Returns the previous budget.
+    uint64_t setBudgetForTest(uint64_t bytes) {
+        const uint64_t old = (uint64_t)LruCache::maxSize();
+        LruCache::resize((int)std::min<uint64_t>(bytes, 0x7fffffff));
+        return old;
     }
+    uint64_t cachedBytesForTest() const { return (uint64_t)LruCache::size(); }
+    size_t cachedCountForTest() const { return LruCache::snapshot().size(); }
+
+    std::shared_ptr<Drawable::ConstantState> get(const cdroid::detail::DrawableCacheKey& key) {
+        return LruCache::get(key);
+    }
+
+    void put(const cdroid::detail::DrawableCacheKey& key,
+            const std::shared_ptr<Drawable::ConstantState>& cs) {
+        if (!cs) return;
+        // A shared value is copied under the cache lock on lookup and releases
+        // its reference on replacement, eviction, or cache destruction.
+        (void)LruCache::put(key, cs);
+        pruneRetired();
+    }
+
 private:
-    std::unordered_map<uint64_t, std::weak_ptr<Drawable::ConstantState>> mEntries;
+    // The retired-generation prune (ThemedResourceCache.pruneLocked), riding
+    // the LruCache's hashed remove: same lazy gates as the plain-map variant
+    // (registry revision advanced AND >= 64 entries — AOSP shouldPrune), key
+    // layout = generation<<48 (MAJOR-1 note above). The base class's
+    // accounting and shared ownership unwind per remove.
+    void pruneRetired() {
+        static constexpr size_t kPruneThreshold = 64;
+        const uint64_t version = Theme::CacheGenerationRegistryVersion();
+        if (version == mPrunedVersion) return;
+        if (snapshot().size() < kPruneThreshold) return;
+        mPrunedVersion = version;
+        std::unordered_set<uint32_t> live;
+        Theme::CollectLiveCacheGenerations(live);
+        std::vector<cdroid::detail::DrawableCacheKey> doomed;
+        for (const auto& kv : snapshot()) {
+            const uint32_t generation = kv.first.themeGeneration;
+            if (generation != 0 && live.count(generation) == 0) doomed.push_back(kv.first);
+        }
+        for (const cdroid::detail::DrawableCacheKey& key : doomed) {
+            (void)LruCache::remove(key);
+        }
+    }
+
+    uint64_t mPrunedVersion = 0;
+
+protected:
+        int sizeOf(const cdroid::detail::DrawableCacheKey&,
+            std::shared_ptr<Drawable::ConstantState> value) override {
+        return (int)std::min<uint64_t>(16 + value->estimateMemoryBytes(), 0x7fffffff);
+    }
 };
 
 class ResourcesImpl::ColorStateListCache {
@@ -528,9 +855,11 @@ public:
     }
     void put(uint64_t key, const std::shared_ptr<ColorStateList>& csl) {
         if (csl) mEntries[key] = csl;
+        PruneRetiredThemedGenerations(mEntries, mPrunedVersion);
     }
 private:
     std::unordered_map<uint64_t, std::shared_ptr<ColorStateList>> mEntries;
+    uint64_t mPrunedVersion = 0;
 };
 
 // AOSP ConfigurationBoundResourceCache<Animator> / <StateListAnimator> on
@@ -548,9 +877,11 @@ public:
     }
     void put(uint64_t key, const std::shared_ptr<ConstantState<Animator*>>& cs) {
         if (cs) mEntries[key] = cs;
+        PruneRetiredThemedGenerations(mEntries, mPrunedVersion);
     }
 private:
     std::unordered_map<uint64_t, std::shared_ptr<ConstantState<Animator*>>> mEntries;
+    uint64_t mPrunedVersion = 0;
 };
 
 class ResourcesImpl::StateListAnimatorCache {
@@ -562,10 +893,19 @@ public:
     }
     void put(uint64_t key, const std::shared_ptr<ConstantState<StateListAnimator*>>& cs) {
         if (cs) mEntries[key] = cs;
+        PruneRetiredThemedGenerations(mEntries, mPrunedVersion);
     }
 private:
     std::unordered_map<uint64_t, std::shared_ptr<ConstantState<StateListAnimator*>>> mEntries;
+    uint64_t mPrunedVersion = 0;
 };
+
+ResourcesImpl::~ResourcesImpl() {
+    if (mDrawableCache) mDrawableCache->clear();
+    if (mColorStateListCache) mColorStateListCache->clear();
+    if (mAnimatorCache) mAnimatorCache->clear();
+    if (mStateListAnimatorCache) mStateListAnimatorCache->clear();
+}
 
 // AOSP ResourcesImpl.updateConfiguration(config, metrics, compat): apply the
 // new configuration; the change bits drive resource-variant reselection
@@ -659,6 +999,16 @@ void ResourcesImpl::cacheStateListAnimator(int id, const void* themeEngine,
 }
 
 // AOSP Resources.getDrawable(id) → getDrawableForDensity(id, 0).
+uint64_t ResourcesImpl::setDrawableCacheBudgetForTest(uint64_t bytes) {
+    return mDrawableCache->setBudgetForTest(bytes);
+}
+uint64_t ResourcesImpl::drawableCacheBytesForTest() const {
+    return mDrawableCache->cachedBytesForTest();
+}
+size_t ResourcesImpl::drawableCacheCountForTest() const {
+    return mDrawableCache->cachedCountForTest();
+}
+
 cdroid::Drawable* ResourcesImpl::getDrawable(int id, int density, const void* themeEngine) const {
     return getDrawableForDensity(id, density, themeEngine);
 }
@@ -669,18 +1019,30 @@ cdroid::Drawable* ResourcesImpl::getDrawable(int id, int density, const void* th
 //   3. TYPE_FIRST/LAST_COLOR_INT → ColorDrawable(data)  (AOSP isColorDrawable)
 //   4. TYPE_STRING (file/xml) → inflate via Context     (loadDrawableForCookie)
 //   5. cache the ConstantState, return the drawable
-cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int /*density*/, const void* themeEngine) const {
+cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int density, const void* themeEngine) const {
     if (id == 0 || mCtx == nullptr) return nullptr;
     if (mDrawableCache) {
         // AOSP cache hit (ResourcesImpl.java:787 / DrawableCache.getInstance):
         // cs.newDrawable(wrapper) — the target Resources is handed to the clone
         // so density-dependent drawables resolve against it (no-arg would keep
-        // the state's source density).
-        if (auto cs = mDrawableCache->get(themedCacheKey(id, themeEngine)))
-            return cs->newDrawable(&mCtx->getResources());
+        // the state's source density). The key carries the density (AOSP
+        // DrawableCache), so the ldpi/mdpi/hdpi variants cache independently.
+        if (auto cs = mDrawableCache->get(drawableCacheKey(id, density, themeEngine))) {
+            Drawable* cached = cs->newDrawable(&mCtx->getResources());
+            // AOSP Drawable.getChangingConfigurations() ORs the constant state's
+            // bits in; the port's face reads only the instance field, so seed it
+            // from the state the cache stored them in.
+            cached->setChangingConfigurations(cs->getChangingConfigurations());
+            return cached;
+        }
     }
     TypedValue value;
-    if (!getValue(id, &value, true)) return nullptr;
+    // AOSP getDrawableForDensity: a non-zero density overrides the config the
+    // value is selected against (ResourcesImpl.getValueForDensity).
+    const bool have = (density != 0)
+            ? getValueForDensity(id, density, &value, true)
+            : getValue(id, &value, true);
+    if (!have) return nullptr;
     Drawable* d = nullptr;
     if (value.type >= TypedValue::TYPE_FIRST_COLOR_INT &&
         value.type <= TypedValue::TYPE_LAST_COLOR_INT) {
@@ -695,15 +1057,35 @@ cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int /*density*/, 
         // caller's theme (android-36 threads it into inflate; a null theme
         // keeps ?attr values pending for a later applyTheme()), other files
         // decode through ImageDecoder (createSource(Resources, id)).
-        if (themeEngine) {
-            Resources::Theme themed(mCtx->getResources(),
-                                    const_cast<void*>(themeEngine));
-            d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, 0, &themed);
-        } else {
-            d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, 0, nullptr);
+        // AOSP ResourcesImpl.loadDrawable wraps the inflate in
+        // `catch (Exception e) → NotFoundException`: any XML failure (unknown
+        // tag, broken child, the recursion bound on self-referencing
+        // drawables) fails the whole load. The port's not-found contract is
+        // a null return, so catch here instead of throwing.
+        try {
+            if (themeEngine) {
+                Resources::Theme themed(mCtx->getResources(),
+                                        const_cast<void*>(themeEngine));
+                d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, density, &themed);
+            } else {
+                d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, density, nullptr);
+            }
+        } catch (const std::exception& e) {
+            LOGW("drawable 0x%x inflate failed: %s", id, e.what());
+            d = nullptr;
         }
     }
-    if (d && mDrawableCache) mDrawableCache->put(themedCacheKey(id, themeEngine), d->getConstantState());
+    if (d) {
+        // AOSP cacheDrawable: cs.setChangingConfigurations(value.changingConfigurations)
+        // before caching — the drawable reports its config-varying bits through
+        // the state from then on (testChangingConfiguration).
+        d->setChangingConfigurations(value.changingConfigurations);
+        if (mDrawableCache) {
+            // getConstantState() snapshots the instance bits into the state
+            // (ColorDrawable does this sync itself), so the cache stores them.
+            mDrawableCache->put(drawableCacheKey(id, density, themeEngine), d->getConstantState());
+        }
+    }
     return d;
 }
 
@@ -754,17 +1136,36 @@ std::shared_ptr<cdroid::ComplexColor> ResourcesImpl::loadComplexColor(int id, co
 }
 
 cdroid::Typeface* ResourcesImpl::getFont(int id) const {
-    // AOSP Resources.getFont: the value of a raw-ttf R.font entry is the
-    // pak-relative file path (TYPE_STRING); Typeface.createFromResources loads
-    // it via openNonAsset with a per-path instance cache.
+    // AOSP Resources.getFont body: resolve the value, then loadFont.
     TypedValue value;
-    if (!getValue(id, &value, true) || value.type != Res_value::TYPE_STRING) return nullptr;
+    getValue(id, &value, true);
+    return loadFont(nullptr, value, id);
+}
+
+// AOSP ResourcesImpl.loadFont(Resources, TypedValue, id). Font resources are
+// arsc string values; an .xml value is a <font-family> document
+// (FontResourcesParser -> Typeface.createFromResources), anything else a raw
+// font file. Not-found/broken input fails closed as nullptr — the port's
+// stand-in for AOSP's NotFoundException/RuntimeException (both are
+// RuntimeException on the CTS side).
+cdroid::Typeface* ResourcesImpl::loadFont(const Resources* wrapper, const TypedValue& value, int id) const {
+    if (value.type != Res_value::TYPE_STRING) return nullptr;
     std::string path = u16to8(value.string, value.stringLen);
-    // Font resource values are pak-relative FILE paths ("font/x.ttf");
+    // AOSP: a value not rooted in the resource tree is not a font resource —
     // plain family names ("sans-serif") that reached here through a string
-    // attr are not font resources — return null like AOSP instead of routing
-    // them into the asset loader.
+    // attr return null instead of routing into the asset loader.
     if (path.find('/') == std::string::npos) return nullptr;
+    if (path.size() >= 3 && path.compare(path.size() - 3, 3, "xml") == 0) {
+        try {
+            auto parser = loadXmlResourceParser(id);
+            auto entry = cdroid::FontResourcesParser::parse(parser.get(), wrapper);
+            if (!entry) return nullptr;
+            return cdroid::Typeface::createFromResources(entry.get(), path);
+        } catch (const std::exception& e) {  // AOSP XmlPullParserException / IOException
+            LOGW("Failed to parse xml font resource %s: %s", path.c_str(), e.what());
+            return nullptr;
+        }
+    }
     return cdroid::Typeface::createFromResourcePath(path);
 }
 

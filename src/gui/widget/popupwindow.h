@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __POPUP_WINDOW_H__
 #define __POPUP_WINDOW_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/cdwindow.h>
 #include <core/windowmanager.h>
+#include <transition/transition.h>
 namespace cdroid{
-class Transition;
-class PopupWindow{
+class CDROID_PUBLIC_API PopupWindow{
 public:
     static constexpr int INPUT_METHOD_FROM_FOCUSABLE = 0;
     static constexpr int INPUT_METHOD_NEEDED = 1;
@@ -34,6 +35,11 @@ private:
         PopupDecorView(Context*ctx,int w,int h,int type);
     private:
         PopupWindow*mPop;
+        /* AOSP requestEnterTransition's postponed transition + its one-shot
+         * OnGlobalLayoutListener (armed by requestEnterTransition, consumed by
+         * startEnterTransition at the decor's first layout pass). */
+        Transition* mPendingEnterTransition = nullptr;
+        ViewTreeObserver::OnGlobalLayoutListener mEnterTransitionLayout;
     public:
         // Wire the owner at decor creation (AOSP's PopupDecorView is an inner
         // class calling the outer PopupWindow's dismiss() directly; the port's
@@ -47,9 +53,30 @@ private:
         // already be freed when the owner dies - the callback self-guards on
         // the owner's alive-flag instead. Only call this on a live decor.)
         void detachOwner(){ mPop = nullptr; }
+        /* AOSP: back on a popup dismisses THE POPUP (OnBackInvokedDispatcher
+         * callback -> PopupWindow.dismiss). Window::onBackPressed would close
+         * the decor window directly - bypassing PopupWindow::dismiss entirely
+         * (no detachFromAnchor, mDecorView left dangling at the freed decor,
+         * no onDismiss into the menu chain); the next anchor-root layout then
+         * walks the stale decor from alignToAnchor and segfaults. CDROID maps
+         * ESC to this path too (Window::onKeyDown's ESC case calls
+         * onBackPressed directly), so the override is load-bearing for both
+         * keys. */
+        void onBackPressed()override;
+        ~PopupDecorView() override;
         bool dispatchKeyEvent(KeyEvent& event)override;
         bool dispatchTouchEvent(MotionEvent& ev)override;
         bool onTouchEvent(MotionEvent& event)override;
+        // AOSP PopupDecorView: TransitionManager.endTransitions(this).
+        void cancelTransitions();
+        // AOSP requestEnterTransition/startEnterTransition/startExitTransition:
+        // run the popup's android.transition enter/exit transitions on the
+        // decor (enter after the first layout pass; exit as a delayed
+        // transition whose scene change is the children going INVISIBLE).
+        void requestEnterTransition(Transition* transition);
+        void startEnterTransition();
+        void startExitTransition(Transition* transition, View* anchorRoot,
+                const Rect& epicenter, Transition::TransitionListener endListener);
     };
     class PopupBackgroundView:public FrameLayout{
     public:
@@ -66,6 +93,22 @@ private:
     View* mParentRootView;
     bool mIsShowing;
     bool mIsDropdown;
+    /* Show-time stamp (uptimeMillis) for the echo grace in PopupDecorView::
+     * onTouchEvent — see POPUP_SHOW_ECHO_GRACE_MS there. */
+    uint64_t mShownUptimeMs = 0;
+    /* The decor died out-of-band (closed directly, not via dismiss()): drop
+     * the stale pointer and the anchor listeners so alignToAnchor stops
+     * passing its guards on freed memory. Idempotent after a normal
+     * dismissImmediate (mDecorView already null). */
+    void onDecorDestroyed(PopupDecorView* decor) {
+        if (mDecorView == decor) {
+            mDecorView = nullptr;
+            mBackgroundView = nullptr;
+            mIsShowing = false;
+            mIsTransitioningToDismiss = false;
+            detachFromAnchor();
+        }
+    }
 
     /** View that handles event dispatch and content transitions. maby we can use it as Window??*/
     PopupDecorView* mDecorView;
@@ -82,7 +125,7 @@ private:
     bool mOwnsContentView = false;
 
     int mInputMethodMode = INPUT_METHOD_FROM_FOCUSABLE;
-    int mSoftInputMode;//= WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED;
+    int mSoftInputMode = WindowManager::LayoutParams::SOFT_INPUT_STATE_UNCHANGED;
     int mSplitTouchEnabled = -1;   // -1 = unset sentinel (computeFlags: only explicit true counts)
     bool mFocusable;
     bool mTouchable;
@@ -111,17 +154,32 @@ private:
     Drawable* mAboveAnchorBackgroundDrawable;
     Drawable* mBelowAnchorBackgroundDrawable;
 
-    Transition* mEnterTransition;
-    Transition* mExitTransition;
+    Transition* mEnterTransition = nullptr;   // AOSP null default (CTS AccessEnterExitTransitions)
+    Transition* mExitTransition = nullptr;
     Rect mEpicenterBounds;
 
     int mWindowLayoutType = 0;   // 0 => createDecorView uses TYPE_APPLICATION (matches normal windows)
+    /* Window type of the host this popup was last shown from (the window the
+     * showAtLocation parent / showAsDropDown anchor lives in); 0 = unknown.
+     * AOSP attaches a popup (TYPE_APPLICATION_PANEL, a sub-window) to the
+     * anchor's WINDOW TOKEN so it layers inside its host; CDROID's
+     * type-sorted compositor has no token attach, so createDecorView
+     * reproduces the observable half: never sort the popup BELOW its host. */
+    int mHostWindowType = 0;
 
     OnDismissListener mOnDismissListener;
 
     int mAnimationStyle = ANIMATION_STYLE_DEFAULT;
     int mGravity;
     View* mAnchor;
+    // AOSP mAnchor is a WeakReference (PopupWindow.java:1525) — the port's
+    // raw pointer dangles when the anchor view dies first (R4: decor dtor
+    // -> detachFromAnchor -> remove*Listener on a freed view). The View's
+    // liveness flag is the no-GC WeakReference equivalent. mAnchorRoot gets
+    // the same treatment: it is a DIFFERENT view (getRootView) with its own
+    // lifetime.
+    std::weak_ptr<bool> mAnchorAlive;
+    std::weak_ptr<bool> mAnchorRootAlive;
     View* mAnchorRoot;
     View::OnAttachStateChangeListener mOnAnchorDetachedListener;
     View::OnAttachStateChangeListener mOnAnchorRootDetachedListener;
@@ -136,6 +194,10 @@ private:
     bool mOverlapAnchor;
     bool mIsAnchorRootAttached;
     bool mPopupViewInitialLayoutDirectionInherited;
+    /* AOSP mIsTransitioningToDismiss: a deferred exit-dismiss is in flight
+     * (the decor removal waits for the exit transition's end); guards a
+     * second dismiss() and flags ~PopupWindow's early-exit sweep. */
+    bool mIsTransitioningToDismiss = false;
 private:
     void init();
     int computeGravity();
@@ -193,6 +255,10 @@ public:
     void setAnimationStyle(int animationStyle);
     int getAnimationStyle() const;
     void setEpicenterBounds(const Rect& bounds);
+    // android-36 PopupWindow.getEpicenterBounds: a COPY, or null when unset
+    // — the port's null analog is the default-empty Rect (setEpicenterBounds
+    // clears to empty).
+    Rect getEpicenterBounds() const { return mEpicenterBounds; }
     Drawable* getBackground();
     void  setBackgroundDrawable(Drawable* background);
     float getElevation()const;
@@ -227,6 +293,13 @@ public:
     bool isLayoutInsetDecor()const;
     void setWindowLayoutType(int layoutType);
     int  getWindowLayoutType()const;
+    // android-36 setWindowLayoutMode(widthSpec, heightSpec) :1170 — the
+    // measure modes override for the popup's own measure pass (AOSP parity
+    // accessor; the modes feed mWidthMode/mHeightMode).
+    void setWindowLayoutMode(int widthSpec, int heightSpec) {
+        mWidthMode = widthSpec;
+        mHeightMode = heightSpec;
+    }
     bool isTouchModal()const;
     void setTouchModal(bool touchModal);
     bool getOverlapAnchor()const;
@@ -244,6 +317,11 @@ public:
     bool isAboveAnchor()const;
 
     int getMaxAvailableHeight(View* anchor);
+    // android-36 PopupWindow.getMaxAvailableHeight(View, int) — the two-arg
+    // convenience over the three-arg form (CTS uses it directly).
+    int getMaxAvailableHeight(View* anchor, int yOffset) {
+        return getMaxAvailableHeight(anchor, yOffset, false);
+    }
     int getMaxAvailableHeight(View* anchor, int yOffset,bool ignoreBottomDecorations);
     void dismiss();
     void setOnDismissListener(const OnDismissListener& onDismissListener);
@@ -251,6 +329,11 @@ public:
     void update(int width, int height);
     void update(int x, int y, int width, int height,bool force=false);
     void update(View* anchor, int xoff, int yoff, int width, int height);
+    // android-36 update(View, int, int) — the (anchor, w, h) convenience
+    // (zero offsets); CTS UpdateDimensionAndAlign uses it.
+    void update(View* anchor, int width, int height) {
+        update(anchor, 0, 0, width, height);
+    }
 };
 }
 #endif//__POPUP_WINDOW_H__

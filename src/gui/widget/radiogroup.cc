@@ -1,6 +1,8 @@
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/radiogroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/radiobutton.h>
 #include <porting/cdlog.h>
@@ -107,7 +109,7 @@ void RadioGroup::setOnHierarchyChangeListener(const ViewGroup::OnHierarchyChange
     mOnHierarchyChangeListener = listener;
 }
 
-void RadioGroup::setOnCheckedChangeListener(const CompoundButton::OnCheckedChangeListener& listener){
+void RadioGroup::setOnCheckedChangeListener(const OnCheckedChangeListener& listener){
     mOnCheckedChangeListener = listener;
 }
 
@@ -121,15 +123,11 @@ std::string RadioGroup::getAccessibilityClassName()const{
 
 void RadioGroup::setCheckedId(int id){
     mCheckedId = id;
-    if (mOnCheckedChangeListener != nullptr && id != View::NO_ID) {
-        // Report the newly checked RadioButton (a CompoundButton), NOT *this:
-        // RadioGroup is a LinearLayout, not a CompoundButton, so the old
-        // (CompoundButton&)*this cast was invalid and crashed listeners that
-        // dereferenced the button (e.g. ->getText()).
-        CompoundButton* cb = dynamic_cast<CompoundButton*>(findViewById(id));
-        if (cb != nullptr) {
-            mOnCheckedChangeListener(*cb, true);
-        }
+    // android-36 RadioGroup: the group-level listener fires unconditionally
+    // with (group, checkedId) — including NO_ID when clearCheck() runs. (The
+    // old CompoundButton-typed callback with the findViewById cast is gone.)
+    if (mOnCheckedChangeListener != nullptr) {
+        mOnCheckedChangeListener(*this, mCheckedId);
     }
 }
 

@@ -535,50 +535,34 @@ std::unique_ptr<NinePatch> NinePatch::Create(uint8_t** rows, const int32_t width
 
 std::unique_ptr<NinePatch> NinePatch::Create(uint8_t** rows, const int32_t width,
         const int32_t height, const void* npTc_chunk, size_t chunkLen,
+        const void* npLb_chunk, size_t npLbLen,
+        const void* npOl_chunk, size_t npOlLen,
         std::string* out_err) {
     std::string err_sink;
     if (!out_err) out_err = &err_sink;
 
-    const uint8_t* data = static_cast<const uint8_t*>(npTc_chunk);
-
-    // Locate the npTc/npLb/npOl sub-blobs. A cdNp bundle starts with version byte 1
-    // ([u8 ver=1] then 3 x [u16 BE len][bytes]); a legacy raw npTc is the whole chunk.
-    const uint8_t* nptc = nullptr; size_t nptcLen = 0;
-    const uint8_t* nplb = nullptr; size_t nplbLen = 0;
-    const uint8_t* npol = nullptr; size_t npolLen = 0;
-    bool isCd9p = false;
-    if (data != nullptr && chunkLen >= 1 && data[0] == 1) {
-        size_t off = 1;
-        const uint8_t* subs[3] = {nullptr, nullptr, nullptr};
-        size_t lens[3] = {0, 0, 0};
-        bool ok = true;
-        for (int i = 0; i < 3 && ok; i++) {
-            if (off + 2 > chunkLen) { ok = false; break; }
-            size_t l = (size_t(data[off]) << 8) | data[off + 1];
-            off += 2;
-            if (off + l > chunkLen) { ok = false; break; }
-            subs[i] = data + off; lens[i] = l; off += l;
-        }
-        if (ok && off == chunkLen) {
-            isCd9p = true;
-            nptc = subs[0]; nptcLen = lens[0];
-            nplb = subs[1]; nplbLen = lens[1];
-            npol = subs[2]; npolLen = lens[2];
-        } else {
-            LOGW("cdNp bundle malformed; falling back to border scan");
-        }
-    } else if (data != nullptr && chunkLen >= 32) {
-        nptc = data; nptcLen = chunkLen;  // legacy raw npTc
-        // A raw npTc chunk only exists in an aapt-processed (border-stripped)
-        // image — same as a cdNp bundle — so treat it as borderless and use the
-        // full image dimensions as content (no 1px guide border to subtract).
-        isCd9p = true;
-    }
+    // The chunk is Android's native npTc (Res_png_9patch serialized form, as
+    // emitted by aapt2); npLb/npOl are its optional sibling chunks. The CDROID
+    // "cdNp" envelope that used to re-pack the three is retired — paks ship
+    // aapt2 output verbatim. npTc endianness: the three offset words
+    // (xDivs/yDivs/colors) arrive HOST-little-endian from this tree's aapt2
+    // while the rest of the struct is big-endian (audited over the full
+    // 2220-source tree) — harmless today because deserialize() never reads
+    // the file's offset words (fill9patchOffsets recomputes them, defensive
+    // against writer/reader layout drift). If deserialize is ever reworked
+    // to AOSP's dtohl-trusting form, that mixed order will bite and the swap
+    // must move HERE (read side).
+    const uint8_t* nptc = static_cast<const uint8_t*>(npTc_chunk); size_t nptcLen = chunkLen;
+    const uint8_t* nplb = static_cast<const uint8_t*>(npLb_chunk); size_t nplbLen_ = npLbLen;
+    const uint8_t* npol = static_cast<const uint8_t*>(npOl_chunk); size_t npolLen_ = npOlLen;
+    // An npTc chunk only exists in an aapt-processed (border-stripped) image,
+    // so treat it as borderless and use the full image dimensions as content
+    // (no 1px guide border to subtract).
 
     if (nptc != nullptr) {
         // npTc serialized size = 32-byte header + the xDivs/yDivs/colors arrays. The
         // counts are single bytes at [1],[2],[3] (endian-independent), so read them
-        // directly — nptc may point into the middle of a cdNp blob (unaligned).
+        // directly — the chunk buffer may be unaligned.
         const size_t need = (nptcLen >= 32)
             ? (32 + size_t(nptc[1]) * 4 + size_t(nptc[2]) * 4 + size_t(nptc[3]) * 4)
             : 0;
@@ -591,12 +575,11 @@ std::unique_ptr<NinePatch> NinePatch::Create(uint8_t** rows, const int32_t width
             Res_png_9patch* patch = Res_png_9patch::deserialize(buf.get());
 
             auto nine_patch = std::unique_ptr<NinePatch>(new NinePatch());
-            // Dividers are content-relative (start,end) pairs. For a bordered image (raw
-            // npTc / scan fallback) content width = width-2; for a borderless cdNp image
-            // the decoded image IS the content (the 1px guide border was stripped at build
-            // time), so content width = full width. Clamp into bounds; drop empty spans.
-            const int32_t cw = isCd9p ? width  : (width  > 2 ? width  - 2 : width);
-            const int32_t ch = isCd9p ? height : (height > 2 ? height - 2 : height);
+            // Dividers are content-relative (start,end) pairs. A borderless
+            // (aapt-stripped) image IS the content, so content width = full
+            // width. Clamp into bounds; drop empty spans.
+            const int32_t cw = width;
+            const int32_t ch = height;
             const int32_t* xd = patch->getXDivs();
             for (int i = 0; i + 1 < patch->numXDivs; i += 2) {
                 int32_t s = xd[i], e = xd[i + 1];
@@ -622,7 +605,7 @@ std::unique_ptr<NinePatch> NinePatch::Create(uint8_t** rows, const int32_t width
 
             // npLb = optical / layout-bounds insets (4 x int32, native little-endian —
             // matches SerializeLayoutBounds, which memcpy's without swapping).
-            if (isCd9p && nplb != nullptr && nplbLen >= 16) {
+            if (nplb != nullptr && nplbLen_ >= 16) {
                 std::memcpy(&nine_patch->layout_bounds.left,   nplb + 0,  4);
                 std::memcpy(&nine_patch->layout_bounds.top,    nplb + 4,  4);
                 std::memcpy(&nine_patch->layout_bounds.right,  nplb + 8,  4);
@@ -630,7 +613,7 @@ std::unique_ptr<NinePatch> NinePatch::Create(uint8_t** rows, const int32_t width
             }
             // npOl = rounded-rect outline (4 x int32 rect + float radius + uint32 alpha,
             // native little-endian — matches SerializeRoundedRectOutline).
-            if (isCd9p && npol != nullptr && npolLen >= 24) {
+            if (npol != nullptr && npolLen_ >= 24) {
                 std::memcpy(&nine_patch->outline.left,   npol + 0,  4);
                 std::memcpy(&nine_patch->outline.top,    npol + 4,  4);
                 std::memcpy(&nine_patch->outline.right,  npol + 8,  4);
@@ -641,7 +624,7 @@ std::unique_ptr<NinePatch> NinePatch::Create(uint8_t** rows, const int32_t width
             }
             // A cdNp bundle only ever lives in a border-stripped (aapt-style) image, so
             // its presence means the renderer must draw on a borderless basis.
-            if (isCd9p) nine_patch->borderless = true;
+            nine_patch->borderless = true;
             // buf freed here (NinePatch copies the data out, doesn't retain it).
 
             // A chunk that yields no stretch regions isn't a usable 9-patch — fall through

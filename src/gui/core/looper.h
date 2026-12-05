@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ALOOPER_H__
 #define __ALOOPER_H__
+#include <core/cdroidefs.h>
 #include <unordered_map>
 #include <vector>
 #include <mutex>
@@ -31,14 +32,14 @@ typedef int (*Looper_callbackFunc)(int fd, int events, void* data);
 class Handler;
 class MessageQueue;
 
-class LooperCallback{
+class CDROID_PUBLIC_API LooperCallback{
 protected:
     virtual ~LooperCallback();
 public:
     virtual int handleEvent(int fd, int events, void* data) = 0;
 };
 
-class MessageHandler{
+class CDROID_PUBLIC_API MessageHandler{
 private:
     uint32_t mFlags;
     friend class Looper;
@@ -56,7 +57,7 @@ public:
     virtual void onLooperDestroyed(){}
 };
 
-class EventHandler{
+class CDROID_PUBLIC_API EventHandler{
 protected:
     uint32_t mFlags;
     friend class Looper;
@@ -69,7 +70,7 @@ public:
     virtual int handleEvents()=0;
 };
 
-class Looper{
+class CDROID_PUBLIC_API Looper{
 private:
     using SequenceNumber = uint64_t;
     struct Request {

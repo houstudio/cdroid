@@ -17,24 +17,42 @@
  *********************************************************************************/
 #ifndef __AIMATORSET_H__
 #define __AIMATORSET_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <animation/animator.h>
 #include <animation/animationhandler.h>
 namespace cdroid{
 
-class AnimatorSet:public Animator,public AnimationHandler::AnimationFrameCallback{
+
+class CDROID_PUBLIC_API AnimatorSet:public Animator,public AnimationHandler::AnimationFrameCallback{
 public:
     class Builder; // public: callers name it as AnimatorSet::Builder* (play() return); defined below
 private:
     class Node;
-    class SeekState;
+    class SeekState{
+    private:
+        AnimatorSet*mAnimSet;
+        int64_t mPlayTime;
+        bool mSeekingInReverse;
+    public:
+        SeekState(AnimatorSet*set);
+        void reset();
+        void setPlayTime(int64_t playTime, bool inReverse);
+        void updateSeekDirection(bool inReverse);
+        int64_t getPlayTime()const;
+        int64_t getPlayTimeNormalized()const;
+        bool isActive()const;
+    };
     class AnimationEvent;
 private:
     std::vector<Node*> mPlayingSet;
     std::unordered_map<Animator*, Node*> mNodeMap;
-    std::vector<AnimationEvent*> mEvents;
+    /* RC Wave 2 knife-4: events by value (AOSP java:291 List<AnimationEvent>
+     * of objects GC'd; the port's heap events needed delete loops in the
+     * dtor AND at every sortAnimationEvents rebuild). Node*+int members —
+     * cheap to move, the loops retire. */
+    std::vector<AnimationEvent> mEvents;
     std::vector<Node*> mNodes;
-    std::vector<Builder*> mBuilders; // owned Builder helpers from play(); freed in dtor
     AnimatorListener mDummyListener;
     bool mDependencyDirty = false;
 
@@ -43,7 +61,7 @@ private:
     bool mStarted = false;
     bool mShouldIgnoreEndWithoutStart;
     bool mShouldResetValuesAtStart;
-    bool mEndCanBeCalled;
+    bool mEndCanBeCalled = true;
     bool mReversing = false;
     bool mSelfPulse = true;
     bool mChildrenInitialized = false;
@@ -67,16 +85,21 @@ private:
     int64_t mFirstFrame = -1;
     int64_t mPauseTime = -1;
     // Indicates whether the animation is reversing.
-    SeekState* mSeekState;
+    /* RC Wave 2 knife-4: direct member (AOSP java:106 final SeekState
+     * mSeekState = new SeekState(this) — a GC'd inline field there; the
+     * port's heap pointer needed dtor deletes and null-checks). */
+    SeekState mSeekState;
 private:
     AnimatorSet(const AnimatorSet&);
     void forceToEnd();
     void initAnimation();
     void start(bool inReverse, bool selfPulse);
     static bool isEmptySet(AnimatorSet* set);
-    static bool AnimationEventCompare(const AnimationEvent* e1,const AnimationEvent* e2);
+    static bool AnimationEventCompare(const AnimationEvent& e1,const AnimationEvent& e2);
     void updateAnimatorsDuration();
     void skipToStartValue(bool inReverse);
+    /* notifyStartListeners/notifyEndListeners: the B2 base family
+     * (java:653-667 once-gates) — the local copies removed in this wave. */
     void initChildren();
     void handleAnimationEvents(int startId, int latestId, int64_t playTime);
     void pulseFrame(Node* node, int64_t animPlayTime);
@@ -96,7 +119,18 @@ private:
     Node* getNodeForAnimation(Animator* anim);
 protected:
     void skipToEndValue(bool inReverse)override;
+    /* AOSP android-36 seek family (Wave 2 audit knife-4 B4): the boundary
+     * walk (java:836-890) plus the five helpers replace the android-12
+     * monolith and its hand-rolled once-gate emulation. */
     void animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPlayTime, bool inReverse)override;
+    void animateValuesInRange(int64_t currentPlayTime, int64_t lastPlayTime)override;
+    void animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTime)override;
+    void getStartAndEndTimes(std::vector<int64_t>& times, int64_t offset)override;
+private:
+    int findNextIndex(int64_t playTime, const std::vector<int64_t>& startEndTimes) const;
+    const std::vector<int64_t>& ensureChildStartAndEndTimes();
+    std::vector<int64_t> mChildStartAndStopTimes;   // AOSP java:190 (cached, reset on rebuild)
+protected:
     bool isInitialized()override;
     void startWithoutPulsing(bool)override;
 public:
@@ -109,7 +143,7 @@ public:
     int getChangingConfigurations()override;
     void setInterpolator(const TimeInterpolator*)override;
     const TimeInterpolator*getInterpolator()const override;
-    Builder* play(Animator* anim);
+    Builder play(Animator* anim);
     void cancel()override;
     void end()override;
     bool isRunning()override;
@@ -136,10 +170,17 @@ public:
     std::string toString()const override;
 };
 
-class AnimatorSet::Builder{
+class CDROID_PUBLIC_API AnimatorSet::Builder{
 private:
-    AnimatorSet*mAnimSet;
-    Node*mCurrentNode;
+    /* RC Wave 2 knife-4 final segment: AOSP's play() Builder is a transient
+     * chaining helper (java:2201-2219, zero set-side storage). The port's
+     * heap Builder + mBuilders accumulation was a leak-patch-on-leak (the
+     * 06bd21a40 fix for the leak its own heap Builder introduced); this is
+     * the by-value translation: the returned object is a stack/transient
+     * handle (two pointers — cheap to move/copy, AOSP's own shape), the
+     * set never stores it, and the dtor segment retires. */
+    AnimatorSet* mAnimSet;
+    Node* mCurrentNode;
 public:
     Builder(AnimatorSet*set,Animator* anim);
     Builder& with(Animator* anim);
@@ -148,9 +189,15 @@ public:
     Builder& after(int64_t delay);
 };
 
-class AnimatorSet::Node{
+class CDROID_PUBLIC_API AnimatorSet::Node{
 public:
-    Animator* mAnimation;
+    /* RC Wave 2 knife-4 final segment: the node holds its child Animator by
+     * sp — AOSP's "the set NEVER deletes user children" becomes true here
+     * (AnimatorSet.java never frees a child; a child shared between two
+     * sets, or user-managed alongside a set, is legal). Raw holders keep
+     * working untouched (mCount stays 0 for them); the OLD port answer —
+     * ~AnimatorSet deleting every nd.first — retired with this change. */
+    sp<Animator> mAnimation;
     std::vector<Node*>mChildNodes;
     bool mEnded = false;
     bool mParentsAdded = false;
@@ -178,7 +225,7 @@ public:
     void addParents(const std::vector<Node*>& parents);
 };
 
-class AnimatorSet::AnimationEvent{
+class CDROID_PUBLIC_API AnimatorSet::AnimationEvent{
 public:
     static constexpr int ANIMATION_START = 0;
     static constexpr int ANIMATION_DELAY_ENDED = 1;
@@ -190,19 +237,5 @@ public:
     int64_t getTime()const;
 };
 
-class AnimatorSet::SeekState{
-private:
-    AnimatorSet*mAnimSet;
-    int64_t mPlayTime;
-    bool mSeekingInReverse;
-public:
-    SeekState(AnimatorSet*set);
-    void reset();
-    void setPlayTime(int64_t playTime, bool inReverse);
-    void updateSeekDirection(bool inReverse);
-    int64_t getPlayTime()const;
-    int64_t getPlayTimeNormalized()const;
-    bool isActive()const;
-};
 }/*endof namespace*/
 #endif//__AIMATORSET_H__

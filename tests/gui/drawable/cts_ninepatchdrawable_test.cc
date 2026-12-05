@@ -36,9 +36,17 @@
 #include "R.h"
 #include <gtest/gtest.h>
 #include <drawable/ninepatchdrawable.h>
+#include <drawable/bitmapdrawable.h>
 #include <drawable/drawables.h>
 #include <core/app.h>
 #include <core/rect.h>
+/* Complete type at the `delete aliased` site below: app.h's chain only
+ * forward-declares Asset, and `delete` through an incomplete type emits a
+ * bare operator delete with NO destructor call — the _FileAsset never
+ * unregisters from the global asset chain (asset.cc gHead/gTail), leaving
+ * a freed node every later Asset create/destroy writes through (the
+ * glibc "corrupted double-linked list" family). */
+#include <content/asset.h>
 #include <guienvironment.h>
 
 using namespace cdroid;
@@ -209,4 +217,29 @@ TEST_F(CtsNinePatchDrawableTest, testSetAlpha) {
 
     npd.setAlpha(0xff);
     EXPECT_EQ(0xff, npd.getAlpha());
+}
+
+// Loose-file route regression: openAsset's filesystem fallback was dead code for
+// path-form inputs (a package-map miss leaves resname empty, which used to
+// short-circuit the not-found gate before the access() probe) — the harness's
+// chdir contract (guienvironment.h: pak dir as CWD) makes this relative path
+// loadable again; a bogus path stays null-silent with intrinsic -1, no crash.
+TEST_F(CtsNinePatchDrawableTest, testLooseFileBitmapDrawableLoads) {
+    BitmapDrawable loaded(&App::getInstance(),
+            "../../../tests/gui/assets/drawable/ninepatch_1.9.png");
+    EXPECT_EQ(11, loaded.getIntrinsicWidth());
+    EXPECT_EQ(11, loaded.getIntrinsicHeight());
+
+    BitmapDrawable missing(&App::getInstance(),
+            "../../../tests/gui/assets/drawable/absent_file.png");
+    EXPECT_EQ(-1, missing.getIntrinsicWidth());
+    EXPECT_EQ(-1, missing.getIntrinsicHeight());
+
+    /* The alias leg: a package-qualified pak entry under the MANIFEST package
+       (aapt2's dotted form) must open — the map's registration key is the exe
+       basename, the manifest name rides as an alias (App::addResource). */
+    Asset* aliased = App::getInstance().openAsset(
+            App::getInstance().getPackageName() + ":res/drawable/ninepatch_1.png");
+    ASSERT_NE(nullptr, aliased);
+    delete aliased;
 }

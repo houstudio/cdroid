@@ -110,27 +110,77 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
 int32_t GFXGetSurfaceInfo(GFXHANDLE surface, uint32_t* width, uint32_t* height, int32_t* format);
 int32_t GFXLockSurface(GFXHANDLE surface, void** buffer, uint32_t* pitch);
 int32_t GFXUnlockSurface(GFXHANDLE surface);
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface, uint8_t alpha);
+/**Compositing operator for @ref GFXBlit and @ref GFXFillRect
+    (cairo-semantics subset).*/
+typedef enum {
+    GOP_SRC_COPY = 0,   /**< pure copy, no blending (opaque sources; stamps
+                            alpha edges raw — caller must know the source) */
+    GOP_SRC_OVER = 1,   /**< premultiplied source-over (cairo OVER); the
+                            historical GFXBlit behavior */
+} GFXOp;
+
 /**Thie function fill the surface area with color
   @param [in]surface
   @param [in]rect            if rect is NULL fill whole surface area
-  @param [in]color           color with format as A8R8G8B8
+  @param [in]color           color with format as A8R8G8B8. For GOP_SRC_OVER
+                               the color is premultiplied and its alpha byte
+                               IS the blend factor (no separate multiplier).
+  @param [in]op              GOP_SRC_COPY: raw write, the historic behavior —
+                               a translucent color stays a raw premultiplied
+                               stamp whose compositing belongs to a later
+                               stage. GOP_SRC_OVER: blend the color over the
+                               rect by its alpha byte — no source surface, no
+                               scaling, no interpolation (the dim-veil
+                               primitive). Backends without a blending fill
+                               return E_ERROR so the caller can fall back.
   @retval E_OK
   @retval E_ERROR
 */
-int32_t GFXFillRect(GFXHANDLE dstsurface, const GFXRect* rect, uint32_t color);
+int32_t GFXFillRect(GFXHANDLE dstsurface, const GFXRect* rect, uint32_t color, GFXOp op);
+
+/**Scaling interpolation for @ref GFXBlit's scaled route (XRender picture
+    filter; GE backends approximate). BILINEAR is the default for UI
+    surfaces; NEAREST is texel-exact — required when a tiny source is
+    scaled up as a solid fill (a 1x1 dim tile under bilinear weights every
+    sample by its distance to the texel center: a triangle gradient
+    instead of a flat fill).*/
+typedef enum {
+    GFX_SCALE_BILINEAR = 0,   /**< smooth (default; zero-value = historic) */
+    GFX_SCALE_NEAREST  = 1    /**< texel-exact, for solid-color fills */
+} GFXScaleFilter;
+
+/**Blit options; behavior modifiers only (operator + alpha + filter). GEOMETRY
+    (the dst rect) is a first-class signature parameter, not an opt field —
+    a silently-ignored geometry modifier is a wrong-output bug. Behavior
+    additions extend this struct; geometry evolution may change the
+    signature (tree-locked, no external consumers). Pass NULL for the
+    default (GOP_SRC_OVER, opaque, bilinear). A non-NULL opt sets
+    fields: op as given, alpha as the whole-source multiplier
+    (255 = no fade), filter as the scaling interpolation — no surface
+    state is consulted or restored.*/
+typedef struct {
+    GFXOp op;
+    uint8_t alpha;    /**< whole-source fade multiplier, 255 = opaque */
+    GFXScaleFilter filter;   /**< scaled-route interpolation */
+} GFXBlitOpt;
 
 /**This function Blit source surface to dest surface .
     @param [in]dstsurface                     The dest surface which used to blit to.
-    @param [in]dx                             The position x which source surface blit to
-    @param [in]dy                             The position y which source surface blit to
+    @param [in]dstrect                        Destination rect: position AND size.
+                                               Size different from srcrect (or from
+                                               the source surface when srcrect is
+                                               NULL) means SCALE to fit (hardware
+                                               scaler where available; backends
+                                               without one return E_ERROR). NULL =
+                                               whole dst surface at 1:1.
     @param [in]srcsurface                     The source surface
     @param [in]srcrect                        The rectange(area) in source surface we want to blit
+    @param [in]opt                            Blit options (operator + alpha), NULL = defaults
     @retval E_OK
     @retval E_ERROR
     For more information refer to @ref nglCreateSurface .
 */
-int32_t GFXBlit(GFXHANDLE dstsurface, int dx, int dy, GFXHANDLE srcsurface, const GFXRect* srcrect);
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface, const GFXRect* srcrect, const GFXBlitOpt* opt);
 int32_t GFXBatchBlit(GFXHANDLE dstsurface, const GFXPoint* dest_point, GFXHANDLE srcsurface, const GFXRect* srcrects);
 int32_t GFXFlip(GFXHANDLE dstsurface);
 

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uzbek letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_uzbek.xml + rowkeys_uzbek1/2 (android-16.0.0_r1) into CDROID's
+     single-file Keyboard XML, following russian.xml. Latin qwerty base
+     (rows 1-2 are rowkeys_qwerty1/2 plus the Uzbek extras) with the
+     script's three special keys: oʻ (U+006F U+02BB) and gʻ (U+0067
+     U+02BB) as keyOutputText keys — two-codepoint sequences the codes
+     int cannot carry, dispatched through the framework's onText path
+     (detectAndSendKey prefers key->text) — and the standalone ʼ
+     (U+02BC MODIFIER LETTER APOSTROPHE). AOSP's per-locale !text/
+     morekeys resolve null for uz (no diacritic popups), matching the
+     plain English flatten; AOSP's followKeyLetterRatio label flag has
+     no framework counterpart. Geometry: rows 1-2 eleven 9.09%p keys,
+     row 3 AOSP-exact: shift 15%p + Spacer 2.8%p (z's leading gap) +
+     seven 9.2%p letters + delete's own 2.8%p gap and 15%p width (AOSP
+     pins it at keyXPos -15%p) = 100.0%. The two symmetric 2.8%p notches
+     are LatinIME's deliberate slack split for squeezed rows, kept
+     AOSP-faithful by decision. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.09%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <Key android:codes="113" android:keyLabel="q" android:keyEdgeFlags="left"/>
+        <Key android:codes="119" android:keyLabel="w"/>
+        <Key android:codes="101" android:keyLabel="e"/>
+        <Key android:codes="114" android:keyLabel="r"/>
+        <Key android:codes="116" android:keyLabel="t"/>
+        <Key android:codes="121" android:keyLabel="y"/>
+        <Key android:codes="117" android:keyLabel="u"/>
+        <Key android:codes="105" android:keyLabel="i"/>
+        <Key android:codes="111" android:keyLabel="o"/>
+        <Key android:codes="112" android:keyLabel="p"/>
+        <!-- U+006F/U+02BB "oʻ" LATIN SMALL LETTER O + MODIFIER LETTER
+             TURNED COMMA: a two-codepoint key, committed whole via
+             keyOutputText (onText path). -->
+        <Key android:keyLabel="oʻ" android:keyOutputText="oʻ"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="97" android:keyLabel="a" android:keyEdgeFlags="left"/>
+        <Key android:codes="115" android:keyLabel="s"/>
+        <Key android:codes="100" android:keyLabel="d"/>
+        <Key android:codes="102" android:keyLabel="f"/>
+        <Key android:codes="103" android:keyLabel="g"/>
+        <Key android:codes="104" android:keyLabel="h"/>
+        <Key android:codes="106" android:keyLabel="j"/>
+        <Key android:codes="107" android:keyLabel="k"/>
+        <Key android:codes="108" android:keyLabel="l"/>
+        <!-- U+0067/U+02BB "gʻ" LATIN SMALL LETTER G + MODIFIER LETTER
+             TURNED COMMA: two-codepoint keyOutputText key, as oʻ above. -->
+        <Key android:keyLabel="gʻ" android:keyOutputText="gʻ"/>
+        <!-- U+02BC "ʼ" MODIFIER LETTER APOSTROPHE (tutuq belgisi). -->
+        <Key android:codes="700" android:keyLabel="ʼ" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row android:keyWidth="9.2%p">
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="15%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- AOSP's 2.8%p Spacer before the letters, carried as z's leading
+             gap (Keyboard.java:362 renders horizontalGap before the key). -->
+        <Key android:codes="122" android:keyLabel="z"
+                android:horizontalGap="2.8%p"/>
+        <Key android:codes="120" android:keyLabel="x"/>
+        <Key android:codes="99" android:keyLabel="c"/>
+        <Key android:codes="118" android:keyLabel="v"/>
+        <Key android:codes="98" android:keyLabel="b"/>
+        <Key android:codes="110" android:keyLabel="n"/>
+        <Key android:codes="109" android:keyLabel="m"/>
+        <!-- AOSP pins delete at keyXPos -15%p, i.e. after the same 2.8%p
+             gap the Spacer takes on the left: LatinIME's deliberate slack
+             split (shift/delete stay 15%p, letters 9.2%p, slack 5.6% goes
+             to two symmetric notches). 15+2.8+7*9.2+2.8+15 = 100.0%. -->
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:horizontalGap="2.8%p" android:keyWidth="15%p"
+                android:keyEdgeFlags="right" android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

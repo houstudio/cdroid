@@ -15,9 +15,13 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/classloader.h>
+#include <content/typedvalue.h>
 #include <view/viewgroup.h>
 #include <view/layoutinflater.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <porting/cdlog.h>
 #include <fstream>
@@ -36,32 +40,44 @@ static constexpr const char* ATTR_LAYOUT = "layout";
 // attr-id array (trailing 0), the C++ analog of AOSP's int[].
 static const uint32_t ATTRS_THEME[] = { (uint32_t)cdroid::internal::R::attr::theme, 0 };
 
-static std::unordered_map<std::string,LayoutInflater::ViewInflater> mFlateMapper;
-static std::unordered_map<Context*,std::shared_ptr<LayoutInflater>> mInflaters;
-
+/* The one true widget registry: ClassLoader<View, Context*, const
+   AttributeSet&> (core/classloader.h). LayoutInflater's alias/folding rules
+   live in getInflater/registerInflater — unchanged; only the storage is
+   unified. Old shape: a static unordered_map here plus 115 static
+   InflaterRegister lambdas; new shape: one typed registry. */
+typedef cdroid::ClassLoader<cdroid::View, cdroid::Context*, const cdroid::AttributeSet&> WidgetClassLoader;
+// Borrowed pointer (nullptr == not registered); the singleton map outlives every inflate.
+static const LayoutInflater::ViewInflater* findFactory(const std::string& name) {
+    return WidgetClassLoader::instance().findFunction(name);
+}
+static bool hasFactory(const std::string& name) {
+    return WidgetClassLoader::instance().hasFactory(name);
+}
+/* CDROID seam: from() delegates to the per-Context lazy member (the AOSP
+ * ContextImpl.getSystemService(LAYOUT_INFLATER_SERVICE) shape) — the former
+ * process-wide static cache keyed by raw Context* retired: it never dropped
+ * dead contexts' entries (linear LayoutInflater growth in soak) and address
+ * reuse could hand a new context an inflater bound to a dead one. The
+ * inflater — and its android:theme wrapper chain (mThemeContexts, the
+ * borrowed-context keep-alive below) — now dies with its context. */
 LayoutInflater::LayoutInflater(Context*context) {
     mContext = context;
     mFactorySet = false;
 }
 
 LayoutInflater*LayoutInflater::from(Context*context) {
-    auto it = mInflaters.find(context);
-    if(it== mInflaters.end()){
-        LayoutInflater*layoutInfater = new LayoutInflater(context);
-        mInflaters.insert({context,std::shared_ptr<LayoutInflater>(layoutInfater)});
-        return layoutInfater;
-    }
-    return it->second.get();
+    // Null has no callers today (audited); fail soft rather than crash on
+    // the member access, matching the old cache's nullptr-entry behavior.
+    if (context == nullptr) return nullptr;
+    return context->getLayoutInflater();
 }
 
 LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name) {
-    auto& maps = mFlateMapper;
     /* AOSP createViewFromTag: a dotted tag names a precise class and is never
        stripped — an exact registration under any spelling wins first. This is
        what lets an app register its own class under the upstream FQCN while
        the framework keeps the bare simple-name key. */
-    auto it = maps.find(name);
-    if (it != maps.end()) return it->second;
+    if (auto f = findFactory(name)) return *f;
 
     const size_t pt = name.rfind('.');
     const std::string sname = (pt != std::string::npos) ? name.substr(pt + 1) : name;
@@ -82,14 +98,14 @@ LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name)
         for (const auto& prefix : kFoldingPackages) {
             if (name.compare(0, prefix.size(), prefix) == 0) { folding = true; break; }
         }
-        auto it2 = maps.find(sname);
-        if (it2 != maps.end()) {
+        auto f2 = findFactory(sname);
+        if (f2) {
             if (!folding) {
                 LOGW("inflater: '%s' has no exact registration; folding onto '%s'"
                      " (register the FQCN if this is a custom view)",
                      name.c_str(), sname.c_str());
             }
-            return it2->second;
+            return *f2;
         }
         return nullptr;
     }
@@ -101,22 +117,21 @@ LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name)
         "android.widget.", "android.webkit.", "android.app.", "android.view."
     };
     for (const char* prefix : kClassPrefixes) {
-        auto it3 = maps.find(prefix + name);
-        if (it3 != maps.end()) return it3->second;
+        auto f3 = findFactory(prefix + name);
+        if (f3) return *f3;
     }
     return nullptr;
 }
 
 bool LayoutInflater::registerInflater(const std::string&name,LayoutInflater::ViewInflater inflater) {
-    auto& maps = mFlateMapper;
-    auto flaterIter = maps.find(name);
+    const bool occupied = hasFactory(name);
 
     /*disable widget inflater's hack*/
-    if(flaterIter!=maps.end() ){
-        LOGW("%s is registed to %p",name.c_str(),static_cast<void*>(&flaterIter->second));
+    if(occupied){
+        LOGW("%s is already registered",name.c_str());
         return false;
     }
-    maps.insert({name,inflater});
+    WidgetClassLoader::instance().registerFunction(name, inflater);
     /* Library FQCNs also answer to their simple name (XML shorthand) — the
        registry analog of PhoneLayoutInflater's prefix list. Only for packages
        the core itself ports, and only while the simple name is free: insert
@@ -130,7 +145,7 @@ bool LayoutInflater::registerInflater(const std::string&name,LayoutInflater::Vie
     if (pt != std::string::npos) {
         for (const auto& prefix : kLibraryPrefixes) {
             if (name.compare(0, prefix.size(), prefix) == 0) {
-                maps.insert({name.substr(pt + 1), inflater});
+                WidgetClassLoader::instance().insertFunctionIfAbsent(name.substr(pt + 1), inflater);
                 break;
             }
         }
@@ -257,9 +272,16 @@ View* LayoutInflater::inflate(XmlPullParser& parser,ViewGroup* root, bool attach
             root->requestLayout();
             root->startLayoutAnimation();
         }
-        //if((root==nullptr)||(attachToRoot==false)) result = temp;
-
-        return temp;
+        /* AOSP LayoutInflater.inflate tail (LayoutInflater.java:1506-1510):
+         * "Decide whether to return the root or the View we just inflated" —
+         * result stays the PROVIDED root when root != null && attachToRoot,
+         * else the inflated XML root. The port used to always return the XML
+         * root (documented divergence at layoutinflater.h); the only two
+         * framework consumers that read the return of an attachToRoot=true
+         * inflate (the picker spinner delegates' setSaveFromParentEnabled)
+         * then hit the delegator itself, which is exactly what AOSP's code
+         * does there. */
+        result = ((root!=nullptr) && attachToRoot) ? root : temp;
     }
     return result;
 }
@@ -289,13 +311,15 @@ View* LayoutInflater::createView(Context* viewContext, const std::string& name, 
     }
     std::string clazz;
     if(inflater==nullptr){
+        /* AOSP createView (LayoutInflater.java:701-707): the filter is only
+         * consulted AFTER Class.forName RESOLVES the class. An unresolvable
+         * name throws ClassNotFoundException without ever reaching
+         * mFilter.onLoadClass — the port's analog of the unresolvable name is
+         * the unregistered tag, whose fail mode is the null-inflater call
+         * below (std::bad_function_call = the thrown ClassNotFound). The old
+         * filter consult here ran the filter for names that never resolve
+         * (CTS testCreateView's isOnLoadClass assertion tripped). */
         clazz = !prefix.empty()?(prefix+name):name;
-        if(mFilter!=nullptr){
-            const bool allowed = mFilter(clazz);
-            if(!allowed){
-                failNotAllowed(name,prefix,viewContext,attrs);
-            }
-        }
     }else{
         if(mFilter!=nullptr){
             auto it = mFilterMap.find(name);
@@ -306,7 +330,9 @@ View* LayoutInflater::createView(Context* viewContext, const std::string& name, 
                 if(!allowed){
                     failNotAllowed(name,prefix,viewContext,attrs);
                 }
-            }else{
+            }else if(!it->second){
+                // AOSP: only the cached NOT-ALLOWED state re-fails; an
+                // allowed name proceeds to instantiate (LayoutInflater.java:724).
                 failNotAllowed(name,prefix,viewContext,attrs);
             }
         }
@@ -334,17 +360,41 @@ View* LayoutInflater::onCreateView(View* parent, const std::string& name,const A
 }
 
 View* LayoutInflater::onCreateView(Context* viewContext, View* parent, const std::string& name,const AttributeSet& attrs){
-    return onCreateView(parent,name,attrs);
+    /* AOSP onCreateView(Context,...) threads the (possibly themed) view
+     * context into createView via mConstructorArgs[0]; the port's
+     * constructor-threading equivalent is the context-arg createView below.
+     * The old delegation to onCreateView(parent,name,attrs) dropped the
+     * wrapper entirely (every themed tag constructed under the inflater's
+     * own context - the testOverrideTheme view_outer failure). */
+    return createView(viewContext, name, "android.view.", attrs);
 }
 
 View* LayoutInflater::createViewFromTag(View* parent,const std::string& name, Context* context,const AttributeSet& attrs,bool ignoreThemeAttr) {
     if (!ignoreThemeAttr) {
-        // AOSP: apply a theme wrapper if the tag carries android:theme.
+        // AOSP: apply a theme wrapper if the tag carries android:theme
+        // (a fresh ContextThemeWrapper per encounter there — GC reclaims).
+        // CDROID: the per-Context inflater owns the wrappers for the
+        // context's lifetime, so dedupe by (themeResId, parent context) —
+        // a themed tag repeated across many rows of one layout then shares
+        // a single wrapper instead of one per view.
         auto ta = context->obtainStyledAttributes(&attrs, ATTRS_THEME);
         const int themeResId = ta->getResourceId(0, 0);
         if (themeResId != 0) {
-            mThemeContexts.emplace_back(new ContextThemeWrapper(context, themeResId));
-            context = mThemeContexts.back().get();
+            ContextThemeWrapper* themed = nullptr;
+            for (size_t i = 0; i < mThemeContexts.size(); i++) {
+                if (mThemeContextResIds[i] == themeResId
+                        && mThemeContextParents[i] == context) {
+                    themed = mThemeContexts[i].get();
+                    break;
+                }
+            }
+            if (themed == nullptr) {
+                mThemeContextResIds.push_back(themeResId);
+                mThemeContextParents.push_back(context);
+                mThemeContexts.emplace_back(new ContextThemeWrapper(context, themeResId));
+                themed = mThemeContexts.back().get();
+            }
+            context = themed;
         }
     }
     try{
@@ -366,7 +416,8 @@ View* LayoutInflater::createViewFromTag(View* parent,const std::string& name, Co
         return view;
     }catch(std::exception&e){
         LOGE("%s:Error %s",name.c_str(),e.what());
-        throw e;
+        throw;   // bare rethrow: `throw e` sliced to the static type, dropping
+                 // the derived type downstream handlers match on
     }
 }
 
@@ -464,11 +515,58 @@ void LayoutInflater::parseInclude(XmlPullParser& parser, Context* context, View*
         auto ta = context->obtainStyledAttributes(&attrs, ATTRS_THEME);
         int themeResId = ta->getResourceId(0, 0);
         bool hasThemeOverride = themeResId != 0;
+        /* AOSP parseInclude (LayoutInflater.java:1074-1078): the theme
+         * override wraps the context IMMEDIATELY — the included layout's own
+         * root then inflates under the wrapper, and the themed arm passes
+         * ignoreThemeAttr=true so the child tag's own theme attr (if any) is
+         * ignored (the developer mental model: <include> overrides it). The
+         * old code computed the flag but never wrapped, so the included root
+         * constructed under the parent's bare context. */
+        if (hasThemeOverride) {
+            ContextThemeWrapper* themed = nullptr;
+            for (size_t i = 0; i < mThemeContexts.size(); i++) {
+                if (mThemeContextResIds[i] == themeResId
+                        && mThemeContextParents[i] == context) {
+                    themed = mThemeContexts[i].get();
+                    break;
+                }
+            }
+            if (themed == nullptr) {
+                mThemeContextResIds.push_back(themeResId);
+                mThemeContextParents.push_back(context);
+                mThemeContexts.emplace_back(new ContextThemeWrapper(context, themeResId));
+                themed = mThemeContexts.back().get();
+            }
+            context = themed;
+        }
         int layout = attrs.getAttributeResourceValue(std::string(), ATTR_LAYOUT, 0);
-        if (layout==0) {
-            throw std::logic_error("You must specify a layout in the include tag: <include layout=\"@layout/layoutID\" />");
-            // Attempt to resolve the "?attr/name" string to an attribute within the default (e.g. application) package.
-            // layout = context.getResources().getIdentifier(value.substring(1), "attr", context.getPackageName());
+        /* AOSP LayoutInflater.java:1068-1081: a zero from the binary attr
+         * means the layout points at a THEME ATTRIBUTE ("?attr/name") —
+         * resolve the identifier through the package attr table. */
+        if (layout == 0) {
+            const std::string value = attrs.getAttributeValue(std::string(), ATTR_LAYOUT);
+            if (!value.empty() && value[0] == '?') {
+                layout = context->getResources().getIdentifier(
+                        value.substr(1), "attr", context->getPackageName());
+            }
+            if (value.empty()) {
+                throw std::logic_error("You must specify a layout in the include tag: <include layout=\"@layout/layoutID\" />");
+            }
+        }
+        /* AOSP :1084-1087 — the resolved id may itself be a theme attribute
+         * reference: run it through the (possibly overridden) theme so
+         * <include layout="?attr/includeLayout"/> with the style item pointing
+         * at a layout lands on the real LAYOUT resource id. */
+        if (layout != 0) {
+            TypedValue tempValue;
+            if (context->getTheme().resolveAttribute(layout, &tempValue, true)) {
+                layout = tempValue.resourceId != 0 ? (int)tempValue.resourceId : layout;
+            }
+        }
+        if (layout == 0) {
+            const std::string value2 = attrs.getAttributeValue(std::string(), ATTR_LAYOUT);
+            throw std::logic_error("You must specify a valid layout reference. The layout ID "
+                    + value2 + " is not valid.");
         }
         int type;
         auto childParser = context->getResources().getXml(layout);

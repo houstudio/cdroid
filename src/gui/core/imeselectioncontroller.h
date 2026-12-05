@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __IME_SELECTION_CONTROLLER_H__
 #define __IME_SELECTION_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <string>
 #include <vector>
@@ -42,7 +43,7 @@ class InputMethod;
  * how to deliver a committed UTF-8 string to the editor (a View::commitText, an
  * EditText, etc.), so the controller is not welded to any particular commit
  * path. */
-class ImeSelectionController{
+class CDROID_PUBLIC_API ImeSelectionController{
 public:
     using Committer = std::function<void(const std::string& utf8)>;
 
@@ -50,6 +51,14 @@ public:
 
     /* The active engine changed (method switch). Resets any composition. */
     void setInputMethod(InputMethod* im);
+
+    /* Re-point the strip at another CandidateView (the IME window swapping
+     * between its docked chrome and the extract chrome - both carry a
+     * @+id/predict2 strip). A pure view swap: the engine, the composition
+     * buffer and the commit hook survive, so a conversion method keeps
+     * composing across the chrome switch. Null parks the strip (the
+     * composition state stays; only rendering stops). */
+    void setCandidateView(CandidateView* cv);
 
     /* A printable key was pressed (letter/digit/punct/space). Space while a
      * pinyin is being composed picks the best candidate instead of inserting a
@@ -76,11 +85,23 @@ public:
     /* Abandon the current composition and clear the strip (hide/switch). */
     void reset();
 
+    /* Inline-composing hooks (optional; unset = the legacy strip-only mode
+     * where the editor never sees the letters until commit). setComposing is
+     * called with the CURRENT raw composing text on every keystroke/backspace
+     * ("" = the region collapsed - the last char was backspaced away);
+     * finishComposing finalizes the region keeping its text (hide/switch -
+     * AOSP finishComposingText). Word commits (flush/candidate pick/space
+     * finalize) need no hook: the Committer's commitText replaces an open
+     * composing region (AOSP commitText semantics). */
+    void setComposingHooks(Committer setComposing, std::function<void()> finishComposing);
+
     bool isComposing() const { return !mComposing.empty(); }
 private:
     CandidateView* mCandidates;
     InputMethod*   mIm;
     Committer      mCommit;
+    Committer      mSetComposing;            // inline composing push (optional)
+    std::function<void()> mFinishComposing;  // region finalize (optional)
     std::wstring   mComposing;   // raw letters typed (pinyin or english prefix)
     /* Last candidate list shown in the strip; a conversion method's
      * space-while-composing finalizes the best (front) one. */

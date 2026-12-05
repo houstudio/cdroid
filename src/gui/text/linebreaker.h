@@ -1,11 +1,12 @@
 #ifndef __CDROID_LINE_BREAKER_H__
 #define __CDROID_LINE_BREAKER_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <text/measuredtext.h>
 #include <text/linebreakconfig.h>
 
 namespace cdroid{
-class LineBreaker {
+class CDROID_PUBLIC_API LineBreaker {
 public:
     enum BreakStrategy{
         BREAK_STRATEGY_SIMPLE = 0,

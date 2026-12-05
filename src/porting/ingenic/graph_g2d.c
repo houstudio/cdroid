@@ -136,11 +136,11 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
     return 0;
 }
 
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
-}
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    /* TODO(ledger): a 1:1 ingenic_2d_blend of a persistent solid surface
+     * could serve OVER once the opt-gate/alpha plumbing exists. */
+    if (op == GOP_SRC_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};
@@ -246,7 +246,23 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
 }
 
 
-int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect*srcrect) {
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+    if (dstrect != NULL) {
+        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
+        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
+        if (dstrect->w != sw || dstrect->h != sh)
+            return E_ERROR;   /* scaling needs a scaler - not on this backend */
+    }
+
+    /* Capability gate: this backend ignores compositing ops — reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
+           ))
+        return E_ERROR;   /* no scaler on this backend */
+    (void)opt;
     unsigned int x,y,sw,sh;
     FBSURFACE*ndst=(FBSURFACE*)dstsurface;
     FBSURFACE*nsrc=(FBSURFACE*)srcsurface;

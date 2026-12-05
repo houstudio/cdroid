@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __LEARNER_H__
 #define __LEARNER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <gesture/prediction.h>
 namespace cdroid{
 class Instance;
-class Learner {
+class CDROID_PUBLIC_API Learner {
 private:
     std::vector<Instance*> mInstances;
 public:

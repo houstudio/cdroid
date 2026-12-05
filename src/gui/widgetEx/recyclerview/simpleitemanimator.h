@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __SIMPLE_ITEM_ANIMATOR_H__
 #define __SIMPLE_ITEM_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 
 namespace cdroid{
 
-class SimpleItemAnimator:public RecyclerView::ItemAnimator {
+class CDROID_PUBLIC_API SimpleItemAnimator:public RecyclerView::ItemAnimator {
 private:
     static constexpr bool _Debug = false;
 protected:

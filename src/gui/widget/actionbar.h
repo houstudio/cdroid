@@ -1,5 +1,6 @@
 #ifndef __ACTION_BAR_H__
 #define __ACTION_BAR_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <string>
 #include <functional>
@@ -13,7 +14,7 @@ class Drawable;
 // that bridges a Toolbar to behave as an Activity's ActionBar. The legacy
 // theme-decor variant (WindowDecorActionBar / FEATURE_ACTION_BAR) is intentionally
 // not ported — CDROID has no DecorView/feature-window mechanism.
-class ActionBar{
+class CDROID_PUBLIC_API ActionBar{
 public:
     // Navigation modes (deprecated upstream; only STANDARD is honoured).
     static constexpr int NAVIGATION_MODE_STANDARD = 0;

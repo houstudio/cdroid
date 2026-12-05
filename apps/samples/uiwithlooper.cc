@@ -4,6 +4,7 @@
 #include <gui/text/inputtype.h>
 #include <core/countdowntimer.h>
 #include <thread>
+using namespace cdroid;
 
 int main(int argc,const char*argv[]){
     setenv("LANG","zh_CN.UTF-8",1);

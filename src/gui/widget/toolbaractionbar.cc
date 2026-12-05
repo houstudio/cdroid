@@ -3,6 +3,7 @@
 #include <widget/toolbar.h>
 #include <widget/cdwindow.h>
 #include <widget/actionbar.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <menu/menu.h>
 #include <menu/menubuilder.h>

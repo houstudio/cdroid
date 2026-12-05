@@ -1,10 +1,11 @@
 #ifndef __BIT_ARRAY_H__
 #define __BIT_ARRAY_H__
+#include <core/cdroidefs.h>
 #include <bitset>
 #include <array>
 namespace cdroid{
 template <std::size_t BITS>
-class BitArray {
+class CDROID_PUBLIC_API BitArray {
     using Element = std::uint32_t;
     static constexpr size_t WIDTH = sizeof(Element) * CHAR_BIT;
     static constexpr size_t COUNT = (BITS + WIDTH - 1) / WIDTH;

@@ -19,8 +19,9 @@
 #define __GOOGLE_PINYIN_H__
 #include <string>
 #include <vector>
-#include <gui_features.h>
+#include <core/cdroidefs.h>
 #include <core/inputmethod.h>
+#include <text/inputtype.h>
 
 /* Pinyin input method backed by the vendored Google Pinyin engine
  * (src/3rdparty/pinyin, treated as third-party). The whole class only exists
@@ -30,7 +31,7 @@
 #ifdef ENABLE_PINYIN2HZ
 namespace cdroid{
 
-class GooglePinyin:public InputMethod{
+class CDROID_PUBLIC_API GooglePinyin:public InputMethod{
 protected:
    void*handle;
 private:
@@ -43,6 +44,12 @@ public:
    void closeSearch()override;
    int getPredicts(const std::string&history,std::vector<std::string>&predicts)override;
    bool isConversionMethod()const override{return true;}
+   /* Text fields: the registered ImMethod layout is authoritative. The base
+    * class answers qwerty for TYPE_CLASS_TEXT, which today happens to match
+    * the registration - but would override a dedicated pinyin layout on
+    * every setInputType (the field-switch revert the Korean engine hit).
+    * Same shape as KoreanInputMethod/JapaneseKanaInputMethod. */
+   int getKeyboardLayout(int inputType)const override;
 };
 
 }/*endof namespace*/

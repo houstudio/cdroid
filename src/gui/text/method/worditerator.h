@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __WORD_ITERATOR_H__
 #define __WORD_ITERATOR_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <text/selection.h>
@@ -37,7 +38,7 @@ class CharSequence;
  * (android.text.method has no CDROID equivalent yet; this is the first piece
  * of that package to be ported.)
  */
-class WordIterator : public Selection::PositionIterator {
+class CDROID_PUBLIC_API WordIterator : public Selection::PositionIterator {
 public:
     // Size of the window for the word iterator, should be greater than the
     // longest word's length.

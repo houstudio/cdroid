@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTANIM_H__
 #define __FRAGMENTANIM_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentAnim. Resolves the enter/exit Animation for
  * a Fragment transition. MVP uses default fade (AlphaAnimation); loading from custom
@@ -27,7 +28,7 @@
 namespace cdroid{
 class Context;
 class Fragment;
-class FragmentAnim{
+class CDROID_PUBLIC_API FragmentAnim{
 public:
     // Legacy MVP default fade (kept for compatibility).
     static Animation* loadEnterAnimation(Fragment* fragment);

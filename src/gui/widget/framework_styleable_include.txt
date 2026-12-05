@@ -18,9 +18,13 @@ AdapterViewAnimator
 AdapterViewFlipper
 AnalogClock
 AlertDialog
+AutoCompleteTextView
 CheckedTextView
 Chronometer
 CompoundButton
+ExpandableListView
+FontFamily
+FontFamilyFont
 FrameLayout
 GridLayout
 GridLayoutLayout
@@ -39,11 +43,13 @@ RadioGroup
 RatingBar
 RelativeLayout
 RelativeLayoutLayout
+SearchView
 ScrollView
 SeekBar
 Spinner
 Switch
 TabWidget
+TableLayout
 TableRowLayout
 TextAppearance
 TextClock
@@ -116,7 +122,6 @@ NumberPickerCdroid
 ChronometerCdroid
 SimpleMonthViewCdroid
 ScrollViewCdroid
-StateSetCdroid
 
 # --- animator (framework attrs.xml) ---
 Animator
@@ -176,9 +181,12 @@ PreferenceHeader
 CheckBoxPreference
 DialogPreference
 EditTextPreference
+LockPatternView
 ListPreference
 MultiSelectListPreference
 SwitchPreference
 SeekBarPreference
 PreferenceFragment
 PreferenceImageView
+ChangeTransform
+VisibilityTransition

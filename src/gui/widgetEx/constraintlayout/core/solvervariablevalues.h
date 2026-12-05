@@ -24,6 +24,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_SOLVER_VARIABLE_VALUES_H__
 #define __CONSTRAINTLAYOUT_CORE_SOLVER_VARIABLE_VALUES_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/arrayrow.h>
 #include <vector>
@@ -34,7 +35,7 @@ namespace cdroid {
 class SolverVariable;
 class Cache;
 
-class SolverVariableValues : public ArrayRow::ArrayRowVariables {
+class CDROID_PUBLIC_API SolverVariableValues : public ArrayRow::ArrayRowVariables {
   private:
     static float sEpsilon;
     const int mNone = -1;

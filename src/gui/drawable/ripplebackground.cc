@@ -20,9 +20,8 @@
 
 namespace cdroid{
 
-RippleComponent::RippleComponent(RippleDrawable* owner,const Rect& bounds){
-    mOwner=owner;
-    mBounds = bounds;
+RippleComponent::RippleComponent(RippleDrawable* owner,const Rect& bounds)
+    :mOwner(owner),mBounds(bounds){
     mHasMaxRadius =false;
 }
 
@@ -41,7 +40,10 @@ void RippleComponent::setup(float maxRadius, int densityDpi) {
         mTargetRadius = getTargetRadius(mBounds);
     }
 
-    mDensityScale = 1.0f;//densityDpi * DisplayMetrics.DENSITY_DEFAULT_SCALE;
+    /*AOSP: mDensityScale = densityDpi * DisplayMetrics.DENSITY_DEFAULT_SCALE
+      (DENSITY_DEFAULT_SCALE = 1/160). The hardcoded 1.0 left pixel-based
+      constants unscaled on any non-mdpi density.*/
+    mDensityScale = densityDpi * (1.0f / 160.f);
 
     onTargetRadiusChanged(mTargetRadius);
 }
@@ -62,6 +64,14 @@ void RippleComponent::invalidateSelf(){
 }
 
 void RippleComponent::onHotspotBoundsChanged(){
+    /*AOSP RippleComponent.onHotspotBoundsChanged — NOT a no-op there: with
+      mBounds now a live reference to the owner's hotspot bounds, a bounds
+      or hotspot change must refresh the RADIUS_AUTO target (it recomputed
+      over a stale by-value copy before, if at all).*/
+    if (!mHasMaxRadius) {
+        mTargetRadius = getTargetRadius(mBounds);
+        onTargetRadiusChanged(mTargetRadius);
+    }
 }
 
 void RippleComponent::onTargetRadiusChanged(float targetRadius){
@@ -83,9 +93,25 @@ bool RippleBackground::isVisible()const{
 }
 
 void RippleBackground::draw(Canvas& c,float paintAlpha){
-    //const int alpha = std::min( int(paintAlpha * mOpacity + 0.5f), 255);
+    /*AOSP RippleBackground.draw: paint alpha = paintAlpha (the ripple
+      color's alpha) * mOpacity. The canvas is the paint here — the caller
+      pre-bakes that product into the color before each draw, so nothing
+      to modulate inside; the old commented math duplicated it (the color
+      arrived at full alpha and focus/hover halos rendered over-bright).*/
     c.arc(0,0,mTargetRadius,0,M_PI*2.f);
     c.fill();
+}
+
+void RippleBackground::drawMasked(Canvas& c,const Cairo::RefPtr<Cairo::ImageSurface>& mask,double mx,double my){
+    /*Per-draw masked-paint contract (see RippleComponent::drawMasked) —
+      geometry = the centered halo circle, the opacity already baked into
+      the caller's color; vs the old group form this keeps the under-circle's
+      am*(1-am) slice in partial coverage (pinned by RippleMaskSemantics).*/
+    c.save();
+    c.arc(0,0,mTargetRadius,0,M_PI*2.f);
+    c.clip();
+    c.mask(mask,mx,my);
+    c.restore();
 }
 
 void RippleBackground::setState(bool focused, bool hovered, bool pressed){

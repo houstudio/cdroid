@@ -20,6 +20,7 @@
 #include <cdlog.h>
 #include <content/typedarray.h>
 #include <content/typedvalue.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -139,14 +140,17 @@ void ScaleAnimation::applyTransformation(float interpolatedTime, Transformation&
     if (mFromY != 1.0f || mToY != 1.0f) {
         sy = mFromY + ((mToY - mFromY) * interpolatedTime);
     }
+    // android-36 ScaleAnimation.applyTransformation: Matrix.setScale — the
+    // matrix is SET (not pre-concatenated).
+    Matrix m = Cairo::identity_matrix();
     if (mPivotX == 0 && mPivotY == 0) {
-        t.getMatrix().scale(sx, sy);
+        m.scale(sx, sy);
     } else {
-        //t.getMatrix()->scale(sx, sy, scale * mPivotX, scale * mPivotY);
-        t.getMatrix().translate( scale * mPivotX, scale * mPivotY);
-        t.getMatrix().scale(sx, sy);
-        t.getMatrix().translate( -scale * mPivotX, -scale * mPivotY);
+        m.translate(scale * mPivotX, scale * mPivotY);
+        m.scale(sx, sy);
+        m.translate(-scale * mPivotX, -scale * mPivotY);
     }
+    t.getMatrix() = m;
 }
 
 float ScaleAnimation::resolveScale(float scale, int type, int data, int size, int psize) {

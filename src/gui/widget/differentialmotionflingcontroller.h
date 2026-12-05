@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DIFFERENTIAL_MOTION_FLING_CONTROLLER_H__
 #define __DIFFERENTIAL_MOTION_FLING_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <climits>
 
 namespace cdroid{
@@ -27,7 +28,7 @@ class VelocityTracker;
 
 /* Port of androidx.core.view.DifferentialMotionFlingTarget. Represents an entity that may be
  * flung by a differential motion (e.g. mouse wheel / rotary AXIS_SCROLL). */
-class DifferentialMotionFlingTarget {
+class CDROID_PUBLIC_API DifferentialMotionFlingTarget {
 public:
     virtual ~DifferentialMotionFlingTarget() = default;
     // Start flinging by a given velocity (pixels/second). Returns true if fling was initiated.
@@ -45,7 +46,7 @@ public:
  * and DifferentialVelocityProvider) from the source are omitted; the production code path uses the
  * static default implementations directly. androidx.core.view.ViewConfigurationCompat and
  * VelocityTrackerCompat are thin shims and are inlined here to the CDROID framework APIs. */
-class DifferentialMotionFlingController {
+class CDROID_PUBLIC_API DifferentialMotionFlingController {
 public:
     DifferentialMotionFlingController(Context* context, DifferentialMotionFlingTarget* target);
     ~DifferentialMotionFlingController();

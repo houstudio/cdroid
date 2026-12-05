@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exiting fragment slides out to the left edge (full-width). Self-contained, pure translate. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <translate android:fromXDelta="0" android:toXDelta="-100%p"
+               android:fromYDelta="0" android:toYDelta="0"
+               android:duration="800"/>
+</set>

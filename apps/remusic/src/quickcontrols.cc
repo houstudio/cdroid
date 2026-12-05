@@ -1,7 +1,8 @@
 #include "quickcontrols.h"
 
 #include <R.h>
-#include <core/intent.h>
+#include <core/app.h>
+#include <content/intent.h>
 #include <core/uri.h>
 #include <widget/imageview.h>
 #include <widget/progressbar.h>
@@ -74,6 +75,14 @@ void QuickControls::attachTo(Window& host) {
         updateInfo();
     });
     updateInfo();
+}
+
+void QuickControls::detachFrom(Window& host) {
+    if (mHost != &host) return;
+    // The service listener captures raw view pointers of the dying host;
+    // the mHost back-pointer alone must never outlive teardown either.
+    MediaPlaybackService::getInstance().removeListener(this);
+    mHost = nullptr;
 }
 
 void QuickControls::updateInfo() {

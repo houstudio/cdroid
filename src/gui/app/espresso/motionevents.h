@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_MOTIONEVENTS_H
 #define CDROID_ESPRESSO_MOTIONEVENTS_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.MotionEvents — facilitates sending of
@@ -16,7 +17,7 @@ namespace espresso {
 class InjectEventSecurityException;
 class UiController;
 
-class MotionEvents {
+class CDROID_PUBLIC_API MotionEvents {
 public:
     /** Holds the result of a down motion. */
     struct DownResultHolder {

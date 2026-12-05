@@ -65,6 +65,13 @@ void DictTrie::free_resource(bool free_dict_list) {
     free(nodes_ge1_);
   nodes_ge1_ = NULL;
 
+  // Bug fix: the lemma-index buffer malloc'd in load_dict(FILE*) was never
+  // freed here (every other buffer is), leaking lma_idx_buf_len_ bytes --
+  // the dominant definite-lost block in vg runs (~195KB for dict_pinyin.dat).
+  if (NULL != lma_idx_buf_)
+    free(lma_idx_buf_);
+  lma_idx_buf_ = NULL;
+
   if (free_dict_list) {
     if (NULL != dict_list_) {
       delete dict_list_;

@@ -1,7 +1,8 @@
 #ifndef __BLUR_H__
 #define __BLUR_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class Blur {
+class CDROID_PUBLIC_API Blur {
 public:
     // If radius > 0, return the corresponding sigma, else return 0
     static float convertRadiusToSigma(float radius);

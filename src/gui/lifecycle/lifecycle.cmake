@@ -5,7 +5,6 @@
 if(ENABLE_LIFECYCLE)
 SET(LIFECYCLE_SOURCES
     lifecycle/lifecycle.cc
-    lifecycle/lifecycling.cc
     lifecycle/lifecycleregistry.cc
     lifecycle/viewmodel.cc
     lifecycle/viewmodelstore.cc

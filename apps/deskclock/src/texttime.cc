@@ -1,5 +1,6 @@
 #include <texttime.h>
 
+#include <core/timezone.h>
 #include <content/Locale.h>
 #include <content/simpledateformat.h>
 
@@ -64,7 +65,7 @@ void TextTime::setTime(int hour, int minute) {
 void TextTime::updateTime() {
     // Format the time relative to UTC to ensure hour and minute are not adjusted for DST.
     std::unique_ptr<Calendar> calendar = DataModel::getDataModel().getCalendar();
-    calendar->setTimeZone(0 /* UTC */);
+    calendar->setTimeZone(*cdroid::TimeZone::getTimeZone("UTC"));
     calendar->set(Calendar::HOUR_OF_DAY, mHour);
     calendar->set(Calendar::MINUTE, mMinute);
     SimpleDateFormat format(mFormat, Locale::getDefault());

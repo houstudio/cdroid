@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __MENU_POPUP_HELPER_H__
 #define __MENU_POPUP_HELPER_H__
+#include <core/cdroidefs.h>
 #include <menu/menuhelper.h>
 #include <widget/popupwindow.h>
 namespace cdroid{
 class MenuPopup;
-class MenuPopupHelper:public MenuHelper {
+class CDROID_PUBLIC_API MenuPopupHelper:public MenuHelper {
 private:
     static constexpr int TOUCH_EPICENTER_SIZE_DP = 48;
     Context* mContext;

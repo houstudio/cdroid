@@ -1,5 +1,6 @@
 #ifndef __TIMEPICKER_CLOCK_DELEGATE_H__
 #define __TIMEPICKER_CLOCK_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <core/calendar.h>
 #include <widget/imagebutton.h>
 #include <widget/radiobutton.h>
@@ -8,7 +9,7 @@
 #include <widget/radialtimepickerview.h>
 #include <widget/textinputtimepickerview.h>
 namespace cdroid{
-class TimePickerClockDelegate:public TimePicker::AbstractTimePickerDelegate {
+class CDROID_PUBLIC_API TimePickerClockDelegate:public TimePicker::AbstractTimePickerDelegate {
 private:
     static constexpr long DELAY_COMMIT_MILLIS = 2000;
 
@@ -85,6 +86,7 @@ private:
     void updateRadialPicker(int index);
     void updateHeaderAmPm();
     void setAmPmStart(bool isAmPmAtStart);
+    bool isAmPmAtStart() const;
     void setHourInternal(int hour, int source, bool announce,bool notify);
     void setMinuteInternal(int minute,int source, bool notify);
     int getCurrentItemShowing();

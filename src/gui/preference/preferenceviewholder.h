@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_VIEW_HOLDER_H__
 #define __CDROID_PREFERENCE_VIEW_HOLDER_H__
+#include <core/cdroidefs.h>
 
 #include <map>
 #include <widgetEx/recyclerview/recyclerview.h>
@@ -31,7 +32,7 @@ class Drawable;
  * class which caches views associated with the default Preference layouts.
  * Cached views can be retrieved by calling findViewById(int).
  */
-class PreferenceViewHolder : public RecyclerView::ViewHolder {
+class CDROID_PUBLIC_API PreferenceViewHolder : public RecyclerView::ViewHolder {
 public:
     explicit PreferenceViewHolder(View* itemView);
 

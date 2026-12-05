@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/layout/searchview_layout.xml (SearchViewTest activity):
+     the plain search_view and the attribute-carrying search_view_with_defaults
+     (maxWidth/iconifiedByDefault/queryHint/inputType/imeOptions) that
+     testAttributesFromXml asserts. fitsSystemWindows dropped (no system
+     windows headless). Values in values/searchview_cts_values.xml. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/container"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <SearchView
+        android:id="@+id/search_view"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <SearchView
+        android:id="@+id/search_view_with_defaults"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxWidth="@dimen/search_view_max_width"
+        android:iconifiedByDefault="false"
+        android:queryHint="@string/search_query_hint"
+        android:inputType="textCapCharacters"
+        android:imeOptions="actionDone" />
+</LinearLayout>

@@ -10,6 +10,14 @@ static constexpr int64_t MINUTE_IN_MILLIS = 60 * SECOND_IN_MILLIS;
 static constexpr int64_t HOUR_IN_MILLIS = 60 * MINUTE_IN_MILLIS;
 
 void TimerTextController::setTimeString(int64_t remainingTime) {
+    // Since time is only displayed to whole seconds, a tick that doesn't move the
+    // second hand is a no-op (StopwatchTextController does the same at centiseconds).
+    // The 20ms pager tick used to relayout the whole window on every beat — the
+    // idle-CPU residue of the 2026-09-23 traversal case.
+    if (mLastTime / 1000 == remainingTime / 1000) {
+        return;
+    }
+    mLastTime = remainingTime;
     int64_t variableRemainingTime = remainingTime;
     bool isNegative = false;
     if (variableRemainingTime < 0) {

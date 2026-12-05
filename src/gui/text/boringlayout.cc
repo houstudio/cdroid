@@ -92,10 +92,15 @@ BoringLayout* BoringLayout::replaceOrMake(CharSequence* source, TextPaint* paint
         mEllipsizedCount = 0;
         trust = true;
     } else {
-        replaceWith(TextUtils::ellipsize(source, *paint, ellipsizedWidth, ellipsize, true,
-                    [this](int start, int end){ ellipsized(start, end); }),
-                paint, outerWidth, align, 1.f, 0.f);
-        mOwnsText = true;   // the ellipsized copy came from us
+        // (local name must not shadow the member fn used by the callback)
+        CharSequence* ellipsizedText = TextUtils::ellipsize(source, *paint, ellipsizedWidth, ellipsize, true,
+                    [this](int start, int end){ ellipsized(start, end); });
+        replaceWith(ellipsizedText, paint, outerWidth, align, 1.f, 0.f);
+        // TextUtils::ellipsize returns the ORIGINAL object when nothing needed
+        // truncating — own the text only when a fresh ellipsized copy came
+        // back. The old unconditional mOwnsText=true later freed the caller's
+        // own text here AND at ~BoringLayout.
+        mOwnsText = (ellipsizedText != source);
 
         mEllipsizedWidth = ellipsizedWidth;
         trust = false;
@@ -208,13 +213,16 @@ void BoringLayout::init(CharSequence* source, TextPaint* paint, Alignment align,
         const BoringLayout::Metrics& metrics, bool includePad, bool trustWidth, bool useFallbackLineSpacing) {
     int spacing;
 
-    /*if (source instanceof String && align == Layout::Alignment::ALIGN_NORMAL) {
-        mDirect = source->toString();
+    if (dynamic_cast<String*>(source) && align == Layout::Alignment::ALIGN_NORMAL) {
+        mDirect = (String*)source;
     } else {
         mDirect = nullptr;
-    }*/
+    }
 
-    mPaint = *paint;
+    // (AOSP keeps `private Paint mPaint` as a live REFERENCE (BoringLayout.java:752)
+    // used only by the direct-draw fast path; the port's Layout::mPaint pointer
+    // plays that role. The old by-value snapshot here shadowed it and went
+    // stale when the caller's paint changed — member removed.)
 
     if (includePad) {
         spacing = metrics.bottom - metrics.top;
@@ -261,13 +269,15 @@ BoringLayout::Metrics* BoringLayout::isBoring(CharSequence* text, TextPaint* pai
 
 bool BoringLayout::hasAnyInterestingChars(CharSequence* text, int textLength) {
     constexpr int MAX_BUF_LEN = 500;
-    std::vector<char16_t> buffer(MAX_BUF_LEN);
+    // Fixed scan window: 1000B on the stack beats a heap vector per call
+    // (this runs on every isBoring probe, even for 8-char labels).
+    char16_t buffer[MAX_BUF_LEN];
     for (int start = 0; start < textLength; start += MAX_BUF_LEN) {
         const int end = std::min(start + MAX_BUF_LEN, textLength);
 
         // No need to worry about getting half codepoints, since we consider surrogate code
         // units "interesting" as soon we see one.
-        TextUtils::getChars(text, start, end, buffer.data(), 0);
+        TextUtils::getChars(text, start, end, buffer, 0);
 
         const int len = end - start;
         for (int i = 0; i < len; i++) {
@@ -313,6 +323,20 @@ BoringLayout::Metrics* BoringLayout::isBoring(CharSequence* text, TextPaint* pai
         fm = new Metrics();
     } else {
         fm->reset();
+    }
+
+    if (minimumFontMetrics != nullptr) {
+        // AOSP: fm.set(minimumFontMetrics) — Paint.FontMetricsInt.set(FontMetrics)
+        // truncates via floor/round/round/ceil (incl. leading), then the
+        // fixLineHeightForLocale clamp keeps top above ascent and bottom
+        // below descent.
+        fm->top = (int)std::floor(minimumFontMetrics->top);
+        fm->ascent = (int)std::floor(minimumFontMetrics->ascent + 0.5f);
+        fm->descent = (int)std::floor(minimumFontMetrics->descent + 0.5f);
+        fm->bottom = (int)std::ceil(minimumFontMetrics->bottom);
+        fm->leading = (int)std::floor(minimumFontMetrics->leading + 0.5f);
+        fm->top = std::min(fm->top, fm->ascent);
+        fm->bottom = std::max(fm->bottom, fm->descent);
     }
 
     TextLine* line = TextLine::obtain();
@@ -408,8 +432,11 @@ RectF BoringLayout::computeDrawingBoundingBox() const{
 }
 
 void BoringLayout::draw(Canvas& c, Path* highlight,const Paint* highlightpaint, int cursorOffset) {
-    /*if (!mDirect.empty() && highlight == nullptr) {
-        c.draw_text(mDirect, 0, mBottom - mDesc, mPaint);
+    /* Direct single-line fast path (AOSP BoringLayout.java:713-718) — NOT
+     * enabled: Canvas has no draw_text(text, x, y, paint) overload (only a
+     * Rect-anchored UTF-8 form), so every draw routes through Layout::draw.
+    if (mDirect != nullptr && highlight == nullptr) {
+        c.draw_text(mDirect, 0, mBottom - mDesc, *mPaint);
     } else */{
         Layout::draw(c, highlight, highlightpaint, cursorOffset);
     }

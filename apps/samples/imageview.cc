@@ -2,6 +2,7 @@
 #include <cdlog.h>
 #include <fstream>
 #include <core/cxxopts.h>
+using namespace cdroid;
 
 // Registered at static init, before App's ctor parses argv: App's --help then
 // lists this app's options beside the framework's. Values are still read from

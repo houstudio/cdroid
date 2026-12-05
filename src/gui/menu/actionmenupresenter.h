@@ -17,18 +17,25 @@
  *********************************************************************************/
 #ifndef __ACTION_MENU_PRESENTER_H__
 #define __ACTION_MENU_PRESENTER_H__
+#include <core/cdroidefs.h>
 #include <menu/menupopuphelper.h>
 #include <menu/basemenupresenter.h>
 #include <menu/menubuilder.h>
 #include <widget/imagebutton.h>
+#include <animation/animator.h>
 namespace cdroid{
 class ActionMenuView;
 class ActionMenuItemView;
-class ActionMenuPresenter:public BaseMenuPresenter{//implements ActionProvider.SubUiVisibilityListener {
+class CDROID_PUBLIC_API ActionMenuPresenter:public BaseMenuPresenter{//implements ActionProvider.SubUiVisibilityListener {
 private:
     static constexpr int ITEM_ANIMATION_DURATION = 150;
     static constexpr bool ACTIONBAR_ANIMATIONS_ENABLED = false;
+    /* AOSP keeps SavedState private (Java's CREATOR protocol is reachable
+     * regardless); the port's creator registration is a namespace-scope
+     * struct that must name the type, so the name rides public. */
+public:
     class SavedState;
+private:
     class OverflowMenuButton;
     class OverflowPopup;
     class ActionButtonSubmenu;
@@ -56,6 +63,10 @@ private:
 
     OverflowPopup* mOverflowPopup;
     ActionButtonSubmenu* mActionButtonPopup;
+    // The overflow popup while its open-runnable is still queued (androidx
+    // OpenOverflowRunnable.mPopup — the pointer must stay reachable so the
+    // drop points can free the popup the closure captured raw).
+    OverflowPopup* mPendingPopup = nullptr;
 
     Runnable mPostedOpenRunnable;
     //ActionMenuPopupCallback mPopupCallback;
@@ -79,6 +90,7 @@ private:
     View* findViewForItem(MenuItem* item);
 public:
     ActionMenuPresenter(Context* context);
+    ~ActionMenuPresenter() override;
     void initForMenu(Context* context, MenuBuilder* menu)override;
     // AOSP ActionMenuPresenter.onConfigurationChanged — not a View override
     // (MenuPresenter has no base here); driven by the owning ActionMenuView.
@@ -138,27 +150,20 @@ public:
     void setMenuView(ActionMenuView* menuView);
 };/*endof ActionMenuPresenter*/
 
-/*class ActionMenuPresenter::SavedState:public BaseSavedState{// implements Parcelable {
+/* AOSP ActionMenuPresenter.SavedState (ActionMenuPresenter.java:814): a bare
+ * Parcelable (NOT AbsSavedState upstream — no superState rides along) holding
+ * the open submenu's item id. */
+class CDROID_PUBLIC_API ActionMenuPresenter::SavedState:public Parcelable {
 public:
-    int openSubMenuId;
-public:
-    SavedState() {
-    }
-
-    SavedState(Parcel& in) override{
-        openSubMenuId = in.readInt();
-    }
-
-    int describeContents() override{
-        return 0;
-    }
-
-    void writeToParcel(Parcel& dest, int flags) {
+    int openSubMenuId = 0;
+    SavedState() = default;
+    explicit SavedState(Parcel& in) : openSubMenuId(in.readInt()) {}
+    void writeToParcel(Parcel& dest, int flags) override {
         dest.writeInt(openSubMenuId);
     }
-};*/
+};
 
-class ActionMenuPresenter::OverflowMenuButton:public ImageButton,ActionMenuView::ActionMenuChildView {
+class CDROID_PUBLIC_API ActionMenuPresenter::OverflowMenuButton:public ImageButton,ActionMenuView::ActionMenuChildView {
 private:
     ActionMenuPresenter*mPresenter;
     ForwardingListener*mForwardListener;
@@ -173,7 +178,7 @@ public:
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
 };
 
-class ActionMenuPresenter::OverflowPopup:public MenuPopupHelper {
+class CDROID_PUBLIC_API ActionMenuPresenter::OverflowPopup:public MenuPopupHelper {
 private:
     ActionMenuPresenter*mPresenter;
 protected:
@@ -182,7 +187,7 @@ public:
     OverflowPopup(Context* context, MenuBuilder* menu, View* anchorView,ActionMenuPresenter*p,bool overflowOnly);
 };
 
-class ActionMenuPresenter::ActionButtonSubmenu:public MenuPopupHelper {
+class CDROID_PUBLIC_API ActionMenuPresenter::ActionButtonSubmenu:public MenuPopupHelper {
 private:
     ActionMenuPresenter*mPresenter;
 protected:
@@ -197,7 +202,7 @@ public:
     void onCloseMenu(MenuBuilder& menu, bool allMenusAreClosing) override;
 };
 
-class ActionMenuPresenter::OpenOverflowRunnable:public Runnable {
+class CDROID_PUBLIC_API ActionMenuPresenter::OpenOverflowRunnable:public Runnable {
 private:
     OverflowPopup* mPopup;
 public:
@@ -207,14 +212,14 @@ public:
     void run();
 };
 
-class ActionMenuPresenter::ActionMenuPopupCallback:public ActionMenuItemView::PopupCallback {
+class CDROID_PUBLIC_API ActionMenuPresenter::ActionMenuPopupCallback:public ActionMenuItemView::PopupCallback {
 public:
     ShowableListMenu* getPopup() override{
         return mActionButtonPopup != nullptr ? mActionButtonPopup->getPopup() : nullptr;
     }
 };*/
 
-class ActionMenuPresenter::MenuItemLayoutInfo {
+class CDROID_PUBLIC_API ActionMenuPresenter::MenuItemLayoutInfo {
 public:
     View* view;
     int left;
@@ -223,17 +228,22 @@ public:
     MenuItemLayoutInfo(View* view, bool preLayout);
 };
 
-class ActionMenuPresenter::ItemAnimationInfo {
+class CDROID_PUBLIC_API ActionMenuPresenter::ItemAnimationInfo {
 public:
     int id;
     MenuItemLayoutInfo* menuItemLayoutInfo;
-    Animator* animator;
+    sp<Animator> animator;   // AOSP: GC-owned; sp drop frees after the end unwind
     int animType;
     static constexpr int MOVE = 0;
     static constexpr int FADE_IN = 1;
     static constexpr int FADE_OUT = 2;
 public:
-    ItemAnimationInfo(int id, MenuItemLayoutInfo* info, Animator* anim, int animType);
+    ItemAnimationInfo(int id, MenuItemLayoutInfo* info, sp<Animator> anim, int animType);
+    /* AOSP's ItemAnimationInfo holds the animator and both drop together
+     * when the end listener removes the info from mRunningItemAnimations
+     * (GC does the reclamation there). Here the info owns the animator and
+     * its dtor IS that reclamation. */
+    ~ItemAnimationInfo();
 };
 }/*endof namespace*/
 #endif/*__ACTION_MENU_PRESENTER_H__*/

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VIEWMODELSTORE_H__
 #define __VIEWMODELSTORE_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.ViewModelStore. Owns the ViewModel instances put
  * into it and clears them on destruction/clear().
@@ -27,7 +28,7 @@
 namespace cdroid{
 namespace lifecycle{
 
-class ViewModelStore{
+class CDROID_PUBLIC_API ViewModelStore{
 public:
     ViewModelStore() = default;
     ~ViewModelStore();

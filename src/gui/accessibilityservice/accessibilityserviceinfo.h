@@ -1,10 +1,11 @@
 #ifndef __ACCESSIBILITY_SERVICE_INFO_H__
 #define __ACCESSIBILITY_SERVICE_INFO_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 
 namespace cdroid {
-class AccessibilityServiceInfo {
+class CDROID_PUBLIC_API AccessibilityServiceInfo {
 public:
     /** Capability: this service can retrieve window content. */
     static constexpr int CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT = 1 /* << 0 */;

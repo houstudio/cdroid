@@ -15,9 +15,11 @@
 + * License along with this library; if not, write to the Free Software
 + * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 + *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/adapterviewflipper.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -40,8 +42,16 @@ mAutoStart = ta->getBoolean(R::styleable::AdapterViewFlipper_autoStart, false);
 
 // A view flipper should cycle through the views
 mLoopViews = true;
-mFlipRunnable = [this](){
-    if (mRunning) showNext();
+/* AOSP's anonymous Runnable pins the flipper for GC while it sits in the
+ * main Looper's queue (the inner reference IS the liveness). The no-GC
+ * counterpart: capture the flipper's own base View liveness handle and
+ * lock-check before touching anything — every removeCallbacks pull below
+ * stays as belt. Assigned ONCE here (all ctors funnel into this body) so the
+ * member and any queued copy share one functor control block, which the
+ * identity-matching removeCallbacks relies on. */
+mFlipRunnable = [selfAlive = getAliveFlag(), this]() {
+    auto flag = selfAlive.lock();
+    if (flag && *flag && mRunning) showNext();
 };
 
 }
@@ -59,6 +69,12 @@ void AdapterViewFlipper::onDetachedFromWindow() {
     AdapterViewAnimator::onDetachedFromWindow();
     mVisible = false;
     updateRunning(true);
+}
+
+AdapterViewFlipper::~AdapterViewFlipper() {
+    /* Same UAF guard as ViewFlipper: detach handles the detach-while-
+     * attached path only; a direct delete must pull the pending post. */
+    removeCallbacks(mFlipRunnable);
 }
 
 void AdapterViewFlipper::onWindowVisibilityChanged(int visibility) {

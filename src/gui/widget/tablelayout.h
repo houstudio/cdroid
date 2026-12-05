@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __TAB_LAYOUT_H__
 #define __TAB_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/tablerow.h>
 #include <unordered_map>
 
 namespace cdroid{
 
-class TableLayout:public LinearLayout{
+class CDROID_PUBLIC_API TableLayout:public LinearLayout{
 public:
     class LayoutParams:public LinearLayout::LayoutParams{
     public:
@@ -34,13 +35,21 @@ public:
         LayoutParams(const ViewGroup::MarginLayoutParams& source);
     };
 private:
-    bool mInitialized;
-    bool mShrinkAllColumns;
-    bool mStretchAllColumns;
+    bool mInitialized = false;
+    bool mShrinkAllColumns = false;
+    bool mStretchAllColumns = false;
     std::vector<int>mMaxWidths;
     SparseBooleanArray mCollapsedColumns;
     SparseBooleanArray mStretchableColumns;
     SparseBooleanArray mShrinkableColumns;
+    /* AOSP TableLayout.PassThroughHierarchyChangeListener flattened onto the
+     * port's std::function OnHierarchyChangeListener seam (same idiom as
+     * TableRow::mChildrenTracker): initTableLayout() installs it in the
+     * group's hierarchy slot; onChildViewAdded applies the XML collapse state
+     * to a row added after construction, then forwards to the user listener
+     * kept in mExtHCL (TableLayout.java:756-779, 200-205). */
+    OnHierarchyChangeListener mPassThroughListener;
+    OnHierarchyChangeListener mExtHCL;
     static SparseBooleanArray parseColumns(const std::string& sequence);
     void initTableLayout();
     void requestRowsLayout();
@@ -63,6 +72,9 @@ public:
     TableLayout(Context*,const AttributeSet*atts);
     TableLayout(Context*,const AttributeSet* attrs,int defStyleAttr);
     void requestLayout()override;
+    // The user listener is delegated to our pass-through listener
+    // (TableLayout.java:200-205).
+    void setOnHierarchyChangeListener(const OnHierarchyChangeListener& listener)override;
 
     bool isShrinkAllColumns()const;
     void setShrinkAllColumns(bool shrinkAllColumns);

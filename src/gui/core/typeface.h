@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TYPEFACE_H__
 #define __TYPEFACE_H__
+#include <core/cdroidefs.h>
 #include <string>
 namespace cdroid{ class Asset; }  // content/asset.h (finishAssetTypeface param, fwd-only here)
 #include <unordered_map>
@@ -24,6 +25,10 @@ namespace cdroid{ class Asset; }  // content/asset.h (finishAssetTypeface param,
 #include <memory>
 #include <cairomm/scaledfont.h>
 #include <cairomm/surface.h>
+#include <core/fontvariationaxis.h>
+#include <content/fontresourcesparser.h>  // createFromResources entry types (fwd-only header)
+#include <utils/LightRefBase.h>   // LightRefBase<Typeface> — the Animation-campaign refcount seam
+#include <utils/StrongPointer.h>  // sp<Typeface>
 namespace minikin{
     class FontFamily;
     class FontCollection;
@@ -33,8 +38,17 @@ namespace minikin{
 namespace cdroid{
 class Context;
 class FontData;  // core/typeface.cc (blob holder: Asset-backed mmap font bytes)
-class FontFamily{};
-class Typeface{
+class CDROID_PUBLIC_API FontFamily{};
+/* AOSP Typeface has no explicit lifetime API — GC owns it; every Java holder
+ * (Paint.mTypeface, TypefaceSpan) is a STRONG reference. The port translates
+ * with the Animation/Animator idiom: Typeface carries an intrusive refcount
+ * (LightRefBase) and every framework holder keeps sp<Typeface>; public
+ * factories still return the RAW pointer (app code — 128 call sites, 226
+ * files — compiles unchanged), safe because a strong holder owns the object
+ * behind it. System-registry faces stay sp-held for the process (AOSP's
+ * static-final caches are leak-by-design); only the asset/resource per-path
+ * cache evicts (the AOSP 16-entry sDynamicTypefaceCache). */
+class CDROID_PUBLIC_API Typeface : public LightRefBase<Typeface>{
 public:
     static constexpr bool ENABLE_LAZY_TYPEFACE_INITIALIZATION=true;
     static constexpr int RESOLVE_BY_FONT_TABLE = -1;
@@ -59,6 +73,10 @@ public:
     // typeface object" (returns sDefaults[NORMAL]). Paint's null-face
     // fallback resolves through here.
     static Typeface* getDefault();
+    /* INTERNAL (the asset LRU's eviction hook; no app should call this):
+     * the death-chain purge — see ~Typeface's note for why it lives at
+     * eviction time instead of destruction. */
+    void purgeCachesAtEviction();
 private:
     static constexpr int STYLE_MASK  = 0x03;
     static std::string mFallbackFamilyName;
@@ -73,19 +91,36 @@ private:
     mutable std::shared_ptr<minikin::FontCollection>mFontCollection;
     std::shared_ptr<minikin::MinikinFont> mMinikinFont;
     // The font bytes backing every FT_Face of this Typeface (file mmap or pak
-    // window). FT memory faces read lazily, so the blob must outlive them —
-    // it is held here and pinned process-lifetime inside FontData.
+    // window). FT memory faces read lazily, so the blob must outlive them:
+    // the cairo font face carries a FontData user_data reference (initFace)
+    // and the MinikinFont/ResourceFamilyState hold shared_ptrs — the blob
+    // dies with its last reader.
     std::shared_ptr<FontData> mFontData;
+    // isSupportedAxes cache (AOSP mSupportedAxes, null-until-first-query).
+    std::vector<int> mSupportedAxes;
+    bool mSupportedAxesResolved = false;
+    // <font-family> resource state (typeface.cc). The base instance (built by
+    // createFromResources) owns it; its style variants and itself reach it
+    // through the raw pointer — lifetime is the process typeface cache.
+    std::shared_ptr<struct ResourceFamilyState> mResourceFamilyOwner;
+    struct ResourceFamilyState* mResourceFamily = nullptr;
     static cdroid::Context*mContext;
     static std::string mSystemLang;
     static Typeface* sDefaultTypeface;
     static Typeface* sDefaults[4];
-    static std::vector<std::shared_ptr<Typeface>> sSystemFontFaces;
-    static std::unordered_map<std::string,std::shared_ptr<Typeface>> sSystemFontMap;
+    // One counting system per object (the AnimatorSet lesson): the refcount is
+    // the ONLY owner of delete now — sp holders all the way down, no
+    // shared_ptr<Typeface> anywhere (that pair would double-free).
+    static std::vector<sp<Typeface>> sSystemFontFaces;
+    static std::unordered_map<std::string, sp<Typeface>> sSystemFontMap;
     static std::unordered_map<std::string,std::vector<FontFamily>>systemFallbackMap;
-    static std::unordered_map<void*,Typeface*>sStyledTypefaceCache;
 private:
-    struct Deleter;
+    /* Weight-style copies (createWeightStyle) share the cairo face/collection
+     * and start at mCount 0 — the explicit LightRefBase base init keeps the
+     * copy OUT of the source's refcount (the Animation precedent). */
+    Typeface(const Typeface&);
+    friend class LightRefBase<Typeface>;   // decStrong deletes; dtor stays private
+    friend uint64_t assetTypefaceCacheBytes();   // typeface.cc: CacheRegistry accounting (reads mFontData)
     static void setDefault(Typeface* t);
     static bool hasFontFamily(const std::string&familyName);
     static Typeface* createWeightStyle(Typeface* base,int weight, bool italic);
@@ -97,11 +132,24 @@ private:
     Typeface(const std::string& family, int weight, bool italic, const std::string& fileName, int faceIndex);
     // Memory-backed Typeface (e.g. PAK @font): font bytes live in the FontData
     // mapping held by this instance (AOSP Font.createBuffer mmap model).
+    // `axes` are baked into the FT face at creation (AOSP Font.Builder
+    // variations: resource fonts carry theirs per <font> entry).
     Typeface(const std::string& family, int weight, bool italic,
-             std::shared_ptr<FontData> fontData, int faceIndex);
+             std::shared_ptr<FontData> fontData, int faceIndex,
+             const std::vector<FontVariationAxis>& axes = {});
+    // Resource-family instance (Typeface::createFromResources): renders
+    // entry[entryIndex] of the parsed <font-family>. Only the cached base
+    // instance owns the shared state; style variants created by
+    // selectResourceStyle() carry the raw pointer (state lifetime = base
+    // instance = process cache).
+    Typeface(std::shared_ptr<struct ResourceFamilyState> owner, int entryIndex);
+    // AOSP native_create on a custom family Typeface: re-resolve the style
+    // against the family's own entries (FontStyle match score), cached per
+    // style in the family state.
+    Typeface* selectResourceStyle(int style);
     static int loadFromFontsXml(const std::string& fontDir, const std::string& xmlPath);
-    ~Typeface()=default;
-    static std::shared_ptr<minikin::FontFamily>buildFamily(const std::string&family,const std::vector<std::shared_ptr<Typeface>>&faces);
+    ~Typeface();   // purge the port scaled-font LRU + minikin caches (not virtual: LightRefBase deletes statically)
+    static std::shared_ptr<minikin::FontFamily>buildFamily(const std::string&family,const std::vector<sp<Typeface>>&faces);
 public:
     int getWeight()const;
     int getStyle() const;
@@ -133,6 +181,28 @@ public:
     // path; loaded via AssetManager.openNonAsset (zip root path, no assets/
     // prefix) and cached per path like createFromAsset.
     static Typeface* createFromResourcePath(const std::string path);
+    // AOSP Typeface.createFromResources(FamilyResourceEntry, AssetManager,
+    // path): the <font-family> xml route — builds one Typeface per document
+    // holding every <font> entry, cached under the xml path (findFromCache
+    // parity). A provider entry resolves to its systemFontFamilyName or
+    // DEFAULT (no FontsContract in the port). Returns null for families with
+    // unusable font files (AOSP IllegalArgumentException -> null).
+    static Typeface* createFromResources(FontResourcesParser::FamilyResourceEntry* entry,
+                                         const std::string& path);
+    /* AOSP Typeface.createFromTypefaceWithVariation (Typeface.java:1086):
+     * derive a new Typeface from `family` with the variation axes baked into
+     * its face — shares the source's font bytes (the memory-backed blob),
+     * own FT face + coordinates. A null family means DEFAULT. Axes the font
+     * does not declare are ignored at the FT layer (applyVariationAxes);
+     * callers filter with isSupportedAxes first (Paint's contract). */
+    static Typeface* createFromTypefaceWithVariation(
+            Typeface* family, const std::vector<FontVariationAxis>& axes);
+    /* AOSP Typeface.isSupportedAxes (Typeface.java:1715): does this face
+     * declare the variation axis tag? Lazily resolved from the FT MM table
+     * and cached (AOSP mSupportedAxes). Only memory-backed faces carry a
+     * queryable blob — family-registry faces resolve against their file
+     * paths; those report no axes (nothing today queries them). */
+    bool isSupportedAxes(int axis);
     static void loadPreinstalledSystemFontMap();
     void initFace(FT_Face ftFace, const std::string& family);
 private:
@@ -141,7 +211,7 @@ private:
     static Typeface* finishAssetTypeface(const std::string& path, Asset* asset, const char* tag);
 };
 
-class FontStyle {
+class CDROID_PUBLIC_API FontStyle {
 public:
     static constexpr int FONT_WEIGHT_MIN  = 1;
     static constexpr int FONT_WEIGHT_THIN = 100;
@@ -164,8 +234,17 @@ public:
         mWeight = FONT_WEIGHT_NORMAL;
         mSlant = FONT_SLANT_UPRIGHT;
     }
+    // AOSP FontStyle(int weight, int slant)
+    FontStyle(int weight, int slant) : mWeight(weight), mSlant(slant) {}
     int getWeight()const{
         return mWeight;
+    }
+    // AOSP FontStyle.getMatchScore: weight distance in hundreds plus a slant
+    // penalty of 2 (lower is better; the first minimum wins ties).
+    int getMatchScore(const FontStyle& o) const {
+        const int dw = getWeight() > o.getWeight() ? getWeight() - o.getWeight()
+                                                   : o.getWeight() - getWeight();
+        return dw / 100 + (getSlant() == o.getSlant() ? 0 : 2);
     }
     int getSlant()const {
         return mSlant;

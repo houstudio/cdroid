@@ -11,6 +11,7 @@
 #include <widget/linearlayout.h>
 #include <widget/toast.h>
 #include "printer_common.h"
+#include "printerportal.h"
 #include "R.h"
 
 // ---------------------------------------------------------------------------
@@ -57,15 +58,40 @@ public:
                     if(!*flag) return;
                     setPct(0);
                     overlay->setVisibility(cdroid::View::GONE);
-                    cdroid::Toast::makeText(getContext(), msg + " 已完成")->show();
+                    cdroid::Toast::makeText(getContext(), getContext()->getString(printerdemo::R::string::maintain_done, {msg}))->show();
                     if(auto* vm = sharedPrinterVM(this)) vm->recordMaintenance(); // bump maintenance counter
                 }, 1700);
             });
         };
-        act(printerdemo::R::id::m_clean,    "清洗打印头");
-        act(printerdemo::R::id::m_nozzle,   "喷嘴检查");
-        act(printerdemo::R::id::m_align,    "打印头校准");
-        act(printerdemo::R::id::m_selftest, "设备自检");
+        // android.print trial row: real pipeline (no maintenance animation),
+        // hidden entirely when the print stack is not built in.
+        if (cdroid::View* prow = view->findViewById(printerdemo::R::id::m_printpage)) {
+            if (!printerdemo::PrinterPortal::available()) {
+                prow->setVisibility(cdroid::View::GONE);
+            } else {
+                prow->setOnClickListener([this](cdroid::View&) {
+                    auto* vm = sharedPrinterVM(this);
+                    if (vm == nullptr) return;
+                    // Refresh the telemetry first so the report carries live
+                    // device data, then print the rendered status page.
+                    printerdemo::PrinterPortal::refreshTelemetry(*vm, [this, alive = mAliveFlag](bool) {
+                        if (!*alive || getContext() == nullptr) return;
+                        if (!printerdemo::PrinterPortal::printStatusReport(*getContext(),
+                                *sharedPrinterVM(this))) {
+                            cdroid::Toast::makeText(getContext(),
+                                    getContext()->getString(printerdemo::R::string::maintain_no_printer))->show();
+                        } else {
+                            cdroid::Toast::makeText(getContext(),
+                                    getContext()->getString(printerdemo::R::string::maintain_report_sent))->show();
+                        }
+                    });
+                });
+            }
+        }
+        act(printerdemo::R::id::m_clean,    getContext()->getString(printerdemo::R::string::maintain_clean));
+        act(printerdemo::R::id::m_nozzle,   getContext()->getString(printerdemo::R::string::maintain_nozzle));
+        act(printerdemo::R::id::m_align,    getContext()->getString(printerdemo::R::string::maintain_align));
+        act(printerdemo::R::id::m_selftest, getContext()->getString(printerdemo::R::string::maintain_selftest));
     }
     void onDestroyView() override{
         if(mAliveFlag) *mAliveFlag = false;   // pending progress posts become no-ops

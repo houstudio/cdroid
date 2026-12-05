@@ -17,9 +17,11 @@
  *********************************************************************************/
 #ifndef __CHOREO_GRAPHER_H__
 #define __CHOREO_GRAPHER_H__
+#include <core/cdroidefs.h>
 #include <core/looper.h>
 #include <core/handler.h>
 #include <drawable/drawable.h>
+#include <atomic>
 namespace cdroid{
 /**
  * 移植自 android.view.Choreographer (蓝本: android-36 Choreographer.java)。
@@ -30,7 +32,7 @@ namespace cdroid{
  * (原 checkEvents 每 33ms 轮询的变通已移除), 动画回调改由消息准点触发 (AnimationHandler 调度更精准)。
  * 实际画帧由 UIEventSource 独立完成, 与本类正交。
  */
-class Choreographer{
+class CDROID_PUBLIC_API Choreographer{
 public:
     enum CallbackType{
         CALLBACK_INPUT = 0,
@@ -79,6 +81,7 @@ private:
     bool mCallbacksRunning;
     nsecs_t mLastFrameTimeNanos;
     nsecs_t mFrameIntervalNanos;
+    std::atomic<uint64_t> mFrameSequence;   // frame-production counter (FPS banner sampling)
     CallbackRecord* mCallbackPool;
     CallbackQueue* mCallbackQueues[CALLBACK_LAST+1];
     static long sFrameDelay;
@@ -103,6 +106,7 @@ public:
     int64_t getLastFrameTimeNanos()const;
     int64_t getFrameTime()const;
     int64_t getFrameIntervalNanos()const;
+    uint64_t getFrameSequence()const{ return mFrameSequence.load(std::memory_order_relaxed); }
     void postCallback(int callbackType,const Runnable& action, void* token);
     void postCallbackDelayed(int callbackType,const Runnable& action,void*token,long delayMillis);
     int removeCallbacks(int callbackType, const Runnable* action,void*token);

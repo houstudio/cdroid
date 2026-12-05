@@ -24,6 +24,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_ARRAY_LINKED_VARIABLES_H__
 #define __CONSTRAINTLAYOUT_CORE_ARRAY_LINKED_VARIABLES_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/arrayrow.h>
 #include <vector>
@@ -37,7 +38,7 @@ class SolverVariable;
  * Ported verbatim from androidx.constraintlayout.core.ArrayLinkedVariables.
  * Implements ArrayRow::ArrayRowVariables.
  */
-class ArrayLinkedVariables : public ArrayRow::ArrayRowVariables {
+class CDROID_PUBLIC_API ArrayLinkedVariables : public ArrayRow::ArrayRowVariables {
   private:
     static const int NONE = -1;
     static float sEpsilon;

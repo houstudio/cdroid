@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:background="#FF162233">
+    <!-- Shared-element target: the home fragment's orange hero lands here (transitionName). -->
+    <TextView
+        android:layout_width="320dp"
+        android:layout_height="120dp"
+        android:gravity="center"
+        android:background="#FFEF6C00"
+        android:textColor="#FFFFFFFF"
+        android:textSize="26sp"
+        android:transitionName="hero"
+        android:text="SHARED HERO" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textSize="22sp"
+        android:textColor="#FFFFFFFF"
+        android:text="SecondActivity — Fragment A" />
+    <Button
+        android:id="@+id/btn_a_to_b"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Go to Fragment B" />
+    <Button
+        android:id="@+id/btn_a_close"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Close (hero flies back)" />
+</LinearLayout>
+

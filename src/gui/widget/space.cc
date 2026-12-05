@@ -26,7 +26,11 @@ Space::Space(Context*ctx)
 Space::Space(Context*context,const AttributeSet* attrs):Space(context,attrs,0){}
 
 Space::Space(Context*context,const AttributeSet* pAttrs,int defStyleAttr)
-  :View(context,pAttrs, defStyleAttr){
+  :Space(context,pAttrs,defStyleAttr,0){
+}
+
+Space::Space(Context*context,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+  :View(context,pAttrs, defStyleAttr, defStyleRes){
     if (getVisibility() == VISIBLE) {
         setVisibility(INVISIBLE);
     }

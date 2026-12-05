@@ -7,7 +7,7 @@
 #include <memory>
 #include <R.h>
 #include <core/activityfactory.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <fragment/fragmentactivity.h>
 #include <fragment/fragment.h>
 #include <fragment/fragmentpageradapter.h>
@@ -213,7 +213,7 @@ private:
     void runNameSearch() {
         if (mSearchBox == nullptr || getView() == nullptr) return;
         cdroid::String* text = mSearchBox->getText().toString();
-        std::string term = text ? text->str() : std::string();
+        std::string term = text ? text->toUTF8() : std::string();
         delete text;
         while (!term.empty() && (term.back() == ' ' || term.back() == '\n')) term.pop_back();
         if (term.empty()) return;
@@ -536,7 +536,7 @@ private:
     void searchSongs() {
         if (mSongQuery == nullptr) return;
         String* value = mSongQuery->getText().toString();
-        const std::string query = value ? value->str() : std::string();
+        const std::string query = value ? value->toUTF8() : std::string();
         delete value;
         if (query.empty()) return;
         mSongMode = "search";
@@ -905,6 +905,16 @@ private:
                 intent.setClassName("cdroid.remusic", "LocalSearchActivity");
                 App::getInstance().startActivity(intent);
             });
+    }
+
+    void onDestroy() override {
+        QuickControls::get().detachFrom(*this);
+        if (mPager != nullptr) {
+            auto* adapter = mPager->getAdapter();
+            mPager->setAdapter(nullptr);
+            delete adapter;
+        }
+        FragmentActivity::onDestroy();
     }
 
     ViewPager* mPager = nullptr;

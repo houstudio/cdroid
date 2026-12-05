@@ -9,6 +9,7 @@
 #include <drawable/gradientdrawable.h>
 #include <core/handler.h>
 #include <core/looper.h>
+using namespace cdroid;
 
 static Drawable* colorIcon(Context* ctx, int color){
     GradientDrawable* d = new GradientDrawable();

@@ -1,10 +1,11 @@
 #ifndef __ENVIROMENT_H__
 #define __ENVIROMENT_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <memory>
 namespace cdroid{
-class Environment {
+class CDROID_PUBLIC_API Environment {
 public:
     class UserEnvironment;
     static constexpr const char*const MEDIA_UNKNOWN = "unknown";
@@ -192,7 +193,7 @@ public:
     static std::string maybeTranslateEmulatedPathToInternal(std::string& path);
 };
 
-class Environment::UserEnvironment {
+class CDROID_PUBLIC_API Environment::UserEnvironment {
 private:
     int mUserId;
     friend Environment;

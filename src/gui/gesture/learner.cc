@@ -19,6 +19,9 @@
 #include <gesture/instance.h>
 namespace cdroid{
 Learner::~Learner(){
+    // The learner owns its instances (Java relied on GC).
+    for (Instance* instance : mInstances)
+        delete instance;
 }
 void Learner::addInstance(Instance* instance) {
     mInstances.push_back(instance);
@@ -41,6 +44,8 @@ std::vector<Instance*>& Learner::getInstances() {
 void Learner::removeInstance(long id) {
     for (auto it = mInstances.begin(); it!=mInstances.end(); it++) {
         if ((*it)->id == id) {
+            // The learner owns its instances; removal releases them.
+            delete *it;
             mInstances.erase(it);
             return;
         }
@@ -56,6 +61,8 @@ void Learner::removeInstances(const std::string& name) {
     for (auto it = mInstances.begin(); it !=mInstances.end();) {
         // the label can be null, as specified in Instance
         if ((*it)->label.compare(name)==0) {
+            // The learner owns its instances; removal releases them.
+            delete *it;
             it = mInstances.erase(it);
         }else it++;
     }

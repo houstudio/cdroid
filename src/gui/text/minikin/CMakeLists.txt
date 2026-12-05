@@ -7,6 +7,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 add_library(minikin)
 
+# SparseBitSet.h uses offsetof without including <cstddef>: newer toolchains
+# leak the macro in transitively, gcc 6.4 (tinat113 musl SDK) does not and
+# the build dies with "'offsetof' was not declared". Force-include it here —
+# the vendored minikin sources are third-party and stay untouched.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 7)
+    target_compile_options(minikin PRIVATE -include cstddef)
+endif()
+
 set(MYICU_SOURCES
        libs/unicode/uchar.cpp
        libs/unicode/ubidi.cpp
@@ -14,6 +22,7 @@ set(MYICU_SOURCES
        libs/unicode/uscript.cpp
        libs/unicode/uloc.cpp
        libs/unicode/unicode_casemap_nfd.cpp
+       libs/unicode/unicode_case_data.cpp
        libs/unicode/unicode_data_props.cpp
        libs/unicode/unorm2.cpp
    )
@@ -28,6 +37,10 @@ target_sources(minikin PRIVATE
     libs/minikin/FontFamily.cpp
     libs/minikin/FontFeatureUtils.cpp
     #libs/minikin/FontFileParser.cpp
+    # ^^ DELIBERATELY EXCLUDED (refcount-migration pin): its hb_face_reference
+    # handout (FontFileParser.cpp:161-164) carries no buffer ownership — an
+    # escape from the FontData retention model (typeface.cc). Re-enabling this
+    # file (or a vendored re-sync that un-excludes it) reopens that hole.
     libs/minikin/FontUtils.cpp
     libs/minikin/GraphemeBreak.cpp
     libs/minikin/GreedyLineBreaker.cpp

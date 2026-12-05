@@ -16,27 +16,36 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <lifecycle/hasdefaultviewmodelproviderfactory.h>
+#include <core/classloader.h>
 #include <porting/cdlog.h>
 
 namespace cdroid{
 namespace lifecycle{
-namespace{
-// No reflective instantiation in C++; this stub logs and returns null. Override
-// HasDefaultViewModelProviderFactory::getDefaultViewModelProviderFactory to supply
-// a real factory.
-class DefaultFactory : public ViewModelProvider::Factory{
+namespace {
+/* androidx.lifecycle.DefaultViewModelProviderFactory is package-private
+ * upstream; it stays internal here too. There is no reflection: creation goes
+ * straight through the process-wide ClassLoader<ViewModel, CreationExtras&>
+ * registry that REGISTER_VIEWMODEL fills. */
+class DefaultViewModelProviderFactory : public ViewModelProvider::Factory {
 public:
-    ViewModel* create(const std::string& modelClass, CreationExtras&) override{
-        LOGE("DefaultViewModelProviderFactory cannot create %s (no reflection); "
-             "override getDefaultViewModelProviderFactory", modelClass.c_str());
-        return nullptr;
+    ViewModel* create(const std::string& modelClass, CreationExtras& extras) override {
+        ViewModel* viewModel = ClassLoader<ViewModel, CreationExtras&>::instance()
+                .create(modelClass, extras).release();
+        LOGW_IF(viewModel == nullptr,
+                "DefaultViewModelProviderFactory: no ViewModel registered for %s "
+                "(REGISTER_VIEWMODEL)", modelClass.c_str());
+        return viewModel;
     }
 };
-}//anonymous
+
+DefaultViewModelProviderFactory& defaultViewModelProviderFactory() {
+    static DefaultViewModelProviderFactory sDefault;
+    return sDefault;
+}
+}  // namespace
 
 ViewModelProvider::Factory& HasDefaultViewModelProviderFactory::getDefaultViewModelProviderFactory(){
-    static DefaultFactory sDefault;
-    return sDefault;
+    return defaultViewModelProviderFactory();
 }
 
 CreationExtras& HasDefaultViewModelProviderFactory::getDefaultViewModelCreationExtras(){

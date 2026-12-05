@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_MENU_ITEM_VIEW_H__
 #define __NAVIGATION_MENU_ITEM_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.internal.NavigationMenuItemView (the
 // NORMAL row of the navigation menu). CDROID substrate notes: material
 // inflates design_navigation_item.xml + design_navigation_menu_item.xml
@@ -30,7 +31,7 @@
 
 namespace cdroid{
 
-class NavigationMenuItemView:public LinearLayout,public MenuView::ItemView{
+class CDROID_PUBLIC_API NavigationMenuItemView:public LinearLayout,public MenuView::ItemView{
 private:
     static constexpr int DEFAULT_ICON_SIZE_DP = 24;  // design_navigation_icon_size
     static constexpr int ICON_PADDING_DP = 32;       // design_navigation_icon_padding

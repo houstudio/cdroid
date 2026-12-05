@@ -1,17 +1,18 @@
 #ifndef __BORING_LAYOUT_H__
 #define __BORING_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <text/layout.h>
+#include <text/String.h>
 #include <text/textpaint.h>
 #include <string>
 namespace cdroid{
-class BoringLayout :public Layout {//TextUtils.EllipsizeCallback {
+class CDROID_PUBLIC_API BoringLayout :public Layout {//TextUtils.EllipsizeCallback {
 private:
-    std::string/*String*/ mDirect;
-    Paint mPaint;
+    String* mDirect = nullptr;   // Java reference (AOSP: private String mDirect)
     bool mUseFallbackLineSpacing;
 
     int mBottom, mDesc;// for Direct
-    int mTopPadding, mBottomPadding;
+    int mTopPadding = 0, mBottomPadding = 0;
     int mEllipsizedWidth, mEllipsizedStart, mEllipsizedCount;
     float mMax;
     RectF mDrawingBounds;

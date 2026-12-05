@@ -18,7 +18,7 @@
             android:layout_width="45dp"
             android:layout_height="45dp"
             android:scaleType="centerInside"
-            fresco:placeholderImage="@mipmap/placeholder_disk_300"
+            fresco:placeholderImage="@drawable/placeholder_disk_300"
             fresco:actualImageScaleType="centerInside" />
 
 
@@ -59,7 +59,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical"
-                android:src="@mipmap/local_fb_icn_ok"
+                android:src="@drawable/local_fb_icn_ok"
                 android:layout_marginRight="3dp"
                 android:visibility="gone" />
 

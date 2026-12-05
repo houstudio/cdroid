@@ -17,12 +17,18 @@
  *********************************************************************************/
 #ifndef __EDITOR_H__
 #define __EDITOR_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <core/rect.h>
 #include <text/paint.h>
 #include <view/actionmode.h>
 #include <widget/textview.h>
+#include <widget/popupwindow.h>   /* unblocks the shared-tree build: the
+                                     error-popup pass SUBCLASSES PopupWindow
+                                     (Editor::ErrorPopup) — a forward
+                                     declaration cannot back a base class;
+                                     compile fix only, not part of that knife */
 #include <text/method/keylistener.h>
 namespace cdroid {
 class Path;
@@ -45,7 +51,9 @@ class Path;
  * key editing. Deferred: drag handles, floating action mode, suggestions /
  * spell-check, undo/redo, magnifier, text classification.
  */
-class Editor {
+class UnderlineSpan;
+
+class CDROID_PUBLIC_API Editor {
 protected:
     friend class TextView;
     class CursorController;
@@ -64,6 +72,12 @@ private:
     SpanController* mSpanController = nullptr;// owned; attached as a borrowed NoCopySpan span
     InputContentType* mInputContentType =nullptr;
     ActionMode* mTextActionMode=nullptr;
+    /* android-36 Editor.java:394-396 — the app-supplied callbacks the
+     * TextActionModeCallback consults (selection vs insertion by
+     * mHasSelection). EventSet identity: the stored copy compares equal to
+     * the caller's original. */
+    ActionMode::Callback mCustomSelectionActionModeCallback;
+    ActionMode::Callback mCustomInsertionActionModeCallback;
     Runnable mBlink;
     bool mBlinkCancelled = false;
     bool mCursorVisible = true;
@@ -77,6 +91,11 @@ private:
     bool mTextIsSelectable= false;
     bool mInsertionControllerEnabled = false;
     bool mSelectionControllerEnabled = false;
+    /* android-36 Editor.java:334 / :440 — the release after a long press (or a
+     * filtered-out event) must not be read as a tap, and an insertion action
+     * mode started from the empty-space long press waits for that release. */
+    bool mDiscardNextActionUp = false;
+    bool mIsInsertionActionModeStartPending = false;
     bool mShowSoftInputOnFocus = true;
     bool mPreserveSelection;
     bool mRestartActionModeOnNextRefresh;
@@ -91,6 +110,25 @@ private:
     int64_t mLastUpTime = 0;
     float mLastUpX = -1.f;
     float mLastUpY = -1.f;
+    /* Inline composing region (InputConnection.setComposingText): [start,end)
+     * into the Editable, -1 = none. The span underlines the region; it is
+     * OWNED by the Editable (never NoCopySpan) so removeSpan frees it - the
+     * raw pointer is never dereferenced after removal. */
+    int mComposingStart = -1;
+    int mComposingEnd = -1;
+    UnderlineSpan* mComposingSpan = nullptr;
+
+    /* AOSP Editor error machinery (Editor.java:353-355, :854 setError,
+     * :825 showError). mError is OWNED here (Java GC; the port takes the
+     * stringOrSpannedString result over, deleting the previous on replace).
+     * mErrorWasChanged: set on every setError, reset in TextView's
+     * sendBeforeTextChanged (resetErrorChangedFlag) — key events that
+     * change the text take the error down (hideErrorIfUnchanged). */
+    CharSequence* mError = nullptr;         // owned
+    class ErrorPopup;                       // PopupWindow subclass (below)
+    ErrorPopup* mErrorPopup = nullptr;      // owned
+    bool mErrorWasChanged = false;
+    bool mShowErrorAfterAttach = false;
 private:
     Spannable* editable() const;
     int insertPosition();
@@ -140,6 +178,20 @@ public:
     void onFocusChanged(bool focused, int direction, Rect* previouslyFocusedRect);
     void onWindowFocusChanged(bool hasWindowFocus);
 
+    /* AOSP Editor error machinery (Editor.java:825-966): the inline
+     * error popup TextView.setError drives. */
+    void setError(CharSequence* error, Drawable* icon);
+    void setFrame();                 // TextView.setFrame repositions the popup
+    CharSequence* getError() const { return mError; }
+private:
+    void showError();                // Editor.java:825
+    void hideError();                // Editor.java:877
+    void setErrorIcon(Drawable* icon);   // Editor.java:876
+    void chooseSize(PopupWindow& pop, CharSequence& text, TextView& tv);  // :1131
+    int getErrorX();                 // :904
+    int getErrorY();                 // :927
+
+public:
     void makeBlink();
     void suspendBlink();
     void resumeBlink();
@@ -150,6 +202,7 @@ public:
     void invalidateCursor();
     void invalidateTextDisplayList();
     void sendUpdateSelection();   // Android: InputMethodManager.updateSelection (IME — deferred)
+    void forgetUndoRedo();       // Android: Editor.forgetUndoRedo (undo/redo stack — deferred, empty)
     bool hasInsertionController() const{
         return mInsertionControllerEnabled;
     }
@@ -165,6 +218,16 @@ public:
     bool onTouchEvent(MotionEvent& event);
     void onTouchUpEvent(MotionEvent& event);
     int  commitText(const std::wstring& text);
+    /* InputConnection.setComposingText equivalent: the composing region
+     * (underlined via UnderlineSpan + SPAN_COMPOSING) follows the keystrokes;
+     * a region that doesn't exist yet starts at the caret/selection. Empty
+     * text collapses the region (AOSP: backspacing the last composing char
+     * removes it from the field) and finalizes. */
+    void setComposingText(const std::wstring& text);
+    /* InputConnection.finishComposingText: the region's text stays as normal
+     * text; the underline span and the bookkeeping go away. */
+    void finishComposingText();
+    bool hasComposingRegion() const { return mComposingStart >= 0; }
     bool selectCurrentWord();
     bool performLongClick(bool handled);
 
@@ -177,18 +240,21 @@ public:
     void stopTextActionModeWithPreservingSelection();
     void onDraw(Canvas& canvas, Layout* layout, Path* highlight, Paint& highlightPaint,int cursorOffsetVertical);
 };
-class Editor::InputContentType {
+class CDROID_PUBLIC_API Editor::InputContentType {
 public:
     int imeOptions = 0;//EditorInfo.IME_NULL;
     std::string privateImeOptions;
     CharSequence* imeActionLabel;
     int imeActionId;
-    //Bundle extras;
+    // android-36 Editor.InputContentType.extras — the EditorInfo extras
+    // bundle; lazily created by TextView.getInputExtras(true) /
+    // setInputExtras (owned here).
+    Bundle* extras = nullptr;
     TextView::OnEditorActionListener onEditorActionListener;
     bool enterDown;
     LocaleList imeHintLocales;   // empty list = Java null (no hint)
 };
-class Editor::CursorController {
+class CDROID_PUBLIC_API Editor::CursorController {
 public:
     virtual ~CursorController() = default;
     virtual void show() {}
@@ -196,7 +262,7 @@ public:
     virtual void updatePosition(int x, int y) {}
     virtual bool isActive() const { return false; }
 };
-class Editor::InsertionPointCursorController:public CursorController{
+class CDROID_PUBLIC_API Editor::InsertionPointCursorController:public CursorController{
 private:
     bool mIsDraggingCursor;
     bool mIsTouchSnappedToHandleDuringDrag;
@@ -213,12 +279,32 @@ public:
     void hide();
     void onTouchModeChanged(bool isInTouchMode);
 };
-class Editor::TextViewPositionListener {
+class CDROID_PUBLIC_API Editor::TextViewPositionListener {
 public:
     virtual ~TextViewPositionListener() = default;
     virtual void updatePosition(int xInWindow, int yInWindow,
                                 int oldXInWindow, int oldYInWindow,
                                 bool preX, bool preY) = 0;
+};
+
+/* AOSP Editor.ErrorPopup (Editor.java:7418): the error balloon — a
+ * PopupWindow whose background flips between the below/above variants as
+ * fixDirection reports which side of the anchor it landed on. The theme
+ * attrs (errorMessageBackground / errorMessageAboveBackground) are private
+ * framework attrs (absent from the SDK's public table), so the port
+ * resolves them by NAME through Resources.getIdentifier — the runtime id
+ * the pak actually carries — instead of pinning styleable ids. */
+class CDROID_PUBLIC_API Editor::ErrorPopup : public PopupWindow {
+private:
+    bool mAbove = false;
+    TextView* mView;
+    int mPopupInlineErrorBackgroundId = 0;
+    int mPopupInlineErrorAboveBackgroundId = 0;
+public:
+    ErrorPopup(TextView* v, int width, int height);
+    void fixDirection(bool above);   // Editor.java:7435
+private:
+    int getResourceId(int currentId, const char* attrName);   // by-name resolve
 };
 
 }  // namespace cdroid

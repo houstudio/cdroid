@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CALENDAR_UTILS_H__
 #define __CALENDAR_UTILS_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 
 namespace cdroid{
@@ -26,7 +27,7 @@ namespace cdroid{
 // gmtime_r/timegm based implementation. All wide overloads use int64_t
 // because Android `long` is 64-bit and CDROID targets 32-bit ARM where
 // `long` is 32-bit.
-class CalendarUtils {
+class CDROID_PUBLIC_API CalendarUtils {
 public:
     static bool isGregorianLeapYear(int gregorianYear) {
         return ((gregorianYear % 4) == 0)

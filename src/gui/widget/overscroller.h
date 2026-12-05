@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __OVER_SCROLLER_H__
 #define __OVER_SCROLLER_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <animation/interpolators.h>
 #include <math.h>
 namespace cdroid{
 
-class OverScroller{
+class CDROID_PUBLIC_API OverScroller{
 private:
     static constexpr int DEFAULT_DURATION = 250;
     static constexpr int SCROLL_MODE = 0;
@@ -66,7 +67,7 @@ public:
     double getSplineFlingDistance(int velocity)const;
 };
 
-class OverScroller::SplineOverScroller{
+class CDROID_PUBLIC_API OverScroller::SplineOverScroller{
 private://constexprs  
     // Constant gravity value, used in the deceleration phase.
     static constexpr float GRAVITY = 2000.0f;

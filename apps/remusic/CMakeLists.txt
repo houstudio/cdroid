@@ -15,46 +15,32 @@ include_directories(
     ${CMAKE_BINARY_DIR}/include/porting
 )
 
-# Real audio backend: FFmpeg decode + RtAudio output from the vcpkg triplet
-# the CURRENT toolchain uses (VCPKG_TARGET_TRIPLET), falling back to probing
-# every installed triplet. Absent everywhere -> wall-clock driver (silent).
+# Real audio backend: FFmpeg decode + RtAudio output, resolved through the
+# toolchain's standard search paths (pkg-config + RtAudio's CMake config) —
+# blind to where the prefix lives. Absent everywhere -> wall-clock driver.
 # Board bring-up: vcpkg install ffmpeg "rtaudio[alsa]" --triplet <board>.
-set(_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
-if(NOT _VCPKG_ROOT AND DEFINED ENV{VCPKG_INSTALLATION_ROOT})
-    set(_VCPKG_ROOT "$ENV{VCPKG_INSTALLATION_ROOT}")
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(REMUSIC_FFMPEG QUIET libavcodec libavformat libavutil libswresample)
 endif()
-if(NOT _VCPKG_ROOT AND EXISTS "/home/houzh/vcpkg/installed")
-    set(_VCPKG_ROOT "/home/houzh/vcpkg")
-endif()
-set(_CAND_TRIPLETS "")
-if(DEFINED ENV{VCPKG_TARGET_TRIPLET})
-    list(APPEND _CAND_TRIPLETS "$ENV{VCPKG_TARGET_TRIPLET}")
-endif()
-if(_VCPKG_ROOT AND EXISTS "${_VCPKG_ROOT}/installed")
-    file(GLOB _INSTALLED_TRIPLETS RELATIVE "${_VCPKG_ROOT}/installed" "${_VCPKG_ROOT}/installed/*-linux*")
-    list(APPEND _CAND_TRIPLETS ${_INSTALLED_TRIPLETS})
-endif()
-foreach(_t ${_CAND_TRIPLETS})
-    if(NOT REMUSIC_FFMPEG AND _VCPKG_ROOT
-            AND EXISTS "${_VCPKG_ROOT}/installed/${_t}/include/libavcodec/avcodec.h"
-            AND EXISTS "${_VCPKG_ROOT}/installed/${_t}/include/rtaudio")
-        set(_VCPKG_TRIPLET "${_VCPKG_ROOT}/installed/${_t}")
-        set(REMUSIC_FFMPEG ON)
-        set(REMUSIC_TRIPLET_USED "${_t}")
-    endif()
-endforeach()
-if(REMUSIC_FFMPEG)
-    message(STATUS "remusic: real audio backend ON (triplet ${REMUSIC_TRIPLET_USED})")
+find_package(RtAudio CONFIG QUIET)
+if(REMUSIC_FFMPEG_FOUND AND RtAudio_FOUND)
+    set(REMUSIC_FFMPEG ON)
+    message(STATUS "remusic: real audio backend ON")
+    include_directories(${REMUSIC_FFMPEG_INCLUDE_DIRS})
+    link_directories(${REMUSIC_FFMPEG_LIBRARY_DIRS})
 endif()
 
-# Online radio (radio-browser.info, key-free): libcurl fetch + JsonCpp parse.
-# Plain file probe + raw link (find_package CONFIG needs the vcpkg toolchain
-# in scope; the ffmpeg block above already set _VCPKG_TRIPLET + include/link dirs).
-if(_VCPKG_TRIPLET
-        AND EXISTS "${_VCPKG_TRIPLET}/include/curl/curl.h"
-        AND EXISTS "${_VCPKG_TRIPLET}/include/json/json.h")
+# Online radio (radio-browser.info, key-free): libcurl fetch + JsonCpp parse,
+# same standard-path resolution.
+if(PkgConfig_FOUND)
+    pkg_check_modules(REMUSIC_ONLINE QUIET libcurl jsoncpp)
+endif()
+if(REMUSIC_ONLINE_FOUND)
     set(REMUSIC_ONLINE ON)
     message(STATUS "remusic: online radio ON (curl+jsoncpp)")
+    include_directories(${REMUSIC_ONLINE_INCLUDE_DIRS})
+    link_directories(${REMUSIC_ONLINE_LIBRARY_DIRS})
 endif()
 
 set(REMUSIC_SRCS
@@ -75,7 +61,7 @@ set(REMUSIC_SRCS
     src/localsearchactivity.cc
     src/themestore.cc
     src/converpinyin.cc
-    src/downloadmanager.cc
+    src/downloadmanager.cc   # body is REMUSIC_ONLINE-guarded; compiles empty when OFF
     src/sidebar.cc
     src/sildingfinish.cc
 )
@@ -93,20 +79,17 @@ if(REMUSIC_FFMPEG)
     if(REMUSIC_WALLCLOCK_ONLY)
         add_definitions(-DREMUSIC_WALLCLOCK_ONLY)
     endif()
-    include_directories(${_VCPKG_TRIPLET}/include)
-    # debug/ first (matches the Debug flavor of the framework libs); release
-    # lib/ backs the ports that ship no debug build naming (-lcurl etc.).
-    link_directories(${_VCPKG_TRIPLET}/debug/lib ${_VCPKG_TRIPLET}/lib)
+    # include/link dirs come from the pkg_check_modules results above
 endif()
 
 add_executable(remusic ${REMUSIC_SRCS})
 if(REMUSIC_FFMPEG)
-    target_link_libraries(remusic PRIVATE cdroid avformat avcodec avutil swresample rtaudio)
+    target_link_libraries(remusic PRIVATE cdroid ${REMUSIC_FFMPEG_LIBRARIES} RtAudio::rtaudio)
 else()
     target_link_libraries(remusic PRIVATE cdroid)
 endif()
 if(REMUSIC_ONLINE)
-    target_link_libraries(remusic PRIVATE curl jsoncpp)
+    target_link_libraries(remusic PRIVATE ${REMUSIC_ONLINE_LIBRARIES})
 endif()
 
 CreatePAK(remusic ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/remusic.pak ${PROJECT_SOURCE_DIR}/R.h)

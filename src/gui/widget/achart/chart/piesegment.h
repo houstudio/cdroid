@@ -15,12 +15,13 @@
  */
 #ifndef __ACHART_PIE_SEGMENT_H__
 #define __ACHART_PIE_SEGMENT_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 namespace cdroid{
 /**
  * Holds An PieChart Segment
  */
-class PieSegment{
+class CDROID_PUBLIC_API PieSegment{
 private:
     float mStartAngle;
     float mEndAngle;

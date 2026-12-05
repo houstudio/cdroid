@@ -64,6 +64,17 @@ bool anyValuesEqual(const nonstd::any& a, const nonstd::any& b) {
         const std::vector<float>* y = nonstd::any_cast<std::vector<float>>(&b);
         return x->size() == y->size() && std::equal(x->begin(), x->end(), y->begin());
     }
+    if (t == typeid(Cairo::Matrix)) {
+        // android Matrix.equals compares the six floats.
+        const Cairo::Matrix& x = nonstd::any_cast<Cairo::Matrix>(a);
+        const Cairo::Matrix& y = nonstd::any_cast<Cairo::Matrix>(b);
+        return x.xx == y.xx && x.xy == y.xy && x.yx == y.yx && x.yy == y.yy
+            && x.x0 == y.x0 && x.y0 == y.y0;
+    }
+    if (t == typeid(Drawable*)) {
+        // android Drawable does not override equals — reference equality.
+        return nonstd::any_cast<Drawable*>(a) == nonstd::any_cast<Drawable*>(b);
+    }
     // Unknown held type: conservative — treat as not equal (matches android's
     // Object#equals falling back to reference equality for uncatalogued types).
     return false;
@@ -89,7 +100,8 @@ std::string anyToString(const nonstd::any& a) {
 
 } // anonymous namespace
 
-TransitionValues::TransitionValues(View* v) : view(v) {
+TransitionValues::TransitionValues(View* v)
+    : view(v), viewAlive(v ? v->getAliveFlag() : std::weak_ptr<bool>()) {
 }
 
 bool TransitionValues::equals(const TransitionValues& other) const {

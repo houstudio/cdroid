@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PATH_H__
 #define __CDROID_PATH_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <cairomm/context.h>
 #include <cairomm/matrix.h>   // Cairo::Matrix for transform()
@@ -24,7 +25,7 @@
 #include <vector>
 namespace cdroid{
 
-class Path{
+class CDROID_PUBLIC_API Path{
 private:
     Cairo::RefPtr<Cairo::Context>mCTX;     
 public:
@@ -61,7 +62,7 @@ public:
     void close();
     void addPath(const Path&);
     void addPath(const Path&path,double dx,double dy);
-    void computeBounds(RectF&, bool include_stroke);
+    void computeBounds(RectF&, bool exact);   // android.graphics.Path#computeBounds - control-point bounds
     bool isConvex()const;
     void approximate(std::vector<float>&,float acceptableError);
     // android.graphics.Path#transform — apply a matrix to this path's points (in place / into dst).

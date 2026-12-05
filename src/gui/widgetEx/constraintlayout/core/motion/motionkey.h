@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <unordered_map>
@@ -38,7 +39,7 @@ namespace cdroid {
 
 class SplineSet; // forward — addValues populates SplineSets (spline-set system ported later)
 
-class MotionKey {
+class CDROID_PUBLIC_API MotionKey {
   public:
     static constexpr int UNSET = -1;
 

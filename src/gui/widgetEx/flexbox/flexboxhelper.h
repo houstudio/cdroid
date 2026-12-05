@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __FLEX_HELPER_H__
 #define __FLEX_HELPER_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widgetEx/flexbox/flexline.h>
 namespace cdroid{
 class FlexItem;
 class FlexContainer;
 class CompoundButton;
-class FlexboxHelper {
+class CDROID_PUBLIC_API FlexboxHelper {
 private:
     static constexpr int NO_POSITION = -1;
     static constexpr int INITIAL_CAPACITY = 10;

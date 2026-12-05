@@ -1,5 +1,6 @@
 #ifndef __SAVEDSTATE_SAVEDSTATE_H__
 #define __SAVEDSTATE_SAVEDSTATE_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.savedstate.SavedState. A key-value container backed by
  * nonstd::any (core/any.h) supporting primitive types and nested SavedState.
@@ -14,7 +15,7 @@
 namespace cdroid{
 namespace savedstate{
 
-class SavedState{
+class CDROID_PUBLIC_API SavedState{
 public:
     SavedState() = default;
 

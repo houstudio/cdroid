@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/timezone.h>
 #include <core/islamiccalendar.h>
 #include <core/calendarutils.h>
 
@@ -100,13 +101,13 @@ void IslamicCalendar::computeTime() {
               + (isSet(SECOND) ? internalGet(SECOND) : 0);
     timeOfDay = timeOfDay * 1000 + (isSet(MILLISECOND) ? internalGet(MILLISECOND) : 0);
 
-    int64_t zoneMillis = static_cast<int64_t>(getTimeZone()) * ONE_SECOND;
+    int64_t zoneMillis = getTimeZone().getRawOffset();
     mTime = (static_cast<int64_t>(jd) - EPOCH_JULIAN_DAY) * ONE_DAY + timeOfDay - zoneMillis;
     isTimeSet = true;
 }
 
 void IslamicCalendar::computeFields() {
-    int64_t zoneMillis = static_cast<int64_t>(getTimeZone()) * ONE_SECOND;
+    int64_t zoneMillis = getTimeZone().getRawOffset();
     int64_t localMillis = getTime() + zoneMillis;
     int64_t days = cdroid::CalendarUtils::floorDivide(localMillis, ONE_DAY);
     int jd = static_cast<int>(days) + EPOCH_JULIAN_DAY;

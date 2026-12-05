@@ -32,6 +32,7 @@ void AdapterView::initAdapterView(){
     mOldSelectedPosition = INVALID_POSITION;
     mOldSelectedRowId = INVALID_ROW_ID;
     mSelectedRowId=INVALID_ROW_ID;
+    mNextSelectedRowId = INVALID_ROW_ID;
     mDesiredFocusableState = FOCUSABLE_AUTO;
     mOnItemSelectedListener ={};
     mNeedSync = false;
@@ -71,7 +72,19 @@ AdapterView::AdapterView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 }
 
 AdapterView::~AdapterView(){
+    /* NO unregister-forward at destruction (amends 28ad8dc8d): the forward
+     * rides mAdapter into the host's DATA adapter, and teardown orderings
+     * where the host freed that adapter first fault here (printerdemo
+     * fragment churn, 2026-09-28 sweep SIGSEGV). The stale-copy hazard
+     * the forward was plugging is covered by the observer's alive guard
+     * (registerAdapterObserver): a copy left in a still-live adapter
+     * fires as a no-op after this view's death instead of dereferencing
+     * it. setAdapter-time swaps still unregister while provably alive. */
     if (mSelectionNotifierAlive) *mSelectionNotifierAlive = false;  // belt
+    if (mInstanceState != nullptr && mInstanceState != &AbsSavedState::EMPTY_STATE) {
+        delete mInstanceState;   // AOSP: GC reclaims the saved state (seam)
+    }
+    mInstanceState = nullptr;
     //delete mAdapter;
     //adapter maybe shared by morethan one adapterview,we consider
     //it's good idea to freed by the owner who created it
@@ -269,6 +282,10 @@ int AdapterView::lookForSelectablePosition(int position, bool lookDown){
 }
 
 int AdapterView::getPositionForView(View* view){
+    // Port-side null guard: AOSP's try/NPE-on-null translation — the walk
+    // would deref the null; return the not-found sentinel instead (the
+    // "made it up to the window without finding this view" arm).
+    if (view == nullptr) return INVALID_POSITION;
     const int childCount = getChildCount();
     View* listItem = view;
     View* v;
@@ -433,7 +450,7 @@ void AdapterView::updateEmptyStatus(bool empty) {
 
 void AdapterView::doSectionNotify(){
     mPendingSelectionNotifier = nullptr;
-    ViewGroup*root=getRootView();
+    ViewGroup* root = getRootView();
     if(mDataChanged && root && root->isLayoutRequested()){
         if(getAdapter()) {
             auto alive = mSelectionNotifierAlive;
@@ -577,12 +594,26 @@ bool AdapterView::isScrollableForAccessibility() {
 }
 
 bool AdapterView::performItemClick(View& view, int position, long id){
-    view.sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_CLICKED);
+    /* AOSP AdapterView.java:326-341: the click listener runs first (its side
+     * effects may destroy the view — a dropdown row dies with its popup; the
+     * alive flag keeps the follow-up event a no-op instead of a dangling
+     * call, GC seam), then TYPE_VIEW_CLICKED is sent for ANY non-null view —
+     * the a11y notify is NOT gated on a listener being installed (the port's
+     * View& face cannot express the null case; a reference is always sent). */
+    std::weak_ptr<bool> alive;
     if (mOnItemClickListener != nullptr) {
+        alive = view.getAliveFlag();
         playSoundEffect(SoundEffectConstants::CLICK);
         mOnItemClickListener(*this,view, position, id);
+        auto flag = alive.lock();
+        if (flag && *flag) {
+            view.sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_CLICKED);
+        }
         return true;
     }
+    /* No listener ran — the view is untouched (no destruction window), the
+     * a11y event still goes out for it (AOSP: view != null). */
+    view.sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_CLICKED);
     return false;
 }
 
@@ -617,57 +648,68 @@ AdapterView::AdapterContextMenuInfo::AdapterContextMenuInfo(View* view, int pos,
     targetView(view),position(pos),id(_id){
 }
 
-AdapterDataSetObserver::AdapterDataSetObserver(AdapterView*lv){
-    mAdapterView = lv;
+void AdapterView::registerAdapterObserver(Adapter* adapter) {
+    mDataSetObserver = DataSetObserver();
+    /* Death-guard the copies we hand out (same alive-flag pattern as the
+     * selection notifier below and ListPopupWindow's observer): the
+     * EventSet copy outlives this view inside the adapter, and teardown
+     * orderings where the host frees the data adapter first would fault
+     * any dtor-time unregister-forward — so teardown forwards nothing,
+     * and a stale copy fires as a no-op instead of dereferencing this. */
+    auto alive = mSelectionNotifierAlive;
+    mDataSetObserver.onChanged     = [alive, this]{ if(!*alive) return; onAdapterDataChanged(); };
+    mDataSetObserver.onInvalidated = [alive, this]{ if(!*alive) return; onAdapterDataInvalidated(); };
+    if (adapter != nullptr) adapter->registerDataSetObserver(mDataSetObserver);
 }
 
-AdapterView* AdapterDataSetObserver::getAdapterView()const{
-    return mAdapterView;
+void AdapterView::unregisterAdapterObserver() {
+    if (mAdapter != nullptr && mDataSetObserver)
+        mAdapter->unregisterDataSetObserver(mDataSetObserver);
+    mDataSetObserver = DataSetObserver();
 }
 
-void AdapterDataSetObserver::onChanged() {
-    AdapterView* adv = mAdapterView;
-    adv->mDataChanged = true;
-    adv->mOldItemCount= adv->mItemCount;
-    adv->mItemCount   = adv->getAdapter()->getCount();
+void AdapterView::onAdapterDataChanged() {
+    mDataChanged = true;
+    mOldItemCount= mItemCount;
+    mItemCount   = getAdapter()->getCount();
     // Detect the case where a cursor that was previously invalidated has
     // been repopulated with new data.
-    if (adv->getAdapter()->hasStableIds() //&& mInstanceState != null
-          && adv->mOldItemCount == 0 && adv->mItemCount > 0) {
-         adv->onRestoreInstanceState(adv->mInstanceState);
-         //mInstanceState = null;
+    if (getAdapter()->hasStableIds() && mInstanceState != nullptr
+          && mOldItemCount == 0 && mItemCount > 0) {
+         onRestoreInstanceState(*mInstanceState);
+         /* AOSP: mInstanceState = null. The no-state override returns the
+          * STATIC AbsSavedState::EMPTY_STATE — never delete that. */
+         if (mInstanceState != &AbsSavedState::EMPTY_STATE) delete mInstanceState;
+         mInstanceState = nullptr;
     } else {
-         adv->rememberSyncState();
+         rememberSyncState();
     }
-    adv->checkFocus();
-    adv->requestLayout();
+    checkFocus();
+    requestLayout();
 }
 
-void AdapterDataSetObserver::onInvalidated() {
-    AdapterView* adv = mAdapterView;
-    adv->mDataChanged = true;
+void AdapterView::onAdapterDataInvalidated() {
+    mDataChanged = true;
 
-    if (adv->getAdapter()->hasStableIds()) {
+    if (getAdapter()->hasStableIds()) {
         // Remember the current state for the case where our hosting activity is being
         // stopped and later restarted
-        //mInstanceState = AdapterView.this.onSaveInstanceState();
-        //adv->mInstanceState = adv->onSaveInstanceState();
+        if (mInstanceState != nullptr && mInstanceState != &AbsSavedState::EMPTY_STATE) {
+            delete mInstanceState;   // EMPTY_STATE is a static - never freed
+        }
+        mInstanceState = onSaveInstanceState();
     }
     // Data is invalid so we should reset our state
-    adv->mOldItemCount = adv->mItemCount;
-    adv->mItemCount = 0;
-    adv->mSelectedPosition = AdapterView::INVALID_POSITION;
-    adv->mSelectedRowId    = AdapterView::INVALID_ROW_ID;
-    adv->mNextSelectedPosition = AdapterView::INVALID_POSITION;
-    adv->mNextSelectedRowId    = AdapterView::INVALID_ROW_ID;
-    adv->mNeedSync = false;
+    mOldItemCount = mItemCount;
+    mItemCount = 0;
+    mSelectedPosition = AdapterView::INVALID_POSITION;
+    mSelectedRowId    = AdapterView::INVALID_ROW_ID;
+    mNextSelectedPosition = AdapterView::INVALID_POSITION;
+    mNextSelectedRowId    = AdapterView::INVALID_ROW_ID;
+    mNeedSync = false;
 
-    adv->checkFocus();
-    adv->requestLayout();
-}
-
-void AdapterDataSetObserver::clearSavedState() {
-     //mInstanceState = null;
+    checkFocus();
+    requestLayout();
 }
 
 }//namespace

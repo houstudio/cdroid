@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "more" ellipsis for the spinner's closed row: three dots following
+     the selected label (the classic spinner affordance pair: "... " then the
+     chevron on the far right). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="4dp"
+    android:viewportWidth="16"
+    android:viewportHeight="4">
+    <path
+        android:fillColor="#9AA4B2"
+        android:pathData="M0,0 h4 v4 h-4 z M6,0 h4 v4 h-4 z M12,0 h4 v4 h-4 z" />
+</vector>

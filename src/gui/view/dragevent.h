@@ -1,11 +1,12 @@
 #ifndef __DRAGEVENT_H__
 #define __DRAGEVENT_H__
+#include <core/cdroidefs.h>
 
 namespace cdroid{
 class ClipData;
 class ClipDescription;
 class View;
-class DragEvent{
+class CDROID_PUBLIC_API DragEvent{
 private:
     static constexpr bool TRACK_RECYCLED_LOCATION = false;
 protected:

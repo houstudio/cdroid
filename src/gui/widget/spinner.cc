@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/spinner.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/contextthemewrapper.h>
 #include <widget/listview.h>
@@ -69,24 +71,42 @@ bool Spinner::SpinnerForwardingListener::onForwardingStarted(){
 Spinner::Spinner(Context*ctx)
     :Spinner(ctx,nullptr){}
 
+Spinner::Spinner(Context*ctx,int mode)
+    :Spinner(ctx,nullptr,R::attr::spinnerStyle,0,mode,nullptr){}
+
 Spinner::Spinner(Context*ctx,const AttributeSet* atts):Spinner(ctx,atts,R::attr::spinnerStyle){}
 
-Spinner::Spinner(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
+Spinner::Spinner(Context*ctx,const AttributeSet* attrs,int defStyleAttr)
+  :Spinner(ctx,attrs,defStyleAttr,0,MODE_THEME,nullptr){}
+
+Spinner::Spinner(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int mode)
+  :Spinner(ctx,attrs,defStyleAttr,0,mode,nullptr){}
+
+Spinner::Spinner(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes,
+        int mode,Context* popupTheme)
   :AbsSpinner(ctx,pAttrs, defStyleAttr){
     mTempAdapter = nullptr;
     mForwardingListener = nullptr;
     // Phase 2: TypedArray (binary AXML typed resolution). ta=null → text XML fallback.
-    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::Spinner, defStyleAttr);
+    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::Spinner, defStyleAttr, defStyleRes);
 
 
 mGravity = ta->getInt(R::styleable::Spinner_gravity,Gravity::CENTER);
 mDisableChildrenWhenDisabled = ta->getBoolean(R::styleable::Spinner_disableChildrenWhenDisabled, false);
-const int mode = ta->getInt(R::styleable::Spinner_spinnerMode,MODE_DIALOG);
+/* AOSP master ctor: an explicit mode (anything but MODE_THEME) wins over the
+   style's spinnerMode; MODE_THEME resolves from the style (Spinner.java:216-219). */
+if (mode == MODE_THEME) {
+    mode = ta->getInt(R::styleable::Spinner_spinnerMode, MODE_DIALOG);
+}
 
 // AOSP Spinner: android:popupTheme wraps the popup context so the dropdown
 // inflates with a different theme. The wrapper is owned by this Spinner.
+// The ctor's popupTheme param (a themed Context for AOSP's Theme) wins.
 const int popupThemeResId = ta->getResourceId(R::styleable::Spinner_popupTheme, 0);
-if (popupThemeResId != 0) {
+if (popupTheme != nullptr) {
+    mPopupContext = popupTheme;
+    mOwnsPopupContext = false;
+} else if (popupThemeResId != 0) {
     mPopupContext = new ContextThemeWrapper(ctx, popupThemeResId);
     mOwnsPopupContext = true;
 } else {
@@ -98,7 +118,7 @@ DropdownPopup* popup;
 switch(mode){
 case MODE_DIALOG:
      mPopup = new DialogPopup(this);
-     mPopup->setPromptText(ta->getString(R::styleable::Spinner_prompt));
+     mPopup->setPromptText(ta->getText(R::styleable::Spinner_prompt));   // u16 door
      break;
 case MODE_DROPDOWN:
      popup = new DropdownPopup(getPopupContext(),this,defStyleAttr);
@@ -107,7 +127,7 @@ case MODE_DROPDOWN:
      if(dr)popup->setListSelector(dr);
      dr = ta->getDrawable(R::styleable::Spinner_popupBackground);
      if(dr)popup->setBackgroundDrawable(dr);
-     popup->setPromptText(ta->getString(R::styleable::Spinner_prompt));
+     popup->setPromptText(ta->getText(R::styleable::Spinner_prompt));   // u16 door
      mPopup = popup;
      mForwardingListener = new SpinnerForwardingListener(this,popup);
      break;
@@ -121,7 +141,24 @@ if (mTempAdapter != nullptr) {
 
 }
 
+void Spinner::onDetachedFromWindow() {  // AOSP Spinner.java:575-581
+    AbsSpinner::onDetachedFromWindow();
+
+    if (mPopup != nullptr && mPopup->isShowing()) {
+        mPopup->dismiss();
+    }
+}
+
 Spinner::~Spinner(){
+    // The DropdownPopup owns the DropDownAdapter WRAPPER we allocate in
+    // setAdapter (a GC object in AOSP; ListPopupWindow never deletes what
+    // it is handed). Retire the popup's reference first (its dtor's
+    // observer-unregister must not forward through the freed wrapper —
+    // the contract on ListPopupWindow::retireAdapterReference), then free
+    // the wrapper with the popup.
+    Adapter* dropDownWrap = mPopup->getAdapter();
+    mPopup->retireAdapterReference();
+    delete dropDownWrap;
     delete mPopup;
     delete mForwardingListener;
     if (mOwnsPopupContext) delete mPopupContext;
@@ -160,11 +197,24 @@ int Spinner::getDropDownHorizontalOffset() {
 }
 
 void Spinner::setDropDownWidth(int pixels) {
-    if (dynamic_cast<DropdownPopup*>(mPopup)) {
+    /* AOSP Spinner.setDropDownWidth (Spinner.java:469-474) refuses when the
+       popup is NOT a DropdownPopup (dialog mode). The guard here used to test
+       the negation - it refused exactly in dropdown mode, the mode the CTS
+       round-trips, and accepted in dialog mode (inverted). */
+    if (!dynamic_cast<DropdownPopup*>(mPopup)) {
         LOGE("Cannot set dropdown width for MODE_DIALOG, ignoring");
         return;
     }
     mDropDownWidth = pixels;
+}
+
+void Spinner::setOnItemClickListener(const OnItemClickListener& listener) {
+    // AOSP Spinner.java:596-598.
+    throw std::runtime_error("setOnItemClickListener cannot be used with a spinner.");
+}
+
+void Spinner::setOnItemClickListenerInt(const OnItemClickListener& listener) {
+    AdapterView::setOnItemClickListener(listener);   // the @hide internal path (java:604-606)
 }
 
 int Spinner::getDropDownWidth()const{
@@ -179,6 +229,28 @@ void Spinner::setEnabled(bool enabled) {
             getChildAt(i)->setEnabled(enabled);
         }
     }
+}
+
+void Spinner::setPrompt(const std::u16string& prompt) {
+    // AOSP Spinner.setPrompt: stored verbatim; the dropdown/dialog reads it.
+    mPrompt = prompt;
+}
+
+void Spinner::setPrompt(const std::string& prompt) {
+    mPrompt = TextUtils::utf8_utf16(prompt);   // boundary conversion
+}
+
+std::u16string Spinner::getPromptU16() const {
+    return mPrompt;
+}
+
+std::string Spinner::getPrompt() const {
+    return TextUtils::utf16_utf8(mPrompt);   // boundary conversion
+}
+
+void Spinner::setPromptId(int promptId) {
+    // AOSP setPromptId: prompt = context.getText(promptId).
+    mPrompt = mContext->getText(promptId);   // u16 door
 }
 
 void Spinner::setGravity(int gravity) {
@@ -269,8 +341,7 @@ void Spinner::layout(int delta, bool animate){
     setNextSelectedPositionInt(mSelectedPosition);
 }
 
-namespace{
-    class DropDownAdapter:public Adapter {
+class Spinner::DropDownAdapter:public Adapter {
     private:
         SpinnerAdapter* mAdapter;
     public:
@@ -302,13 +373,13 @@ namespace{
             return (mAdapter != nullptr) && mAdapter->hasStableIds();
         }
 
-        void registerDataSetObserver(DataSetObserver* observer) override{
+        void registerDataSetObserver(const DataSetObserver& observer) override{
             if (mAdapter != nullptr) {
                 mAdapter->registerDataSetObserver(observer);
             }
         }
 
-        void unregisterDataSetObserver(DataSetObserver* observer) override{
+        void unregisterDataSetObserver(const DataSetObserver& observer) override{
             if (mAdapter != nullptr) {
                 mAdapter->unregisterDataSetObserver(observer);
             }
@@ -334,7 +405,6 @@ namespace{
             return getCount() == 0;
         }
     };
-}
 
 void Spinner::setAdapter(Adapter*adapter){
     // The super constructor may call setAdapter before we're prepared.
@@ -345,7 +415,12 @@ void Spinner::setAdapter(Adapter*adapter){
     }
     AbsSpinner::setAdapter(adapter);
     mRecycler->clear();
-    mPopup->setAdapter(new DropDownAdapter(adapter,mContext));
+    // AOSP drops the old wrapper for GC on re-set; free ours (the DATA
+    // adapter stays caller-owned either way).
+    Adapter* oldWrap = mPopup->getAdapter();
+    mPopup->retireAdapterReference();
+    delete oldWrap;
+    mPopup->setAdapter(new DropDownAdapter(adapter, mContext));
 }
 
 int Spinner::getBaseline(){
@@ -504,8 +579,13 @@ bool Spinner::onTouchEvent(MotionEvent& event){
 }
 
 PointerIcon* Spinner::onResolvePointerIcon(MotionEvent& event, int pointerIndex){
-    if ((getPointerIcon() == nullptr) && isClickable() && isEnabled()) {
-         return PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_HAND);
+    // android-36 Spinner.java:943-951 — clickable + enabled + mouse hover
+    // resolves the arrow under the flag, the hand without it.
+    if ((getPointerIcon() == nullptr) && isClickable() && isEnabled()
+            && event.isFromSource(InputDevice::SOURCE_MOUSE)) {
+        const int pointerIcon = View::sEnableArrowIconOnHoverWhenClickable
+                ? PointerIcon::TYPE_ARROW : PointerIcon::TYPE_HAND;
+        return PointerIcon::getSystemIcon(getContext(), pointerIcon);
     }
     return AbsSpinner::onResolvePointerIcon(event, pointerIndex);
 }
@@ -514,7 +594,6 @@ PointerIcon* Spinner::onResolvePointerIcon(MotionEvent& event, int pointerIndex)
 Spinner::DropdownPopup::DropdownPopup(Context*context,Spinner*sp,int defStyleAttr)
   :ListPopupWindow(context,nullptr,defStyleAttr){
     mSpinner = sp;
-    mAdapter = nullptr;
     setAnchorView(mSpinner);
     setModal(true);
     setPromptPosition(POSITION_PROMPT_ABOVE);
@@ -522,7 +601,7 @@ Spinner::DropdownPopup::DropdownPopup(Context*context,Spinner*sp,int defStyleAtt
     setOnItemClickListener([this](AdapterView& parent, View& v, int position, long id) {
          mSpinner->setSelection(position);
          if (mSpinner->mOnItemClickListener != nullptr) {
-             mSpinner->performItemClick(v, position, mAdapter->getItemId(position));
+             mSpinner->performItemClick(v, position, ListPopupWindow::getAdapter()->getItemId(position));
          }
          dismiss();
     });
@@ -540,6 +619,17 @@ Spinner::DropdownPopup::DropdownPopup(Context*context,Spinner*sp,int defStyleAtt
 }
 
 Spinner::DropdownPopup::~DropdownPopup(){
+    /* NO unregister-forward here (amends a8183fec2): the forward rides the
+     * wrap into the host's DATA adapter, and real fragment teardowns reach
+     * this destructor with that adapter already freed (printerdemo's
+     * HomeFragment churn, 2026-09-28 test-machine SIGSEGV at spinner.cc's
+     * forward) — the "adapter outlives views" contract does not survive
+     * view-recreate orderings, so a teardown-time forward can always meet
+     * a dangling adapter. The leak a8183fec2 was plugging is now covered
+     * upstream: ListPopupWindow's observer copies carry the shared alive
+     * flag, so a copy left registered in a still-live adapter fires as a
+     * no-op after this popup's death instead of use-after-freeing it. */
+    retireAdapterReference();
     // The ListPopupWindow base (popup window + dropdown ListView) destructs
     // AFTER this body, and the ListView dereferences mAdapter until its tree
     // dies — deleting the wrap here was the Spinner::~Spinner 0x0 virtual
@@ -548,9 +638,9 @@ Spinner::DropdownPopup::~DropdownPopup(){
     // teardown) has completed; otherwise free them now. Teardown-time posts
     // can be dropped by a dying looper — same accepted edge as
     // DialogPopup::dismiss's owner deletion.
-    Adapter* current = mAdapter;
+    Adapter* current = ListPopupWindow::getAdapter();
     Adapter* pending = mPendingAdapterDelete;
-    mAdapter = nullptr;
+    ListPopupWindow::retireAdapterReference();
     mPendingAdapterDelete = nullptr;
     if (current == nullptr && pending == nullptr) return;
     if (isShowing()) {
@@ -568,9 +658,10 @@ void Spinner::DropdownPopup::setAdapter(Adapter* adapter){
     // the OLD wrap, so it must stay alive for that call — retire it right
     // after, immediately when no tree is up, deferred while it is (the
     // popup ListView keeps calling into a retired wrap until teardown).
-    Adapter* retired = (mAdapter != nullptr && mAdapter != adapter) ? mAdapter : nullptr;
-    mAdapter = adapter;
-    ListPopupWindow::setAdapter(adapter);
+    Adapter* retired = (ListPopupWindow::getAdapter() != nullptr
+                        && ListPopupWindow::getAdapter() != adapter)
+                       ? ListPopupWindow::getAdapter() : nullptr;
+    ListPopupWindow::setAdapter(adapter);   // stores the single-source member
     if (retired == nullptr) return;
     if (isShowing()) {
         delete mPendingAdapterDelete;
@@ -606,12 +697,16 @@ bool Spinner::DropdownPopup::isShowing(){
     return ListPopupWindow::isShowing();
 }
 
-void Spinner::DropdownPopup::setPromptText(const std::string& hintText){
+void Spinner::DropdownPopup::setPromptText(const std::u16string& hintText){
     // Hint text is ignored for dropdowns, but maintain it here.
     mHintText = hintText;
 }
 
-const std::string Spinner::DropdownPopup::getHintText(){
+void Spinner::DropdownPopup::setPromptText(const std::string& hintText){
+    mHintText = TextUtils::utf8_utf16(hintText);   // boundary conversion
+}
+
+const std::u16string Spinner::DropdownPopup::getHintTextU16(){
     return mHintText;
 }
 
@@ -632,7 +727,13 @@ void Spinner::DropdownPopup::computeContentWidth() {
 
     if (mSpinner->mDropDownWidth  == LayoutParams::WRAP_CONTENT) {
         int contentWidth =  mSpinner->measureContentWidth(mSpinner->getAdapter(), mSpinner->getBackground());
-        int contentWidthLimit = mSpinner->getContext()->getDisplayMetrics().widthPixels - mTempRect.width;
+        /* Logical screen width (the app's rotated view), not the physical
+         * DisplayMetrics width — see View::getWindowVisibleDisplayFrame. */
+        View* spinnerRoot = mSpinner->getRootView();
+        const int logicalW = (spinnerRoot && spinnerRoot->getWidth() > 0)
+                ? spinnerRoot->getWidth()
+                : mSpinner->getContext()->getDisplayMetrics().widthPixels;
+        int contentWidthLimit = logicalW - mTempRect.width;
         if (contentWidth > contentWidthLimit) {
             contentWidth = contentWidthLimit;
         }
@@ -736,13 +837,35 @@ Spinner::DialogPopup::DialogPopup(Spinner*spinner){
 }
 
 Spinner::DialogPopup::~DialogPopup(){
-    delete mListAdapter;
-    // Not dismissed (never opened, or still showing): we own the dialog —
-    // ~Dialog removes a live window itself. ~AlertDialog stays protected
-    // ("use dismiss()"), so delete through the public base dtor; virtual
-    // dispatch still runs the full ~AlertDialog chain.
-    Dialog* owner = mPopup;
-    delete owner;
+    // Contract-shaped teardown (see ~DropdownPopup): the host adapter
+    // outlives this popup, so the dialog ListView's teardown unregisters
+    // its observer THROUGH the still-live wrap cleanly — the wrap must die
+    // only AFTER the dialog. When dismiss() already POSTED the dialog's
+    // deletion, this destructor runs before that lambda: hand the wrap to
+    // the same looper order (a dropped teardown post leaks the wrap — the
+    // accepted dying-looper edge — instead of freeing it under the dialog).
+    // ~AlertDialog stays protected ("use dismiss()"); delete through the
+    // public base dtor, virtual dispatch still runs the full chain.
+    if (mPopup != nullptr) {
+        Dialog* owner = mPopup;
+        mPopup = nullptr;
+        delete owner;
+        delete mListAdapter;
+    } else if (mListAdapter != nullptr) {
+        // No dialog object held. If a dismiss already POSTED this dialog's
+        // deletion, its ListView may still touch the wrap until that post
+        // runs — defer past it. Otherwise the dialog was never shown and
+        // nothing else references the wrap: free it NOW (a teardown-time
+        // post gets dropped by the dying looper and leaked one 48B wrap per
+        // unopened dialog spinner at every page teardown).
+        if (mDialogTeardownPosted) {
+            Adapter* wrap = mListAdapter;
+            mSpinner->post([wrap] { delete wrap; });
+        } else {
+            delete mListAdapter;
+        }
+    }
+    mListAdapter = nullptr;
 }
 
 void Spinner::DialogPopup::setAdapter(Adapter*adapter){
@@ -778,7 +901,7 @@ void Spinner::DialogPopup::show(int textDirection, int textAlignment){
         onClick(dialog,which);
     };
     mPopup =AlertDialog::Builder(mSpinner->getPopupContext())
-        .setTitle(mPrompt)
+        .setTitle(TextUtils::utf16_utf8(mPrompt))   // dialog-builder utf8 face (cold, once per open)
         .setSingleChoiceItems(mListAdapter,mSpinner->getSelectedItemPosition(),onDialogClick).show();
 
     ListView* listView = mPopup->getListView();
@@ -808,6 +931,7 @@ void Spinner::DialogPopup::dismiss(){
     Dialog* owner = mPopup;
     Adapter* pendingWrap = mPendingAdapterDelete;
     mPendingAdapterDelete = nullptr;
+    mDialogTeardownPosted = true;
     mSpinner->post([owner, pendingWrap]() {
         delete owner;          // dialog dies first (its ListView stops touching mAdapter)
         delete pendingWrap;    // then the retired wrap is safe to free
@@ -819,11 +943,15 @@ bool Spinner::DialogPopup::isShowing(){
     return mPopup && mPopup->isShowing();
 }
 
-void Spinner::DialogPopup::setPromptText(const std::string& hintText){
+void Spinner::DialogPopup::setPromptText(const std::u16string& hintText){
     mPrompt = hintText;
 }
 
-const std::string Spinner::DialogPopup::getHintText(){
+void Spinner::DialogPopup::setPromptText(const std::string& hintText){
+    mPrompt = TextUtils::utf8_utf16(hintText);   // boundary conversion
+}
+
+const std::u16string Spinner::DialogPopup::getHintTextU16(){
     return mPrompt;
 }
 
@@ -855,6 +983,45 @@ void Spinner::DialogPopup::computeContentWidth(){
 }
 
 void Spinner::DialogPopup::setContentWidth(int width){
+}
+
+Spinner::SavedState::SavedState(Parcel& source)
+    : AbsSpinner::SavedState(source) {
+    showDropdown = source.readByte() != 0;
+}
+
+void Spinner::SavedState::writeToParcel(Parcel& out,int flags) {
+    AbsSpinner::SavedState::writeToParcel(out, flags);
+    out.writeByte(showDropdown ? 1 : 0);
+}
+
+Parcelable* Spinner::onSaveInstanceState(){
+    /* AOSP Spinner.onSaveInstanceState (36:909-912). */
+    SavedState* ss = new SavedState(AbsSpinner::onSaveInstanceState());
+    ss->showDropdown = (mPopup != nullptr) && mPopup->isShowing();
+    return ss;
+}
+
+void Spinner::onRestoreInstanceState(Parcelable& state){
+    /* AOSP Spinner.onRestoreInstanceState (36:916-930): re-open the dropdown
+     * after layout if it was open when the state was saved. */
+    SavedState* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {
+        AbsSpinner::onRestoreInstanceState(state);
+        return;
+    }
+    Parcelable* superState = ss->getSuperState();
+    if (superState != nullptr) AbsSpinner::onRestoreInstanceState(*superState);
+
+    if (ss->showDropdown && (mPopup != nullptr) && !mPopup->isShowing()) {
+        // AOSP posts to the ViewTreeObserver's global layout; the port
+        // schedules on the view's handler — the next traversal shows it.
+        post([this] {
+            if ((mPopup != nullptr) && !mPopup->isShowing()) {
+                mPopup->show(getTextDirection(), getTextAlignment());
+            }
+        });
+    }
 }
 
 }//endof namespace

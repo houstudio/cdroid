@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uyghur letter layout. AOSP LatinIME has no Uyghur keyboard, so this is
+     a CDROID-native layout: the 32-letter Uyghur Arabic alphabet (24
+     consonants + 8 fronted vowels) in textbook order, left-to-right on the
+     grid exactly as arabic.xml/hebrew.xml render (the framework KeyboardView
+     lays keys out in XML order without mirroring - AOSP ships its RTL
+     layouts the same way). No shift key: Arabic script has no letter case
+     (following hebrew.xml).
+     The eight vowels are the hamza-on-alef composites (ئا ئە ئى ئو ئۇ ئۆ
+     ئۈ are TWO codepoints each, U+0626 + base): they ride
+     android:keyOutputText (Keyboard::Key::text, committed whole by
+     KeyboardView::detectAndSendKey -> onText), with android:codes carrying
+     the leading hamza-alef U+0626 for the single-code consumer paths. Their
+     long-press popups carry the bare base letters (ا ە ى و ۇ ۆ ۈ) for
+     word-medial/final positions where Uyghur orthography drops the hamza.
+     Loanword consonants ride popups on their native counterparts
+     (ت→ث ط, د→ذ, س→ص ض, ه→ح, غ→ع - Arabic-script loan spellings). Row 1
+     keys carry ASCII digit hints with the Arabic-Indic digit (U+0661..)
+     beside them, the arabic.xml additionalMoreKeys pattern. Punctuation:
+     Arabic question mark U+061F and Arabic comma U+060C on dedicated keys
+     (popups ! and ;), hyphen long-presses _ and the tatweel U+0640 for
+     manual kashida stretching. All characters are numeric entities so every
+     codepoint is auditable (check_kbd_xmls.py).
+     Geometry: rows 1-2 ten 10%p keys, row 3 nine 10%p letters + delete at
+     10%p (hebrew.xml fillRight pattern), row 4 the IME chrome row with the
+     two remaining vowels at 6.5%p and space at 26%p
+     (11+8+8+6.5+6.5+26+8+8+7+11 = 100.0%). -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="10%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- aa: U+0626+0627 ئا (word-initial a); popup bare alef U+0627,
+             hint 1 with Arabic-Indic U+0661. -->
+        <Key android:codes="1574" android:keyLabel="&#x0626;&#x0627;"
+                android:keyOutputText="&#x0626;&#x0627;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0661;&#x0627;" android:keyEdgeFlags="left"/>
+        <!-- ee: U+0626+06D5 ئە (word-initial e); popup bare eh U+06D5. -->
+        <Key android:codes="1574" android:keyLabel="&#x0626;&#x06D5;"
+                android:keyOutputText="&#x0626;&#x06D5;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0662;&#x06D5;"/>
+        <!-- U+0628 ب BE. -->
+        <Key android:codes="1576" android:keyLabel="&#x0628;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0663;"/>
+        <!-- U+067E پ PE. -->
+        <Key android:codes="1662" android:keyLabel="&#x067E;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x0664;"/>
+        <!-- U+062A ت TE; loanword popups ث U+062B, ط U+0637. -->
+        <Key android:codes="1578" android:keyLabel="&#x062A;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x0665;&#x062B;&#x0637;"/>
+        <!-- U+062C ج JEEM. -->
+        <Key android:codes="1580" android:keyLabel="&#x062C;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x0666;"/>
+        <!-- U+0686 چ CHE. -->
+        <Key android:codes="1670" android:keyLabel="&#x0686;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x0667;"/>
+        <!-- U+062E خ KHA. -->
+        <Key android:codes="1582" android:keyLabel="&#x062E;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x0668;"/>
+        <!-- U+062F د DAL; loanword popup ذ U+0630. -->
+        <Key android:codes="1583" android:keyLabel="&#x062F;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x0669;&#x0630;"/>
+        <!-- U+0631 ر RE. -->
+        <Key android:codes="1585" android:keyLabel="&#x0631;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x0660;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0632 ز ZAY. -->
+        <Key android:codes="1586" android:keyLabel="&#x0632;" android:keyEdgeFlags="left"/>
+        <!-- U+0698 ژ ZHE. -->
+        <Key android:codes="1688" android:keyLabel="&#x0698;"/>
+        <!-- U+0633 س SEEN; loanword popups ص U+0635, ض U+0636. -->
+        <Key android:codes="1587" android:keyLabel="&#x0633;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0635;&#x0636;"/>
+        <!-- U+0634 ش SHEEN. -->
+        <Key android:codes="1588" android:keyLabel="&#x0634;"/>
+        <!-- U+063A غ GHAIN; loanword popup ع U+0639. -->
+        <Key android:codes="1594" android:keyLabel="&#x063A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0639;"/>
+        <!-- U+0641 ف FE. -->
+        <Key android:codes="1601" android:keyLabel="&#x0641;"/>
+        <!-- U+0642 ق QAF. -->
+        <Key android:codes="1602" android:keyLabel="&#x0642;"/>
+        <!-- U+0643 ك KAF. -->
+        <Key android:codes="1603" android:keyLabel="&#x0643;"/>
+        <!-- U+06AF گ GAF. -->
+        <Key android:codes="1711" android:keyLabel="&#x06AF;"/>
+        <!-- U+0644 ل LAM. -->
+        <Key android:codes="1604" android:keyLabel="&#x0644;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0645 م MEEM. -->
+        <Key android:codes="1605" android:keyLabel="&#x0645;" android:keyEdgeFlags="left"/>
+        <!-- U+0646 ن NOON. -->
+        <Key android:codes="1606" android:keyLabel="&#x0646;"/>
+        <!-- U+06AD ڭ NG (Uyghur-specific). -->
+        <Key android:codes="1709" android:keyLabel="&#x06AD;"/>
+        <!-- U+06CB ۋ WAW-with-v (Uyghur w). -->
+        <Key android:codes="1739" android:keyLabel="&#x06CB;"/>
+        <!-- U+0647 ه HE; loanword popup ح U+062D. -->
+        <Key android:codes="1607" android:keyLabel="&#x0647;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x062D;"/>
+        <!-- U+064A ي YEH. -->
+        <Key android:codes="1610" android:keyLabel="&#x064A;"/>
+        <!-- ii: U+0626+0649 ئى (word-initial i); popup bare ى U+0649. -->
+        <Key android:codes="1574" android:keyLabel="&#x0626;&#x0649;"
+                android:keyOutputText="&#x0626;&#x0649;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0649;"/>
+        <!-- oo: U+0626+0648 ئو (word-initial o); popup bare و U+0648. -->
+        <Key android:codes="1574" android:keyLabel="&#x0626;&#x0648;"
+                android:keyOutputText="&#x0626;&#x0648;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0648;"/>
+        <!-- uu: U+0626+06C7 ئۇ (word-initial u); popup bare ۇ U+06C7. -->
+        <Key android:codes="1574" android:keyLabel="&#x0626;&#x06C7;"
+                android:keyOutputText="&#x0626;&#x06C7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x06C7;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="10%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="11%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="8%p"/>
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="8%p"/>
+        <!-- öö: U+0626+06C6 ئۆ (word-initial ö); popup bare ۆ U+06C6. -->
+        <Key android:codes="1574" android:keyLabel="&#x0626;&#x06C6;"
+                android:keyOutputText="&#x0626;&#x06C6;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x06C6;" android:keyWidth="6.5%p"/>
+        <!-- üü: U+0626+06C8 ئۈ (word-initial ü); popup bare ۈ U+06C8. -->
+        <Key android:codes="1574" android:keyLabel="&#x0626;&#x06C8;"
+                android:keyOutputText="&#x0626;&#x06C8;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x06C8;" android:keyWidth="6.5%p"/>
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="26%p"/>
+        <!-- U+061F ؟ ARABIC QUESTION MARK; popup !. -->
+        <Key android:codes="1567" android:keyLabel="&#x061F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="!" android:keyWidth="8%p"/>
+        <!-- U+060C ، ARABIC COMMA; popup ; and Arabic semicolon U+061B. -->
+        <Key android:codes="1548" android:keyLabel="&#x060C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters=";&#x061B;" android:keyWidth="8%p"/>
+        <!-- U+002D - HYPHEN; popups _ and tatweel U+0640 (kashida). -->
+        <Key android:codes="45" android:keyLabel="-"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="_&#x0640;" android:keyWidth="7%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="11%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

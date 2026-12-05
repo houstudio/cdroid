@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_WINDOWMANAGER_H__
 #define __CDROID_WINDOWMANAGER_H__
+#include <core/cdroidefs.h>
 
 // cdwindow.h includes this header (Window owns a WindowManager::LayoutParams),
 // so Window can only be forward-declared here.
@@ -39,7 +40,7 @@ class Window;
  * manual-operation script recorder (UiAutoTest) hooks this seam. Main thread. */
 using InputEventObserver = std::function<void(const InputEvent&)>;
 
-class WindowManager {
+class CDROID_PUBLIC_API WindowManager {
 private:
     int mDisplayRotation;
     Window*mActiveWindow;
@@ -52,7 +53,22 @@ private:
     // activity whose FragmentManager is already gone crashes
     // FragmentStateManager::computeExpectedState on a dead Fragment.
     bool mTearingDown = false;
+    // Process-lifetime latch mirroring mTearingDown for Window::finishClose:
+    // an app-quitting close must take the POSTED tail during the dtor — the
+    // sweep holds raw copies of every window and an inline (delete self)
+    // there strands freed pointers in its list (UB at the next iteration);
+    // the drain brackets around the sweep run those posts safely instead.
+    static bool sTearingDown;
     std::vector< Display > mDisplays;
+    /* AOSP WindowState.computeFrame's CONTAINING FRAME (the policy container:
+     * display minus system decor). Stored as a LIVE PROVIDER, never a frozen
+     * Rect (user directive, rotation correctness): WMS re-asks the policy for
+     * the frame on every recompute — rotation swaps Display::getSize at read
+     * time, so a Rect frozen at registration goes stale the moment the
+     * display config changes. Empty provider = "full display" = the
+     * historical behavior every non-harness caller (apps, samples, -ci
+     * gui_test) keeps, bit-identical, resolved live at each call. */
+    std::function<Rect()> mContentFrameSource;
     /* adjustResize backups: window -> its pre-IME frame (restored on hide). */
     std::unordered_map<Window*, Rect> mSoftInputBackup;
 private:
@@ -72,13 +88,19 @@ public:
         static constexpr int SOFT_INPUT_STATE_UNCHANGED   = 1;
         static constexpr int SOFT_INPUT_STATE_HIDDEN      = 2;
         static constexpr int SOFT_INPUT_STATE_ALWAYS_HIDDEN = 3;
-        static constexpr int SOFT_INPUT_STATE_VISIBLE     = 5;
-        static constexpr int SOFT_INPUT_STATE_ALWAYS_VISIBLE = 6;
+        /* Values aligned with android-36 WindowManager.LayoutParams
+         * (STATE_VISIBLE=4/ALWAYS_VISIBLE=5; ADJUST_RESIZE=0x10,
+         * ADJUST_PAN=0x20, ADJUST_NOTHING=0x30). The XML
+         * windowSoftInputMode attribute arrives with the AOSP numbering —
+         * the old numbers had RESIZE/NOTHING swapped and STATE_VISIBLE
+         * off-by-one, misrouting every adjust decision. */
+        static constexpr int SOFT_INPUT_STATE_VISIBLE     = 4;
+        static constexpr int SOFT_INPUT_STATE_ALWAYS_VISIBLE = 5;
         static constexpr int SOFT_INPUT_MASK_STATE        = 0x0f;
         static constexpr int SOFT_INPUT_ADJUST_UNSPECIFIED = 0x00;
-        static constexpr int SOFT_INPUT_ADJUST_NOTHING     = 0x10;
+        static constexpr int SOFT_INPUT_ADJUST_NOTHING     = 0x30;
         static constexpr int SOFT_INPUT_ADJUST_PAN         = 0x20;
-        static constexpr int SOFT_INPUT_ADJUST_RESIZE      = 0x30;
+        static constexpr int SOFT_INPUT_ADJUST_RESIZE      = 0x10;
         static constexpr int SOFT_INPUT_MASK_ADJUST        = 0xf0;
         /* AOSP WindowManager.LayoutParams flag bits (values match
          * android.view.WindowManager.LayoutParams, android-36:2798-3089).
@@ -89,7 +111,14 @@ public:
         static constexpr int FLAG_NOT_TOUCH_MODAL     = 0x00000020;   // :2864
         static constexpr int FLAG_ALT_FOCUSABLE_IM    = 0x00020000;   // :2935
         static constexpr int FLAG_WATCH_OUTSIDE_TOUCH = 0x00040000;   // :3003 — receive ACTION_OUTSIDE for downs outside the window
+        static constexpr int FLAG_DIM_BEHIND          = 0x00000002;   // :1690
         static constexpr int FLAG_SPLIT_TOUCH         = 0x00800000;   // :3089
+        /* AOSP window types (WindowManager.LayoutParams, android-36:998-1006):
+           TYPE_APPLICATION is the base activity type (2, matches Window's
+           own constant); TYPE_APPLICATION_PANEL (1000) is the first
+           application sub-window — floating panels layered above their
+           activity (MediaController's decor). */
+        static constexpr int TYPE_APPLICATION_PANEL   = 1000;         // :1000
         int type = 0;
         int format = 0;
         int x = 0, y = 0;
@@ -98,8 +127,27 @@ public:
         int privateFlags = 0;
         int windowAnimations = 0; // AOSP LayoutParams.windowAnimations (animation STYLE res id)
         int softInputMode = SOFT_INPUT_ADJUST_UNSPECIFIED; // how the window reacts to the IME
+        /* AOSP WindowManager.LayoutParams.horizontalMargin/verticalMargin
+         * (android-36 WindowManager.java:4009/4018): the window margin as a
+         * fraction of the container, "added with x/y to supply the xAdj/yAdj
+         * parameter" of Gravity.apply — consumed by the window placement
+         * (relayoutWindow, the WindowLayout applyGravityAndUpdateFrame analog).
+         * Zero for every pre-existing window. */
+        float horizontalMargin = 0.0f;   // WindowManager.java:4009
+        float verticalMargin = 0.0f;     // WindowManager.java:4018
+        /* AOSP LayoutParams.dimAmount: the dim opacity when FLAG_DIM_BEHIND
+         * is set (1.0 = full black). PhoneWindow seeds it from
+         * ?android:backgroundDimAmount (code default 0.5f; the themed base
+         * carries 0.6). */
+        float dimAmount = 1.0f;
+        /* AOSP LayoutParams.accessibilityTitle (android-36): the title the
+         * window announces to accessibility. PopupWindow seeds it with the
+         * localized popup_window_default_title (PopupWindow.java:1482). */
+        std::string accessibilityTitle;
     };
 public:
+    static bool isTearingDown() { return sTearingDown; }
+
     virtual ~WindowManager();
     static WindowManager& getInstance();
 private:
@@ -108,12 +156,21 @@ private:
     bool removeWindowCore(Window*w);
     /* Topmost visible focusable window (mWindows is bottom-up). */
     Window* topFocusableWindow();
+    /* Window-focus authority (AOSP WMS): attribute FLAG_NOT_FOCUSABLE clear,
+     * application layer, View-focusable. Free of the View-flag/window-flag
+     * split (Window::setFlags writes attributes only; initWindow sets the
+     * View bit unconditionally). */
+    static bool focusableAppWindow(const Window* w);
+    /* Restart target for removeWindow: focusable+visible AND an application
+     * window — system-layer windows (IME, toast) must never receive the
+     * activity lifecycle (AOSP focuses them, but ActivityStack only
+     * resumes activities). */
+    Window* topFocusableApplicationWindow();
     /* Re-derive the per-window layer bits after an order change: sort by
      * (type<<16)|z, then restamp the index bits. */
     void resortLayers();
-    /* GLOBAL rect -> the window's LOCAL pending region (clipped, translated).
-     * Static members so Window's friendship covers them. */
-    static void damageWindow(Window*w,const Rect&grc);
+    /* GLOBAL rect -> the window's LOCAL pending region (clipped, translated):
+     * see the public declaration near damageRegion. */
     /* onPause + first-stop: the idempotent AOSP pair; stop=false leaves
      * the stop half gated off (addWindow's deferred occlusion verdict). */
     static void pauseAndStop(Window*w,bool stop=true);
@@ -121,12 +178,30 @@ public:
     void setDisplayRotation(int display,int rotation);
     int  getDisplayRotation(int display=0)const;
     Display&getDefaultDisplay();
+    /* AOSP WindowState.computeFrame's containing frame — the policy container
+     * every application window is placed/sized against. AOSP derives it from
+     * the display minus system decor (status bar, IME insets policy lives
+     * elsewhere); CDROID's relayoutWindow collapsed it to the raw display,
+     * which this seam restores. Registration is the embedder's policy act
+     * (the gui_test harness subtracts its status-bar-layer results pane);
+     * a null/empty source = the full display = the historical behavior every
+     * app/sample keeps, bit-identical. The source is re-derived at EVERY
+     * getContentFrame call (AOSP re-asks the policy per recompute): rotation
+     * (Display::getSize swaps at read time), display resizing, decor moves
+     * and future layout variants (hide the pane) are all correct by
+     * construction — nothing frozen ever goes stale. */
+    void setContentFrame(std::function<Rect()> source);
+    Rect getContentFrame();
     void addWindow(Window*w);
     void removeWindow(Window*w);
     void moveWindow(Window*w,int x,int y);
     void moveWindow(Window*w,int x,int y,int width,int height);
+    /* GLOBAL rect -> the window's LOCAL pending region (clipped, translated
+     * to the window's EFFECTIVE surface extent). Public: GraphDevice's
+     * compose-side translucent propagation delivers through it. */
+    void damageWindow(Window*w,const Rect&grc);
     /* Dirty a global rect on the windows below w — surface-animation vacate damage. */
-    void exposeRegionBelow(Window*w,const Rect&grc);
+    void exposeRegionBelow(Window*w,const Rect&grc,bool onlyVisible=false);
     void damageRegion(const Rect&grc);
     /* AOSP WindowState.applyGravityAndUpdateFrame (the placement half of WMS
      * window layout), driven by the window's WindowManager::LayoutParams:

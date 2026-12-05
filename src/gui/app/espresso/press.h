@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_PRESS_H
 #define CDROID_ESPRESSO_PRESS_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.Press — returns different touch
@@ -11,7 +12,7 @@
 namespace cdroid {
 namespace espresso {
 
-class Press {
+class CDROID_PUBLIC_API Press {
 public:
     static PrecisionDescriberPtr PINPOINT();
     /** Average width of the index finger is 16–20 mm. */

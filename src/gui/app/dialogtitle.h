@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __CDROID_APP_DIALOGTITLE_H__
 #define __CDROID_APP_DIALOGTITLE_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 
 namespace cdroid{
 /** Used by dialogs to change the font size and number of lines to try to fit
  *  the text to the available space. */
-class DialogTitle:public TextView{
+class CDROID_PUBLIC_API DialogTitle:public TextView{
 public:
     DialogTitle(Context* context);
     DialogTitle(Context* context,const AttributeSet* attrs);

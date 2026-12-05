@@ -18,6 +18,7 @@
 #include <transition/fade.h>
 
 #include <cstdlib>
+#include <memory>
 
 #include <animation/animator.h>
 #include <animation/objectanimator.h>
@@ -33,6 +34,8 @@
 #include <transition/transitionlisteneradapter.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(Fade, "android.transition.Fade");
+
 
 namespace {
 
@@ -48,6 +51,8 @@ constexpr bool DBG = false;
 Fade::Fade(Context* context, AttributeSet* attrs)
     : Visibility(context, attrs) {
     auto a = context->obtainStyledAttributes(attrs, internal::R::styleable::Fade);
+    // android-36 Fade.java:104 — the XML default IS getMode() (Visibility's
+    // MODE_IN|MODE_OUT), not MODE_IN.
     const int fadingMode = a->getInt(internal::R::styleable::Fade_fadingMode, getMode());
     setMode(fadingMode);
 }
@@ -67,14 +72,18 @@ Animator* Fade::createAnimation(View* view, float startAlpha, float endAlpha) {
         LOGD("%s: Created animator %p", LOG_TAG, (void*)anim);
     }
 
-    FadeAnimatorListener* listenerState = new FadeAnimatorListener(view);
+    // AOSP news the FadeAnimatorListener and lets GC reclaim it. Own it in the
+    // listener closure instead of deleting in onAnimationEnd: destructors never
+    // dispatch end (they only unregister from AnimationHandler), so an animator
+    // destroyed before its natural end never fires onAnimationEnd and the state
+    // would leak (valgrind deskclock hammer: 32B definite per never-ended fade).
+    auto listenerState = std::make_shared<FadeAnimatorListener>(view);
     Animator::AnimatorListener listener;
     listener.onAnimationStart = [listenerState](Animator& a, bool) {
         listenerState->onAnimationStart(a);
     };
     listener.onAnimationEnd   = [listenerState](Animator& a, bool) {
         listenerState->onAnimationEnd(a);
-        delete listenerState;
     };
     anim->addListener(listener);
     // No transition-level onTransitionEnd here (AOSP Fade has none): the
@@ -121,6 +130,11 @@ void Fade::FadeAnimatorListener::onAnimationStart(Animator& /*animation*/) {
     }
     if (mView->hasOverlappingRendering() && mView->getLayerType() == View::LAYER_TYPE_NONE) {
         mLayerTypeChanged = true;
+        // AOSP-faithful HARDWARE (Fade.java:186): View::draw equates HW with SW
+        // when there is no render node (always, in this port) — the layer is
+        // cached to an ImageSurface and blitted per frame while only alpha
+        // changes, so the HW spelling already gets the software-cache benefit.
+        // Do NOT "fix" this to LAYER_TYPE_SOFTWARE: same behavior, less faithful.
         mView->setLayerType(View::LAYER_TYPE_HARDWARE); // CDROID setLayerType(int) — no Paint arg
     }
 }

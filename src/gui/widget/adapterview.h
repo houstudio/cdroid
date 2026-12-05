@@ -17,16 +17,16 @@
  *********************************************************************************/
 #ifndef __ADAPTER_VIEW_H__
 #define __ADAPTER_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/adapter.h>
 namespace cdroid{
-class AdapterView:public ViewGroup{
+class CDROID_PUBLIC_API AdapterView:public ViewGroup{
 private:
     // Liveness belt for the posted mSelectionNotifier (PopupWindow idiom):
     // detach-purge can be skipped on teardown paths that delete the tree
     // directly, and the posted lambda must never fire into a freed AdapterView.
     std::shared_ptr<bool> mSelectionNotifierAlive = nullptr;
-friend class AdapterDataSetObserver;
 public:
     enum{
         ITEM_VIEW_TYPE_IGNORE=-1,
@@ -68,7 +68,9 @@ public:
     };
 private:
     int mDesiredFocusableState;
-    Parcelable mInstanceState;
+    /* AOSP `Parcelable mInstanceState` (null semantics): the state captured at
+     * onInvalidated, restored when a stable-id adapter is repopulated. */
+    Parcelable* mInstanceState = nullptr;
     Runnable mSelectionNotifier;
     Runnable mPendingSelectionNotifier;
     void initAdapterView();
@@ -106,6 +108,15 @@ protected:
     OnItemClickListener mOnItemClickListener;
     OnItemLongClickListener mOnItemLongClickListener;
     void onDetachedFromWindow()override;
+    /* Value-semantic data observer (AOSP AdapterView.mDataSetObserver field
+     * + its AdapterDataSetObserver, collapsed): registered per live adapter
+     * via registerAdapterObserver(), unregistered at teardown by contract.
+     * The callbacks simply forward to the two hooks below. */
+    DataSetObserver mDataSetObserver;
+    void registerAdapterObserver(Adapter* adapter);
+    void unregisterAdapterObserver();
+    void onAdapterDataChanged();
+    void onAdapterDataInvalidated();
     void onDatasetChange(int );
     void onLayout(bool changed, int left, int top, int width, int height)override; 
     virtual void handleDataChanged();
@@ -130,6 +141,17 @@ public:
     void* getItemAtPosition(int position);
     long getItemIdAtPosition(int position);
     void addView(View*,int,ViewGroup::LayoutParams*)override;
+    /* AOSP AdapterView throws UnsupportedOperationException on every addView
+     * form; the port's documented divergence is a silent no-op. Overriding
+     * the convenience forms too - the ViewGroup base generates a default
+     * LayoutParams BEFORE dispatching to the 3-arg virtual, so without
+     * these the no-op swallowed an orphaned 56B LP per call (review d5 W4). */
+    void addView(View* child) override {}
+    void addView(View* child, int index) override {}
+    void addView(View* child, ViewGroup::LayoutParams* params) override {}
+    // (the w/h convenience form is NOT virtual on the base - it funnels
+    //  through addView(child, MATCH_PARENT, MATCH_PARENT)->3-arg, already
+    //  covered above; the 56B orphan only rode the virtual 1/2-arg forms)
     void removeView(View* child)override;
     void removeViewAt(int index)override;
     void removeAllViews()override;
@@ -147,7 +169,7 @@ public:
     virtual void setSelection(int position)=0;
     virtual bool performItemClick(View& view, int position, long id);
     
-    void setOnItemClickListener(const OnItemClickListener& listener);
+    virtual void setOnItemClickListener(const OnItemClickListener& listener);
     OnItemClickListener getOnItemClickListener() const;
     void setOnItemSelectedListener(const OnItemSelectedListener& listener);
     OnItemSelectedListener getOnItemSelectedListener()const;
@@ -159,17 +181,6 @@ public:
     bool onRequestSendAccessibilityEventInternal(View* child, AccessibilityEvent& event)override;
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
     void onInitializeAccessibilityEventInternal(AccessibilityEvent& event)override;
-};
-
-class AdapterDataSetObserver:public DataSetObserver{
-protected:
-    AdapterView*mAdapterView;
-public:
-    AdapterDataSetObserver(AdapterView*adv);
-    AdapterView*getAdapterView()const;
-    void onChanged()override;
-    void onInvalidated()override;
-    void clearSavedState()override;
 };
 
 }//namespace

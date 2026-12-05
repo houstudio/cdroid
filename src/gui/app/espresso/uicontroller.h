@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_UICONTROLLER_H
 #define CDROID_ESPRESSO_UICONTROLLER_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.UiController — base-level UI operations
@@ -16,7 +17,7 @@ class MotionEvent;
 
 namespace espresso {
 
-class UiController {
+class CDROID_PUBLIC_API UiController {
 public:
     virtual ~UiController() = default;
 

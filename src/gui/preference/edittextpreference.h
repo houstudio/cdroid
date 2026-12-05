@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_EDITTEXT_PREFERENCE_H__
 #define __CDROID_EDITTEXT_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/dialogpreference.h>
 
@@ -29,7 +30,7 @@ class Parcel;
  * Port of androidx.preference.EditTextPreference — a DialogPreference that
  * shows an EditText in the dialog. This preference saves a string value.
  */
-class EditTextPreference : public DialogPreference {
+class CDROID_PUBLIC_API EditTextPreference : public DialogPreference {
 public:
     /**
      * Interface definition for a callback to be invoked when the
@@ -56,12 +57,22 @@ public:
     EditTextPreference(Context& context, const AttributeSet& attrs, int defStyleAttr);
     EditTextPreference(Context& context, const AttributeSet& attrs,
             int defStyleAttr, int defStyleRes);
+    ~EditTextPreference() override;
 
     /** Saves the text to the current data storage. */
     void setText(const std::string& text);
 
     /** Gets the text from the current data storage. */
     std::string getText() const;
+
+    /**
+     * Returns the EditText widget that will be shown in the dialog.
+     *
+     * Framework android.preference API (EditTextPreference.java:191-193);
+     * the androidx shape binds the dialog layout's own EditText instead -
+     * this member keeps the framework surface present.
+     */
+    EditText* getEditText();
 
     any onGetDefaultValue(const TypedArray& a, int index) override;
     void onSetInitialValue(const any& defaultValue) override;
@@ -86,6 +97,8 @@ protected:
 
 private:
     std::string mText;
+    /** The edit text shown in the dialog (framework API, 36:60). */
+    EditText* mEditText;
     OnBindEditTextListener mOnBindEditTextListener;
 };
 

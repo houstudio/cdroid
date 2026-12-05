@@ -1,5 +1,6 @@
 #ifndef __ACCESSIBILITY_MANAGER_H__
 #define __ACCESSIBILITY_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <map>
@@ -10,7 +11,7 @@ namespace cdroid{
 class Context;
 class AccessibilityEvent;
 class AccessibilityService;
-class AccessibilityManager {
+class CDROID_PUBLIC_API AccessibilityManager {
 public:
     static constexpr int STATE_FLAG_ACCESSIBILITY_ENABLED = 0x00000001;
     static constexpr int STATE_FLAG_TOUCH_EXPLORATION_ENABLED = 0x00000002;

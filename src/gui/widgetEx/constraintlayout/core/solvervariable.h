@@ -26,6 +26,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_SOLVER_VARIABLE_H__
 #define __CONSTRAINTLAYOUT_CORE_SOLVER_VARIABLE_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -40,7 +41,7 @@ class LinearSystem;  // forward
  * Ported verbatim from androidx.constraintlayout.core.SolverVariable.
  * Implements Comparable<SolverVariable> via operator< / compareTo (by id).
  */
-class SolverVariable {
+class CDROID_PUBLIC_API SolverVariable {
   public:
     enum class Type {
         UNRESTRICTED, // can take negative or positive values

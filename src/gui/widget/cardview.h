@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __CARD_VIEW_H__
 #define __CARD_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/cardviewimpl.h>
 
 namespace cdroid{
-class CardView :public FrameLayout {
+class CDROID_PUBLIC_API CardView :public FrameLayout {
 private:
     class CardViewDelegateInternal;
     //static final int[] COLOR_BACKGROUND_ATTR = {android.R.attr.colorBackground};

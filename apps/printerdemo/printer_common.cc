@@ -7,11 +7,36 @@
 #include <navigation/navhostfragment.h>
 #include <navigation/navcontroller.h>
 #include <fragment/fragment.h>
+#include <algorithm>
+#include <cstdlib>
 #include <fragment/fragmentactivity.h>
 #include <lifecycle/viewmodelprovider.h>
+#include <R.h>
 #include "printer_viewmodel.h"
 
-std::string sLocaleTag = "zh-CN";
+// First-boot locale: derived from LANG/LC_ALL when they name one of the
+// shipped tables (zh-CN / zh-TW / en-*), else the Simplified default.
+// "zh_TW.UTF-8" / "zh-TW" / "en_US.UTF-8" all normalize here.
+static std::string initialLocaleTag() {
+    const char* env = getenv("LC_ALL");
+    if (!env || !*env) env = getenv("LANG");
+    if (!env || !*env) return "zh-CN";
+    std::string tag = env;
+    const size_t dot = tag.find('.');
+    if (dot != std::string::npos) tag = tag.substr(0, dot);   // strip .UTF-8
+    std::replace(tag.begin(), tag.end(), '_', '-');
+    if (tag.compare(0, 3, "zh-") == 0)
+        return tag.rfind("TW") != std::string::npos ? "zh-TW" : "zh-CN";
+    if (tag.compare(0, 2, "en") == 0) return "en-US";
+    return "zh-CN";
+}
+std::string sLocaleTag = initialLocaleTag();
+
+uint32_t themedColor(cdroid::Context& ctx, uint32_t attrId, uint32_t fallback) {
+    const uint32_t attrs[2] = {attrId, 0};   // sentinel-terminated
+    auto ta = ctx.obtainStyledAttributes(attrs);
+    return ta ? ta->getColor(0, fallback) : fallback;
+}
 
 cdroid::NavController* navControllerOf(cdroid::Fragment* f){
     cdroid::NavHostFragment* host = dynamic_cast<cdroid::NavHostFragment*>(f->getParentFragment());
@@ -42,3 +67,16 @@ void applyLocale(const std::string& tag){
             cdroid::Locale::forLanguageTag(tag)}));
     cdroid::App::getInstance().handleConfigurationChanged(c);
 }
+
+namespace printerdemo {
+// Moved from printer_viewmodel.h so the header carries no R.h (resource
+// ids stay in .cc per the include-hygiene rule).
+std::string PrinterViewModel::getStatusText() const {
+    return mStatus.empty()
+            ? cdroid::App::getInstance().getString(R::string::status_ready) : mStatus;
+}
+std::string PrinterViewModel::getPaperTrayName() const {
+    return mPaper.name.empty()
+            ? cdroid::App::getInstance().getString(R::string::paper_tray) : mPaper.name;
+}
+} // namespace printerdemo

@@ -1,5 +1,6 @@
 #ifndef __CDROID_ACTIVITYTRANSITION_H__
 #define __CDROID_ACTIVITYTRANSITION_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <animation/animation.h>
 
@@ -8,15 +9,16 @@ namespace cdroid {
 class TimeInterpolator;
 
 // Window-level Activity transition descriptor. This is NOT android.transition.Transition — it is a
-// lightweight description of a whole-Window animation. CDROID's Window is the composition root, so
-// only moving the Window itself (setPos) or setting its surface opacity (setAlpha) produces a
-// visible transition; a content view's translationX cannot move the surface (composeSurfaces blits
-// by getBound() and bypasses the View transform). Window owns instances set via setEnterTransition.
-//   FADE  -> Window::setAlpha         (GFXSurfaceSetOpacity, whole-surface opacity)
-//   SLIDE -> Window::setPos           (WindowManager::moveWindow, translates the whole window)
-class ActivityTransition {
+// lightweight description of a whole-Window animation. The window's decor RenderNode is the single
+// transform state: compose reads translationX/Y (and scale, wave 2) from it, the frame/WMS/touch
+// geometry stays at rest (AOSP SurfaceControl-leash semantics; the view-space walkers exempt the
+// root node's matrix for exactly this reason). Window owns instances set via setEnterTransition.
+//   FADE  -> Window::setAlpha         (compose-side paint_with_alpha; virtual so the
+//                                      ObjectAnimator("alpha") property dispatch reaches it)
+//   SLIDE -> Window::setSurfaceTranslation (RenderNode translation; compose-side sub-pixel blit)
+class CDROID_PUBLIC_API ActivityTransition {
 public:
-    enum class Type { NONE, FADE, SLIDE };
+    enum class Type { NONE, FADE, SLIDE, SCALE };
 
     /* An authored translate delta carried over from the window-animation
      * resource (android.view.animation.TranslateAnimation units). AOSP's WMS
@@ -65,6 +67,24 @@ public:
         t->mStartOffset = startOffset;
         return t;
     }
+    // Scale-up enter / scale-down exit about the window center (AOSP
+    // ActivityOptions.makeScaleUpAnimation semantics), driven through the
+    // compose-only RenderNode scale (hardware scaler where available).
+    static ActivityTransition* scale(int64_t durationMs = 300,
+            const TimeInterpolator* interpolator = nullptr, int64_t startOffset = 0,
+            float from = 0.8f, float to = 1.f, bool fadeAlong = true) {
+        ActivityTransition* t = new ActivityTransition();
+        t->mType = Type::SCALE;
+        t->mDuration = durationMs;
+        t->mInterpolator = interpolator;
+        t->mStartOffset = startOffset;
+        t->mScaleFrom = from;
+        t->mScaleTo = to;
+        t->mFadeAlong = fadeAlong;
+        return t;
+    }
+    float scaleFrom() const { return mScaleFrom; }
+    float scaleTo() const { return mScaleTo; }
     // Legacy edge-only slide (programmatic transitions; no authored deltas —
     // the edge's full-offscreen formula drives the motion).
     static ActivityTransition* slide(int edge, int64_t durationMs = 300,
@@ -90,6 +110,7 @@ public:
 private:
     ActivityTransition() = default;
     Type    mType = Type::NONE;
+    float   mScaleFrom = 0.8f, mScaleTo = 1.f;
     int     mSlideEdge = 0;
     int64_t mDuration = 300;
     const TimeInterpolator* mInterpolator = nullptr;  // borrowed (style cache)

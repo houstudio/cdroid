@@ -78,8 +78,8 @@ static bool hasSuffix(const std::string& s, const char* suf) {
 
 // Stable song id from the file path (the queue addresses tracks by id and is
 // persisted across runs, so the id must survive restarts).
-static long pathId(const std::string& path) {
-    long h = 1125899906842597L;   // FNV-1a-ish
+static int64_t pathId(const std::string& path) {
+    int64_t h = 1125899906842597LL;   // FNV-1a-ish; int64_t: 'long' is 32-bit on ILP32 boards
     for (unsigned char c : path) { h = 31 * h + c; }
     return h & 0x7fffffff;
 }

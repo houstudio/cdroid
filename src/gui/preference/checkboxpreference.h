@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_CHECKBOX_PREFERENCE_H__
 #define __CDROID_CHECKBOX_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/twostatepreference.h>
 #include <widget/compoundbutton.h>
@@ -30,7 +31,7 @@ class View;
  * Port of androidx.preference.CheckBoxPreference — a Preference that provides
  * checkbox widget functionality. This preference saves a boolean value.
  */
-class CheckBoxPreference : public TwoStatePreference {
+class CDROID_PUBLIC_API CheckBoxPreference : public TwoStatePreference {
 public:
     CheckBoxPreference(Context& context);
     CheckBoxPreference(Context& context, const AttributeSet& attrs);

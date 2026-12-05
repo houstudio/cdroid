@@ -26,7 +26,7 @@ public:
     // OnAnimateChangeListener: animate the collapse from the expanded editor.
     Animator* onAnimateChange(RecyclerView::ViewHolder& oldHolder,
                               RecyclerView::ViewHolder& newHolder, int64_t duration) override;
-    Animator* onAnimateChange(std::vector<Object*>* payloads, int fromLeft, int fromTop,
+    Animator* onAnimateChange(std::vector<void*>* payloads, int fromLeft, int fromTop,
                               int fromRight, int fromBottom, int64_t duration) override;
 
 protected:

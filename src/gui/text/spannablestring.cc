@@ -159,14 +159,26 @@ int SpannableStringInternal::charAt(int idx) const {
 }
 
 std::vector<const ParcelableSpan*> SpannableStringInternal::getSpans(int queryStart, int queryEnd, const SpanFilter& filter) const {
-    /*Zero-priority spans come back in storage order, priority spans jump
-      ahead of lower priorities — AOSP walks its interval-tree ARRAY linearly,
-      and the tree layout (built by insertions + rotations) yields insertion
-      order for the simple cases (its CTS test asserts priority-then-insertion;
-      the sortsByPriorityEvenWhenSortParamIsFalse case additionally depends on
-      the tree's rotation layout, which the flat vector does not replicate —
-      that one test stays a known red until the interval tree is ported).*/
     std::vector<const ParcelableSpan*> result;
+    getSpansInto(queryStart, queryEnd, filter, result);
+    return result;
+}
+
+void SpannableStringInternal::getSpansInto(int queryStart, int queryEnd, const SpanFilter& filter,
+                                           std::vector<const ParcelableSpan*>& result) const {
+    /*Zero-priority spans come back in storage (insertion) order, priority
+      spans jump ahead of lower priorities — the AOSP SSB public contract
+      (priority DESC, insertion ASC). AOSP SSB's @hide 4-arg overload also
+      exposes the sort=false flavor (span-start order base); see
+      SpannableStringBuilder::getSpans(start, end, kind, bool).*/
+    result.clear();
+    /*Priorities cached parallel to result (stack-SBO: 16 frame ints, heap
+      spill beyond): the old loop called getSpanFlags() (an O(n) reverse
+      scan) PER COMPARISON — quadratic on spanned text. Same insertion
+      predicate, so the public order is bit-identical.*/
+    int prioStack[16];
+    std::vector<int> prioHeap;
+    bool prioOnStack = true;
 
     for (const auto& r : mSpans) {
         if (r.start > queryEnd || r.end < queryStart) {
@@ -184,17 +196,21 @@ std::vector<const ParcelableSpan*> SpannableStringInternal::getSpans(int querySt
         }
 
         const int priority = r.flags & Spanned::SPAN_PRIORITY;
-        auto it = result.begin();
-        for (; it != result.end(); ++it) {
-            int existingPriority = getSpanFlags(*it) & Spanned::SPAN_PRIORITY;
-            if (priority > existingPriority) {
-                break;
-            }
+        if (prioOnStack && result.size() >= 16) {
+            prioHeap.assign(prioStack, prioStack + result.size());
+            prioOnStack = false;
         }
-        result.insert(it, r.span);
+        const int* prio = prioOnStack ? prioStack : prioHeap.data();
+        size_t d = 0;
+        while (d < result.size() && priority <= prio[d]) d++;
+        if (prioOnStack) {
+            for (size_t j = result.size(); j > d; j--) prioStack[j] = prioStack[j - 1];
+            prioStack[d] = priority;
+        } else {
+            prioHeap.insert(prioHeap.begin() + d, priority);
+        }
+        result.insert(result.begin() + d, r.span);
     }
-
-    return result;
 }
 
 int SpannableStringInternal::getSpanStart(const ParcelableSpan* what) const {
@@ -345,12 +361,29 @@ void SpannableString::setSpan(const ParcelableSpan* what, int start, int end, in
 }
 
 void SpannableString::removeSpan(const ParcelableSpan* what) {
+    // AOSP: removeSpan(what) == removeSpan(what, 0) — always notify.
+    removeSpan(what, 0);
+}
+
+void SpannableString::removeSpan(const ParcelableSpan* what, int flags) {
     for (auto it = mSpans.begin(); it != mSpans.end(); ++it) {
         if (it->span == what) {
-            this->sendSpanRemoved(what, it->start, it->end);
-            disposeSpan(*it);
+            SpanRecord rec = *it;
+            /*AOSP gates ONLY the notification: a removal carrying
+              SPAN_INTERMEDIATE detaches the span silently while the record
+              disposal itself always happens
+              (SpannableStringInternal.java:270-285).
+              The record is erased BEFORE the notification so watchers observe
+              getSpanStart/End(what) == -1 and getSpanFlags(what) == 0 inside
+              the callback (SSB.java:478-503 restores invariants first); the
+              object free stays after so the span is valid during the callback
+              (Java GC parity).*/
             mSpans.erase(it);
             ++mMutationEpoch;
+            if ((flags & Spanned::SPAN_INTERMEDIATE) == 0) {
+                this->sendSpanRemoved(what, rec.start, rec.end);
+            }
+            disposeSpan(rec);
             return;
         }
     }

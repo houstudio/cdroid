@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GESTURE_LIBRARIES_H__
 #define __GESTURE_LIBRARIES_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <gesture/instance.h>
 #include <gesture/gesturelibrary.h>
@@ -24,7 +25,7 @@
 namespace cdroid{
 class Context;
 class GestureLibrary;
-class GestureLibraries {
+class CDROID_PUBLIC_API GestureLibraries {
 private:
     class FileGestureLibrary;
     class ResourceGestureLibrary;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <menu/expandedmenuview.h>
 #include <menu/menubuilder.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 using namespace cdroid::internal;
 

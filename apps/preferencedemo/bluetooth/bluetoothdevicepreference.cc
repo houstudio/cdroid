@@ -25,13 +25,11 @@ BluetoothDevicePreference::BluetoothDevicePreference(
 }
 
 void BluetoothDevicePreference::onPreferenceAttributesChanged() {
-    // The icon clone is row-owned: Preference::setIcon overwrites the raw
-    // pointer without freeing (and ~Preference is default) — recycle the
-    // previous one or every refresh leaks it.
-    cdroid::Drawable* nextIcon = getBtClassDrawable(getContext(), *mCachedDevice);
-    setIcon(nextIcon);
-    delete mClassIcon;
-    mClassIcon = nextIcon;
+    // getBtClassDrawable() returns Context::getDrawable() output, which stays
+    // owned by the resource cache — the row must NOT delete it. The previous
+    // recycle logic double-freed the cached instance and crashed on the second
+    // attribute dispatch (SEGV reading the vtable of a freed drawable).
+    setIcon(getBtClassDrawable(getContext(), *mCachedDevice));
 
     setTitle(mCachedDevice->getName());
     setSummary(mCachedDevice->getConnectionSummary());
@@ -102,10 +100,9 @@ void BluetoothDevicePreference::onPrepareForRemoval() {
         delete mDisconnectDialog;   // owner-managed: dismiss does not delete
         mDisconnectDialog = nullptr;
     }
-    // Preference does not free the icon it displays.
+    // Preference does not free the icon it displays; the icon itself belongs
+    // to the resource cache (see onPreferenceAttributesChanged).
     setIcon(nullptr);
-    delete mClassIcon;
-    mClassIcon = nullptr;
 }
 
 int BluetoothDevicePreference::compareTo(const cdroid::Preference& another) const {

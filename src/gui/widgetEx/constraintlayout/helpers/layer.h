@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_LAYER_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_LAYER_H
+#include <core/cdroidefs.h>
 
 #include <limits>
 #include <vector>
@@ -34,7 +35,7 @@
 
 namespace cdroid {
 
-class Layer : public ConstraintHelper {
+class CDROID_PUBLIC_API Layer : public ConstraintHelper {
   public:
     Layer(Context* ctx, const AttributeSet* attrs);
     Layer(Context* ctx,const AttributeSet* attrs,int defStyleAttr);

@@ -25,8 +25,12 @@
         android:background="@android:drawable/keyboard_popup_panel_background"
         >
         
+    <!-- CDROID: the framework-internal capital-V id (keyboardView) is replaced
+         by the CDROID keyboard id (keyboardview, the one ime_pinyin_keyboard.xml
+         and KeyboardView::onLongPress's findViewById use) - the mismatch made
+         every long-press popup find no KeyboardView and crash. -->
     <android.inputmethodservice.KeyboardView
-            android:id="@android:id/keyboardView"
+            android:id="@+id/keyboardview"
             android:background="@android:color/transparent"
             android:layout_alignParentBottom="true"
             android:layout_width="match_parent"

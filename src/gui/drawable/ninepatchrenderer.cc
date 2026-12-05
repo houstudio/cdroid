@@ -18,7 +18,7 @@
 #include <drawable/ninepatch.h>
 #include <drawable/ninepatchrenderer.h>
 #include <core/context.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <porting/cdlog.h>
 /*
  * REFS:
@@ -269,7 +269,8 @@ static uint8_t maxAlphaOverCol(uint8_t** rows, int offsetX, int startY, int endY
 }
 
 NinePatchRenderer::NinePatchRenderer(Cairo::RefPtr<ImageSurface> image,
-        const std::vector<uint8_t>*ninePatchChunk)
+        const std::vector<uint8_t>*npTc, const std::vector<uint8_t>*npLb,
+        const std::vector<uint8_t>*npOl)
     : mImage(image){
     const uint32_t numRows = image->get_height();
     auto rows = std::unique_ptr<uint8_t*[]>(new uint8_t*[numRows]);
@@ -278,12 +279,14 @@ NinePatchRenderer::NinePatchRenderer(Cairo::RefPtr<ImageSurface> image,
         rows[i] = pd;
         pd += image->get_stride();
     }
-    // Prefer the cdNp/npTc chunk when present (Android-aapt-processed / self-chunked
-    // 9-patch); NinePatch::Create falls back to scanning the 1px guide border when the
-    // chunk is null or malformed. A cdNp chunk means the image is border-stripped.
+    // Prefer the npTc chunk when present (Android-aapt-processed 9-patch);
+    // NinePatch::Create falls back to scanning the 1px guide border when the
+    // chunk is null or malformed. An npTc chunk means the image is
+    // border-stripped; npLb (optical) / npOl (outline) ride along.
     auto anp = NinePatch::Create(rows.get(),image->get_width(),numRows,
-            ninePatchChunk ? ninePatchChunk->data() : nullptr,
-            ninePatchChunk ? ninePatchChunk->size() : 0, nullptr);
+            npTc ? npTc->data() : nullptr, npTc ? npTc->size() : 0,
+            npLb ? npLb->data() : nullptr, npLb ? npLb->size() : 0,
+            npOl ? npOl->data() : nullptr, npOl ? npOl->size() : 0, nullptr);
     mBorderless = anp->borderless;
     for(auto&r:anp->horizontal_stretch_regions){
         mResizeDistancesX.push_back({r.start,r.end-r.start});
@@ -401,7 +404,7 @@ NinePatchRenderer::NinePatchRenderer(Cairo::RefPtr<ImageSurface> image,
     mAlpha =1.f;
     if (!mResizeDistancesX.size() || !mResizeDistancesY.size()) {
         //throw new ExceptionNot9Patch;
-        throw "Not ninepatch image!";
+        throw std::runtime_error("Not ninepatch image!");
     }
 }
 

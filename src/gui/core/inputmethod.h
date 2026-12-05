@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __INPUT_METHOD_H__
 #define __INPUT_METHOD_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 namespace cdroid{
 
-class InputMethod{
+class CDROID_PUBLIC_API InputMethod{
 protected:
    std::string sysdict;
    std::string userdict;

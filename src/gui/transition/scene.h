@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_SCENE_H__
 #define __CDROID_TRANSITION_SCENE_H__
+#include <core/cdroidefs.h>
 
 #include <core/callbackbase.h> // Runnable = CallbackBase<void>
 #include <core/sparsearray.h>  // SparseArray (SparseArrayImpl<int,T>)
@@ -39,7 +40,7 @@ class ViewGroup;
  * it inflates via LayoutInflater on enter(). The View-based and enter-action constructors — the
  * ones used by TransitionManager.beginDelayedTransition — work fully.
  */
-class Scene {
+class CDROID_PUBLIC_API Scene {
   public:
     explicit Scene(ViewGroup* sceneRoot);
     Scene(ViewGroup* sceneRoot, View* layout);

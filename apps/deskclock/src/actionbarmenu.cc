@@ -3,7 +3,7 @@
 #include <R.h>
 
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <widget/cdwindow.h>
 
 using namespace ::deskclock;
@@ -16,6 +16,10 @@ std::vector<MenuItemController*> MenuItemControllerFactory::buildMenuItemControl
         Context* /*activity*/) {
     // No MenuItemProviders are registered upstream on this build either.
     return std::vector<MenuItemController*>();
+}
+
+OptionsMenuManager::~OptionsMenuManager() {
+    for (MenuItemController* controller : mControllers) delete controller;
 }
 
 OptionsMenuManager& OptionsMenuManager::addMenuItemController(

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VIEWPAGER2_H__
 #define __VIEWPAGER2_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <view/accessibility/accessibilityviewcommand.h>
 #include <widgetEx/recyclerview/recyclerview.h>
@@ -31,7 +32,7 @@ class ScrollEventAdapter;
 class CompositeOnPageChangeCallback;
 class PageTransformerAdapter;
 class AccessibilityViewCommand;
-class ViewPager2:public ViewGroup {
+class CDROID_PUBLIC_API ViewPager2:public ViewGroup {
 public:
     class PageTransformer {
     public:
@@ -61,12 +62,17 @@ private:
     class AccessibilityProvider;
     class BasicAccessibilityProvider;
     class PageAwareAccessibilityProvider;
-    class DataSetChangeObserver;
     ViewPager2::OnPageChangeCallback mPageChangeEventDispatcher;
     ViewPager2::OnPageChangeCallback mExternalPageChangeCallbacks;
     std::vector<ViewPager2::OnPageChangeCallback> mPageChangeCallbacks;
     std::vector<ViewPager2::OnPageChangeCallback> mPageChangeCallbacksExternal;
-    RecyclerView::AdapterDataObserver* mCurrentItemDataSetChangeObserver;
+    /* DEFERRED: upstream creates this tracker in the ctor (an anonymous
+     * DataSetChangeObserver marking mCurrentItemDirty on data changes); the
+     * port never wired it and it stays unwired under the phase-2 value
+     * migration — an empty value observer reads as "absent", so the
+     * register/unregister tracker guards below stay dead, exactly as the
+     * nullptr checks did. */
+    RecyclerView::AdapterDataObserver mCurrentItemDataSetChangeObserver;
     // reused in layout(...)
     Runnable mSmoothScrollToPositionRunnable;
     LinearLayoutManager* mLayoutManager;
@@ -150,7 +156,7 @@ public:
     void removeItemDecoration(RecyclerView::ItemDecoration* decor);
 };/*endof ViewPager2*/
 
-class ViewPager2::AccessibilityProvider {
+class CDROID_PUBLIC_API ViewPager2::AccessibilityProvider {
 protected:
     ViewPager2*mVP;
 public:
@@ -177,7 +183,7 @@ public:
     virtual std::string onRvGetAccessibilityClassName();
 };
 
-class ViewPager2::BasicAccessibilityProvider:public ViewPager2::AccessibilityProvider {
+class CDROID_PUBLIC_API ViewPager2::BasicAccessibilityProvider:public ViewPager2::AccessibilityProvider {
 public:
     BasicAccessibilityProvider(ViewPager2*);
     bool handlesLmPerformAccessibilityAction(int action)override;
@@ -187,7 +193,7 @@ public:
     std::string onRvGetAccessibilityClassName()override;
 };
 
-class ViewPager2::PageAwareAccessibilityProvider:public ViewPager2::AccessibilityProvider {
+class CDROID_PUBLIC_API ViewPager2::PageAwareAccessibilityProvider:public ViewPager2::AccessibilityProvider {
 private:
     // androidx has two anonymous AccessibilityViewCommands calling
     // setCurrentItemFromAccessibilityCommand(currentItem ± 1); collapsed here
@@ -202,7 +208,19 @@ private:
     };
     PageActionCommand mActionPageForward;
     PageActionCommand mActionPageBackward;
-    RecyclerView::AdapterDataObserver* mAdapterDataObserver;
+    /* Value-semantic observer (the former anonymous MyDataSetChangeObserver,
+     * collapsed — phase-2 observer migration): every adapter event updates
+     * the page accessibility actions. Wired in onInitialize, registered per
+     * live adapter in onAttachAdapter, unregistered in onDetachAdapter (the
+     * swap path); ~PageAwareAccessibilityProvider only lowers the token. */
+    RecyclerView::AdapterDataObserver mDataSetChangeObserver;
+    /* Provider-private liveness token, deliberately NOT the pager's base
+     * getAliveFlag: the observer VALUE copies are registered into the
+     * caller-owned adapter and must no-op from the moment the PROVIDER dies
+     * (inside ~ViewPager2, well before the pager's ~View flips the base
+     * token) — the provider's own death is the guarded lifetime, so the
+     * token belongs to the provider. */
+    std::shared_ptr<bool> mObserverAlive = std::make_shared<bool>(true);
     void addCollectionInfo(AccessibilityNodeInfo& info);
     void addScrollActions(AccessibilityNodeInfo& info);
 protected:
@@ -227,7 +245,7 @@ public:
     void onRvInitializeAccessibilityEvent(AccessibilityEvent& event)override;
 };
 
-class ViewPager2::SavedState:public BaseSavedState {
+class CDROID_PUBLIC_API ViewPager2::SavedState:public BaseSavedState {
 protected:
     int mRecyclerViewId;
     int mCurrentItem;
@@ -240,7 +258,7 @@ public:
     void writeToParcel(Parcel& out, int flags);
 };
 
-class ViewPager2::RecyclerViewImpl:public RecyclerView {
+class CDROID_PUBLIC_API ViewPager2::RecyclerViewImpl:public RecyclerView {
 private:
     friend ViewPager2;
     ViewPager2*mVP;
@@ -252,7 +270,7 @@ public:
     bool onInterceptTouchEvent(MotionEvent& ev)override;
 };
 
-class ViewPager2::LinearLayoutManagerImpl:public LinearLayoutManager {
+class CDROID_PUBLIC_API ViewPager2::LinearLayoutManagerImpl:public LinearLayoutManager {
 protected:
     ViewPager2*mVP;
 protected:
@@ -266,24 +284,10 @@ public:
     bool requestChildRectangleOnScreen(RecyclerView& parent,View& child,const Rect& rect, bool immediate,bool focusedChildVisible)override;
 };
 
-class ViewPager2::PagerSnapHelperImpl:public PagerSnapHelper {
+class CDROID_PUBLIC_API ViewPager2::PagerSnapHelperImpl:public PagerSnapHelper {
 public:
     PagerSnapHelperImpl();
     View* findSnapView(RecyclerView::LayoutManager& layoutManager);
-};
-
-class ViewPager2::DataSetChangeObserver:public RecyclerView::AdapterDataObserver {
-protected:
-    ViewPager2*mVP;
-public:
-    DataSetChangeObserver(ViewPager2*v);
-    void onChanged()override;
-
-    virtual void onItemRangeChanged(int positionStart, int itemCount)final;
-    virtual void onItemRangeChanged(int positionStart, int itemCount,Object* payload)final;
-    void onItemRangeInserted(int positionStart, int itemCount)override;
-    void onItemRangeRemoved(int positionStart, int itemCount)override;
-    void onItemRangeMoved(int fromPosition, int toPosition, int itemCount)override;
 };
 
 }/*endof namespace*/

@@ -326,4 +326,7 @@ void RoundRectDrawableWithShadow::setColor(const cdroid::RefPtr<ColorStateList>&
 const cdroid::RefPtr<ColorStateList> RoundRectDrawableWithShadow::getColor() const{
     return mBackground;
 }
+
 }
+
+

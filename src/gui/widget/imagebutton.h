@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __IMAGE_BUTTON_H__
 #define __IMAGE_BUTTON_H__
+#include <core/cdroidefs.h>
 #include <widget/button.h>
 #include <widget/imageview.h>
 namespace cdroid{
 
-class ImageButton:public ImageView{
+class CDROID_PUBLIC_API ImageButton:public ImageView{
 protected:
     bool onSetAlpha(int alph)override;
 public:

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CALENDAR_VIEW_LEGACY_DELEGATE_H__
 #define __CALENDAR_VIEW_LEGACY_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <core/calendar.h>
 #include <view/gesturedetector.h>
 #include <widget/textview.h>
@@ -27,7 +28,7 @@
 namespace cdroid{
 class TextView;
 class ListView;
-class CalendarViewLegacyDelegate:public CalendarView::AbstractCalendarViewDelegate {
+class CDROID_PUBLIC_API CalendarViewLegacyDelegate:public CalendarView::AbstractCalendarViewDelegate {
 private:
     /**
      * Default value whether to show week number.
@@ -37,7 +38,9 @@ private:
     /**
      * The number of milliseconds in a day.e
      */
-    static constexpr long MILLIS_IN_DAY = 86400000L;
+    // Java long is 64-bit; an int64_t base keeps date-offset products from
+    // narrowing on 32-bit targets (same debt family as NANOS_PER_MS).
+    static constexpr int64_t MILLIS_IN_DAY = 86400000L;
 
     /**
      * The number of day in a week.
@@ -47,7 +50,7 @@ private:
     /**
      * The number of milliseconds in a week.
      */
-    static constexpr long MILLIS_IN_WEEK = DAYS_PER_WEEK * MILLIS_IN_DAY;
+    static constexpr int64_t MILLIS_IN_WEEK = DAYS_PER_WEEK * MILLIS_IN_DAY;
 
     /**
      * Affects when the month selection will change while scrolling upe
@@ -82,7 +85,6 @@ private:
 private:
     class WeeksAdapter;
     class WeekView;
-    class SelectedDayObserver;
     class ScrollStateRunnable{
     private:
         CalendarViewLegacyDelegate*mDelegate;
@@ -95,7 +97,6 @@ private:
         void run();
     };
     friend ScrollStateRunnable;
-    friend class SelectedDayObserver;
     CalendarView*mDelegator;
     int mWeekSeparatorLineWidth;
     int mDateTextSize;
@@ -257,11 +258,11 @@ private:
 };/*CalendarViewLegacyDelegate*/
 
 
-class CalendarViewLegacyDelegate::WeeksAdapter:public BaseAdapter{// implements View.OnTouchListener {
+class CDROID_PUBLIC_API CalendarViewLegacyDelegate::WeeksAdapter:public BaseAdapter{// implements View.OnTouchListener {
 private:
-    int mSelectedWeek;
-    int mFocusedMonth;
-    int mTotalWeekCount;
+    int mSelectedWeek = 0;
+    int mFocusedMonth = 0;
+    int mTotalWeekCount = 0;
     GestureDetector* mGestureDetector;
     Calendar mSelectedDate;
     CalendarViewLegacyDelegate*mCV;
@@ -285,11 +286,13 @@ public:
     bool onTouch(View& v, MotionEvent& event);
 };
 
-class CalendarViewLegacyDelegate::WeekView:public View {
+class CDROID_PUBLIC_API CalendarViewLegacyDelegate::WeekView:public View {
 private:
     friend CalendarViewLegacyDelegate;
     CalendarViewLegacyDelegate*mCV;
-    std::vector<std::string> mDayNumbers;
+    // AOSP WeekView keeps String[] mDayNumbers (UTF-16) built once per bind;
+    // u16 here moves the day-number transcode out of the per-draw loop.
+    std::vector<std::u16string> mDayNumbers;
 
     std::vector<bool> mFocusDay;
 

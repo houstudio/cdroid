@@ -1,11 +1,12 @@
 #ifndef __VIEW_CONFIGURATION_H__
 #define __VIEW_CONFIGURATION_H__
+#include <core/cdroidefs.h>
 #include <climits>
 namespace cdroid{
 
 class Context;
 
-class ViewConfiguration{
+class CDROID_PUBLIC_API ViewConfiguration{
 private:
     static constexpr int SCROLL_BAR_SIZE = 4;
 
@@ -22,7 +23,7 @@ private:
     static constexpr int PRESSED_STATE_DURATION = 64;
 
     /* Defines the default duration in milliseconds before a press turns into a long press*/
-    static constexpr int DEFAULT_LONG_PRESS_TIMEOUT = 500;
+    static constexpr int DEFAULT_LONG_PRESS_TIMEOUT = 400;
 
     /* Defines the default duration in milliseconds between the first tap's up event and the second
      * tap's down event for an interaction to be considered part of the same multi-press.*/
@@ -246,6 +247,15 @@ public:
      * @hide
      */
     static constexpr int getMultiPressTimeout(){return DEFAULT_MULTI_PRESS_TIMEOUT;}
+    /* android-37.1 *Millis instance twins (FLAG_VIEWCONFIGURATION_APIS): no
+     * Settings.Secure table in the port — each returns its static twin's
+     * constant. */
+    int getLongPressTimeoutMillis()const{ return getLongPressTimeout(); }
+    int getMultiPressTimeoutMillis()const{ return getMultiPressTimeout(); }
+    int getTapTimeoutMillis()const{ return TAP_TIMEOUT; }
+    int getDoubleTapTimeoutMillis()const{ return DOUBLE_TAP_TIMEOUT; }
+    float getScrollFrictionAmount()const{ return SCROLL_FRICTION; }
+    int getTextCursorBlinkIntervalMillis()const;
 
     /**
      * @return the time before the first key repeat in milliseconds.

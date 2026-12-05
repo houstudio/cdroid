@@ -18,6 +18,7 @@
 #include <widgetEx/qrcodeview.h>
 #if ENABLE(QRCODE)
 #include <widgetEx/qrcodegen.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <content/typedarray.h>
 #include <float.h>
@@ -65,7 +66,7 @@ void QRCodeView::initView(){
 void QRCodeView::setEccLevel(int level){
     if(mEccLevel!=level){
         mEccLevel=level;
-        encode();
+        mEncodeDirty = true;
         invalidate();
     }
 }
@@ -77,7 +78,7 @@ int QRCodeView::getEccLevel()const{
 void QRCodeView::setEncodeMode(int mode){
     if((mEncodeMode!=mode)&&(mode>=MODE_NUMERIC)&&(mode<=MODE_KANJI)){
         mEncodeMode = mode;
-        encode();
+        mEncodeDirty = true;
         invalidate();
     }
 }
@@ -89,7 +90,7 @@ int QRCodeView::getEncodeMode()const{
 void QRCodeView::setDotColor(int color){
     if(mDotColor!=color){
         mDotColor=color;
-        encode();
+        mEncodeDirty = true;
         invalidate();
     }
 }
@@ -101,7 +102,7 @@ int QRCodeView::getDotColor()const{
 void QRCodeView::setBarBgColor(int color){
     if(mBarBgColor!=color){
         mBarBgColor = color;
-        encode( );
+        mEncodeDirty = true;
         invalidate();
     }
 }
@@ -113,7 +114,7 @@ int QRCodeView::getBarBgColor()const{
 void QRCodeView::setText(const std::string&text){
     if(mText!=text){
         mText = text;
-        encode();
+        mEncodeDirty = true;
         requestLayout();
         invalidate(true);
     }
@@ -167,6 +168,7 @@ void QRCodeView::onSizeChanged(int w,int h,int ow,int oh){
 }
 
 void  QRCodeView::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
+    ensureEncoded();   // mQrCodeWidth feeds the desired-size math below
     const int widthMode = MeasureSpec::getMode(widthMeasureSpec);
     const int heightMode = MeasureSpec::getMode(heightMeasureSpec);
     const int widthSize = MeasureSpec::getSize(widthMeasureSpec);
@@ -237,24 +239,38 @@ void  QRCodeView::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
     setMeasuredDimension(measuredWidth, measuredHeight);
 }
 
+void QRCodeView::ensureEncoded(){
+    if(!mEncodeDirty) return;
+    mEncodeDirty = false;
+    encode();
+}
+
 void QRCodeView::encode(){
     const float wx = getWidth() - getPaddingLeft()- getPaddingRight();
     const float wy = getHeight()- getPaddingTop() - getPaddingBottom();
-    qrcodegen::QrCode qr0 = qrcodegen::QrCode::encodeText(mText.c_str(),static_cast<qrcodegen::QrCode::Ecc>(mEccLevel));
-    mQrCodeWidth = qr0.getSize();
-    mZoom = std::min(wx,wy)/mQrCodeWidth;
-    mQRImage = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,mQrCodeWidth,mQrCodeWidth);
+    try {
+        qrcodegen::QrCode qr0 = qrcodegen::QrCode::encodeText(mText.c_str(),
+                static_cast<qrcodegen::QrCode::Ecc>(mEccLevel));
+        mQrCodeWidth = qr0.getSize();
+        mZoom = std::min(wx,wy)/mQrCodeWidth;
+        mQRImage = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,mQrCodeWidth,mQrCodeWidth);
 
-    const uint32_t image_stride = mQRImage->get_stride()/4;
-    uint32_t*qimg = (uint32_t*)mQRImage->get_data();
-    for(int32_t y = 0,idx = 0; y < mQrCodeWidth; y++){
-        for(int32_t x = 0; x < mQrCodeWidth; x++){
-            qimg[x] = qr0.getModule(x, y)?mDotColor:mBarBgColor;
+        const uint32_t image_stride = mQRImage->get_stride()/4;
+        uint32_t*qimg = (uint32_t*)mQRImage->get_data();
+        for(int32_t y = 0,idx = 0; y < mQrCodeWidth; y++){
+            for(int32_t x = 0; x < mQrCodeWidth; x++){
+                qimg[x] = qr0.getModule(x, y)?mDotColor:mBarBgColor;
+            }
+            idx += mQrCodeWidth;
+            qimg += image_stride;
         }
-        idx += mQrCodeWidth;
-        qimg += image_stride;
+        mQRImage->mark_dirty();
+    } catch (const std::exception& e) {   // data_too_long: empty draw (onDraw's mZoom guard no-ops)
+        LOGW("QRCodeView: encode failed: %s", e.what());
+        mQRImage = nullptr;
+        mQrCodeWidth = 0;
+        mZoom = 0;
     }
-    mQRImage->mark_dirty();
 }
 
 bool QRCodeView::onTouchEvent(MotionEvent&evt){
@@ -266,6 +282,7 @@ bool QRCodeView::onTouchEvent(MotionEvent&evt){
 }
 
 void  QRCodeView::onDraw(Canvas&canvas){
+    ensureEncoded();
     View::onDraw(canvas);
 
     if((mZoom<=FLT_EPSILON)||!std::isfinite(mZoom)){

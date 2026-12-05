@@ -15,13 +15,14 @@
  */
 #ifndef __RANGE_BAR_CHART_H__
 #define __RANGE_BAR_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <widget/achart/chart/barchart.h>
 namespace cdroid{
 /**
  * The range bar chart rendering class.
  */
-class RangeBarChart :public BarChart {
+class CDROID_PUBLIC_API RangeBarChart :public BarChart {
 protected:
     std::vector<ClickableArea> clickableAreasForPoints(const std::vector<float>& points,const std::vector<double>& values,
             float yAxisValue, int seriesIndex, int startIndex)override;

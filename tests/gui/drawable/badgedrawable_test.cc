@@ -64,7 +64,7 @@ TEST_F(BadgeDrawableTest, testOffsets) {
 
 TEST_F(BadgeDrawableTest, testText) {
     badge->setText("new");
-    EXPECT_EQ(std::string("new"), badge->getText());
+    EXPECT_EQ(std::string("new"), badge->getText());   // utf8 face (boundary); getTextU16() is the twin
     EXPECT_TRUE(badge->hasText());
     badge->clearText();
     EXPECT_FALSE(badge->hasText());

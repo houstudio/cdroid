@@ -28,12 +28,15 @@
 #include <widget/popupwindow.h>
 #include <widget/textview.h>
 #include <widget/imageview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <view/layoutinflater.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
 #include <menu/menuitem.h>
 #include <drawable/colordrawable.h>
+#include <drawable/gradientdrawable.h>
+#include <content/typedvalue.h>
 #include <drawable/drawable.h>
 #include <core/context.h>
 #include <core/rect.h>
@@ -88,6 +91,7 @@ LocalFloatingToolbarPopup::LocalFloatingToolbarPopup(Context* context, View* par
     , mPopupWindow(nullptr)
     , mMarginHorizontal(0), mMarginVertical(0), mLineHeight(0), mIconTextSpacing(0)
     , mContentContainer(nullptr)
+    , mPopupContentHolder(nullptr)
     , mMainPanel(nullptr)
     , mOverflowPanel(nullptr)
     , mOverflowButton(nullptr)
@@ -98,6 +102,10 @@ LocalFloatingToolbarPopup::LocalFloatingToolbarPopup(Context* context, View* par
 
     mContentContainer = createContentContainer(mContext);
     mPopupWindow = createPopupWindow(mContentContainer);
+    // Cache the holder NOW: after a dismiss, PopupWindow::getContentView()
+    // returns nullptr (dismissImmediate clears it) and the dtor would lose
+    // the pointer it must free.
+    mPopupContentHolder = (ViewGroup*) mPopupWindow->getContentView();
 
     mMarginHorizontal = mContext->getDimensionPixelSize(R::dimen::floating_toolbar_horizontal_margin);
     mMarginVertical   = mContext->getDimensionPixelSize(R::dimen::floating_toolbar_vertical_margin);
@@ -133,9 +141,7 @@ LocalFloatingToolbarPopup::~LocalFloatingToolbarPopup() {
     // ViewGroup never deletes children. So this popup owns its whole content tree and must
     // free it. The popup window was dismissed (finish->dismiss) before destruction; its
     // decorView Window is async-removed by WindowManager and does not reference these views.
-    ViewGroup* holder = (mPopupWindow != nullptr)
-            ? (ViewGroup*) mPopupWindow->getContentView()   // popupContentHolder
-            : nullptr;
+    ViewGroup* holder = mPopupContentHolder;   // cached at ctor (see header)
     auto detach = [](View* v){
         if (v != nullptr) {
             ViewGroup* p = v->getParent();
@@ -480,6 +486,9 @@ std::vector<MenuItem*> LocalFloatingToolbarPopup::layoutMainPanelItems(
     }
     remainingMenuItems.insert(remainingMenuItems.end(), overflowMenuItems.begin(), overflowMenuItems.end());
 
+    // NOTE: the previous layout's buttons leak here (removeAllViews does not
+    // delete; deleting them naively double-manages the recycler's view
+    // lifecycle — ledgered for the toolbar-ownership batch).
     mMainPanel->removeAllViews();
     mMainPanel->setPaddingRelative(0, 0, 0, 0);
 
@@ -537,6 +546,10 @@ std::vector<MenuItem*> LocalFloatingToolbarPopup::layoutMainPanelItems(
             availableWidth -= menuItemButtonWidth;
             remainingMenuItems.erase(remainingMenuItems.begin());
         } else {
+            // Unfitted: this button was inflated THIS iteration, never attached
+            // and never handed to the overflow recycler (OverflowPanelViewHelper
+            // /ListView own a disjoint set) — ours to free (AOSP relies on GC).
+            delete menuItemButton;
             break;
         }
         isFirstItem = false;
@@ -592,7 +605,16 @@ void LocalFloatingToolbarPopup::clearPanels() {
     mMainPanelSize = Size::MakeEmpty();
     mHasOverflow = false;
     mIsOverflowOpen = false;
-    mMainPanel->removeAllViews();
+    /* Free the previous layout's main-panel buttons (AOSP GC). Safe here:
+     * layoutMenuItems has already cancelOverflowAnimations(), the buttons are
+     * created fresh per layout (layoutMainPanelItems) and never enter the
+     * overflow recycler (OverflowPanelViewHelper/ListView own that disjoint
+     * set) — mMainPanel is their only owner. Was ledgered as a leak. */
+    for (int i = mMainPanel->getChildCount() - 1; i >= 0; i--) {
+        View* button = mMainPanel->getChildAt(i);
+        mMainPanel->removeViewAt(i);
+        delete button;
+    }
     mOverflowPanelAdapter->clear();
     mOverflowPanel->setAdapter(mOverflowPanelAdapter);
     mContentContainer->removeAllViews();
@@ -754,9 +776,43 @@ ViewGroup* LocalFloatingToolbarPopup::createMainPanel() {
     return panel;
 }
 
+/* Resolve a theme attribute carrying a colour (Theme.colorXxx). False when the
+ * theme does not define it - the layout's own colour then stands. */
+static bool resolveThemeColor(Context* ctx, int attr, int& outColor) {
+    if (ctx == nullptr) return false;
+    Resources::Theme theme = ctx->getTheme();   // Context::getTheme() returns by value
+    TypedValue tv;
+    if (!theme.resolveAttribute(attr, &tv, true)) return false;
+    if (tv.type >= TypedValue::TYPE_FIRST_COLOR_INT && tv.type <= TypedValue::TYPE_LAST_COLOR_INT) {
+        outColor = (int) tv.data;
+        return true;
+    }
+    return false;
+}
+
+/* Legible label colour for a surface: white on a dark background, black on a light
+ * one (Rec.601 luma). Used only when Theme.textColorPrimary cannot be flattened. */
+static int contrastColorFor(int argb) {
+    const int r = (argb >> 16) & 0xFF;
+    const int g = (argb >> 8) & 0xFF;
+    const int b = argb & 0xFF;
+    const int luma = (r * 299 + g * 587 + b * 114) / 1000;
+    return (luma < 128) ? (int) 0xFFFFFFFF : (int) 0xFF000000;
+}
+
 ViewGroup* LocalFloatingToolbarPopup::createContentContainer(Context* context) {
     ViewGroup* contentContainer = (ViewGroup*) LayoutInflater::from(context)
             ->inflate(cdroid::internal::R::layout::floating_popup_container, nullptr);
+    /* The layout's <solid> is the pinned LIGHT Material surface: colors_dynamic
+     * maps materialColorSurfaceContainerHighest to its _light value, so a dark app
+     * got a light floating panel. The floating background is a theme attribute
+     * (Theme.colorBackgroundFloating); when the theme defines it, tint the
+     * inflated shape - corners/outline stay the layout's. */
+    int bgColor = 0;
+    if (resolveThemeColor(context, cdroid::internal::R::attr::colorBackgroundFloating, bgColor)) {
+        GradientDrawable* shape = dynamic_cast<GradientDrawable*>(contentContainer->getBackground());
+        if (shape != nullptr) shape->setColor(bgColor);
+    }
     ViewGroup::LayoutParams* lp = new ViewGroup::LayoutParams(
             ViewGroup::LayoutParams::WRAP_CONTENT, ViewGroup::LayoutParams::WRAP_CONTENT);
     contentContainer->setLayoutParams(lp);
@@ -860,9 +916,21 @@ void LocalFloatingToolbarPopup::updateMenuItemButton(
         if (buttonText) {
             buttonText->setVisibility(View::VISIBLE);
             buttonText->setText(menuItem->getTitle());
-            // The layout's textColor ?attr/floatingToolbarForegroundColor may not resolve in the
-            // popup's theme; force a visible color (toolbar background is dark). TODO(3c): theme tint.
-            buttonText->setTextColor(0xFFFFFFFF);
+            /* Follow the theme like the app's popup menus do: textColorPrimary on the
+             * floating background. Theme.textColorPrimary usually resolves to a
+             * ColorStateList REFERENCE, which resolveThemeColor cannot flatten, so the
+             * fallback is the legible colour for the background we actually painted
+             * (white on a dark floating surface, black on a light one). */
+            int fgColor = 0;
+            int bgColor = 0;
+            const bool haveBg = resolveThemeColor(menuItemButton->getContext(),
+                    cdroid::internal::R::attr::colorBackgroundFloating, bgColor);
+            if (resolveThemeColor(menuItemButton->getContext(),
+                    cdroid::internal::R::attr::textColorPrimary, fgColor)) {
+                buttonText->setTextColor(fgColor);
+            } else if (haveBg) {
+                buttonText->setTextColor(contrastColorFor(bgColor));
+            }
         }
     }
     ImageView* buttonIcon = (ImageView*) menuItemButton->findViewById(R::id::floating_toolbar_menu_item_image);

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __UI_BUTTON_H__
 #define __UI_BUTTON_H__
+#include <core/cdroidefs.h>
 #include<widget/textview.h>
 
 namespace cdroid{
-class Button : public TextView{
+class CDROID_PUBLIC_API Button : public TextView{
 public:
     Button(Context*ctx);
     Button(Context*ctx,const AttributeSet* attrs);

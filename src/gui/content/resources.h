@@ -10,6 +10,7 @@
 // resources.cc.
 #ifndef __RESOURCES_CDROID_H__
 #define __RESOURCES_CDROID_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <memory>
@@ -41,12 +42,29 @@ class Typeface;
 class ComplexColor;
 class Movie;
 class AttributeSet;
+class Bundle;        // core — parseBundleExtra(s) output
 class TypedArray;
 template <class T> class ConstantState;   // animation/animator.h — opaque here
 class Animator;            // animation — opaque (pointer return)
 class StateListAnimator;   // animation — opaque (pointer return)
 
-class Resources {
+// Pooled TypedArray ownership — the AOSP TypedArray.obtain()/recycle() +
+// Resources.java SynchronizedPool counterpart (same citation as the
+// styledRecycle buffer pool in typedarray.cc): the obtainStyledAttributes
+// family pops a recycled shell and re-targets it in place (warm path: no
+// allocation), and the handle's destruction routes the shell back through
+// TypedArray::recycle() — released into the bounded pool, deleted on overflow
+// (VelocityTracker::recycle / ViewLocationHolder::recycle idiom). The deleter
+// is defined here, not in typedarray.h, because that header includes this one
+// (Resources::Theme by-value member) — the alias must precede that cycle.
+// Plain std::unique_ptr<TypedArray> remains valid for direct constructions;
+// only the obtain family returns the pooled form.
+struct CDROID_PUBLIC_API TypedArrayPoolDeleter {
+    void operator()(TypedArray* ta) const;   // typedarray.cc: ta->recycle()
+};
+using TypedArrayPtr = std::unique_ptr<TypedArray, TypedArrayPoolDeleter>;
+
+class CDROID_PUBLIC_API Resources {
 public:
     class Theme;   // defined below (Resources::Theme over this impl)
     Resources(AssetManager* am, cdroid::Context* ctx);
@@ -57,6 +75,9 @@ public:
     // arsc (cdroid.pak).
     static Resources& getSystem();
 
+    // Test-only: reach the aggregated impl's drawable-cache hooks (see
+    // ResourcesImpl::setDrawableCacheBudgetForTest).
+    ResourcesImpl& impl() { return *mImpl; }
     // --- forwarded to the aggregated ResourcesImpl (AOSP Resources delegates) ---
     AssetManager*       getAssets() const;
     // AOSP Resources.getConfiguration(): the live Configuration.
@@ -71,6 +92,11 @@ public:
 
     int  getIdentifier(const std::string& name, const std::string& type,
                        const std::string& pkg) const;
+    // AOSP Resources.resourceHasPackage(@AnyRes), Resources.java:2332 —
+    // "Return true if given resource identifier includes a package."
+    static bool resourceHasPackage(int resid) {
+        return ((uint32_t)resid >> 24) != 0;
+    }
     bool getResourceName(int id, std::string* out) const;
     bool getResourceEntryName(int id, std::string* out) const;
     bool getResourceTypeName(int id, std::string* out) const;
@@ -78,6 +104,9 @@ public:
 
     bool getValue(int id, TypedValue* outValue, bool resolveRefs) const;
     bool getValue(const std::string& name, TypedValue* outValue, bool resolveRefs) const;
+    // AOSP Resources.getValueForDensity: getValue with the matching config's
+    // density overridden.
+    bool getValueForDensity(int id, int density, TypedValue* outValue, bool resolveRefs) const;
 
     std::string    getString(int id) const;
     std::string    getString(int id, const std::vector<std::string>& formatArgs) const;
@@ -116,12 +145,38 @@ public:
     // under a layout-flavored name (types the resource as a layout; no extra
     // behavior).
     std::unique_ptr<XmlResourceParser> getLayout(int id) const;
+    // AOSP Resources.getAnimation(@AnimRes int): the same loadXmlPullParser
+    // under an anim-flavored name.
+    std::unique_ptr<XmlResourceParser> getAnimation(int id) const;
+
+    // AOSP Resources.parseBundleExtras / parseBundleExtra: <extra
+    // android:name=... android:value=...> tags → Bundle entries (the Intent
+    // XML extras idiom). parseBundleExtra throws std::runtime_error for a
+    // missing name/value (AOSP: XmlPullParserException).
+    void parseBundleExtras(XmlPullParser& parser, Bundle& outBundle) const;
+    void parseBundleExtra(const std::string& tagName, const AttributeSet& attrs,
+                          Bundle& outBundle) const;
+
+    // AOSP Resources.getAttributeSetSourceResId(@Nullable AttributeSet): the
+    // resource id a binary XmlBlock parser's bytes came from (0 otherwise).
+    static int getAttributeSetSourceResId(const AttributeSet* set);
+
+    // AOSP Resources.ID_NULL.
+    static constexpr int ID_NULL = 0;
 
     // --- GUI-object factories (Resources' own; bridge to string-based inflation) ---
     // AOSP face: @Nullable Theme — null theme = unthemed load (shared cache
     // entries). The theme reaches ResourcesImpl as the raw engine handle
     // (getTheme()._engineHandle()) for ComplexColor inflation and themed cache
     // isolation (AOSP ThemedResourceCache semantics).
+    /* C++ ownership divergence from AOSP: Java hands back the SAME cached
+     * instance and GC absorbs the caller's dropped references; here every
+     * call (cache hit and miss alike) returns a FRESH heap drawable built
+     * from the cached ConstantState — the CALLER OWNS it and must delete it
+     * (or transfer it to an owner-taking setter). The in-tree widgets all
+     * follow this contract; do NOT write AOSP-style "cached, borrowed, do
+     * not delete" consumers against it (vg 848B/ripple, cts_rippledrawable
+     * test header did exactly that). */
     cdroid::Drawable*       getDrawable(int id, const Theme* theme = nullptr) const;
     cdroid::Drawable*       getDrawableForDensity(int id, int density, const Theme* theme = nullptr) const;
     std::shared_ptr<ColorStateList> getColorStateList(int id, const Theme* theme = nullptr) const;
@@ -132,18 +187,18 @@ public:
     // --- AOSP Resources.obtainStyledAttributes(...) ---
     // AOSP Resources.obtainAttributes(set, attrs): theme-less — only the
     // attributes explicitly set in the XML (no style/theme resolution).
-    std::unique_ptr<TypedArray> obtainAttributes(const AttributeSet* set, const uint32_t* attrs) const;
+    TypedArrayPtr obtainAttributes(const AttributeSet* set, const uint32_t* attrs) const;
     // AttributeSet is nullable (AOSP @Nullable).
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet* set,
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet* set,
         const uint32_t* attrs, int defStyleAttr = 0, int defStyleRes = 0) const;
     // Convenience overload: AttributeSet& → AttributeSet*.
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet& set,
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet& set,
         const uint32_t* attrs, int defStyleAttr = 0, int defStyleRes = 0) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const uint32_t* attrs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(int resid, const uint32_t* attrs) const;
+    TypedArrayPtr obtainStyledAttributes(const uint32_t* attrs) const;
+    TypedArrayPtr obtainStyledAttributes(int resid, const uint32_t* attrs) const;
 
     // AOSP Resources.obtainTypedArray(@ArrayRes int id).
-    std::unique_ptr<TypedArray> obtainTypedArray(int id) const;
+    TypedArrayPtr obtainTypedArray(int id) const;
 
     // --- Animator caches (AOSP ResourcesImpl.getAnimatorCache() /
     // getStateListAnimatorCache(), ConfigurationBoundResourceCache) ---
@@ -176,7 +231,7 @@ private:
 // androidfw. _engineHandle() exposes the engine as void* for the resource
 // layer's obtainStyledAttributes (resources.cc / context.cc) — the only
 // places that need the raw cdroid::Theme*.
-class Resources::Theme {
+class CDROID_PUBLIC_API Resources::Theme {
 public:
     Resources& getResources() const { return mRes; }   // CDROID extension (AOSP has getAssets)
     AssetManager* getAssets() const;
@@ -190,14 +245,14 @@ public:
     // AOSP Theme.resolveAttributes(@Nullable int[] themeAttrs, int[] attrs):
     // re-resolve the ?attr ids recorded by TypedArray.extractThemeAttrs()
     // through THIS theme — the applyTheme() re-resolution engine.
-    std::unique_ptr<TypedArray> resolveAttributes(const std::vector<int>& themeAttrs,
+    TypedArrayPtr resolveAttributes(const std::vector<int>& themeAttrs,
                                                   const uint32_t* attrs) const;
     bool resolveAttribute(int resId, TypedValue* outValue, bool resolveRefs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const uint32_t* attrs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(int resid, const uint32_t* attrs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet* set,
+    TypedArrayPtr obtainStyledAttributes(const uint32_t* attrs) const;
+    TypedArrayPtr obtainStyledAttributes(int resid, const uint32_t* attrs) const;
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet* set,
             const uint32_t* attrs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet* set,
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet* set,
             const uint32_t* attrs, int defStyleAttr, int defStyleRes) const;
     // --- AOSP @hide face (used by framework-internal theme consumers) ---------
     // Attr resIDs this theme currently has values for.

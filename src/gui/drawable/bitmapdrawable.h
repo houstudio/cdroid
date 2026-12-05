@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __BITMAP_DRAWABLE_H__
 #define __BITMAP_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <content/typedarray.h>
 #include <cairomm/surface.h>
@@ -29,7 +30,7 @@ enum TileMode{
     REPEAT=1,
     MIRROR=2
 };
-class BitmapDrawable:public Drawable{
+class CDROID_PUBLIC_API BitmapDrawable:public Drawable{
 private:
     class BitmapState:public std::enable_shared_from_this<BitmapState>,public ConstantState{
     public:
@@ -69,6 +70,16 @@ private:
          * TINT_CACHE_MAX_PIXELS are never memoized (re-baked per frame) — on
          * 64/128MB targets RAM beats CPU. MULTIPLY-style filters are not
          * idempotent, so the copy — never tint mBitmap itself. */
+        /* Tile-path intermediate strip, memoized (same discipline as TintMemo):
+         * pure function of (bitmap identity, tile modes, strip dims); rebuilt
+         * only when the view bounds change size — not once per draw. */
+        struct TileStripMemo {
+            Cairo::RefPtr<Cairo::ImageSurface> strip;
+            Cairo::ImageSurface* from = nullptr;   // bitmap identity
+            int keyW = 0, keyH = 0;                // strip dims
+            int modeX = -9, modeY = -9;            // both tile modes
+        };
+        TileStripMemo mTileStripMemo;
         struct TintMemo {
             Cairo::RefPtr<Cairo::ImageSurface> cache;
             Cairo::RefPtr<Cairo::ImageSurface> from;
@@ -87,6 +98,9 @@ private:
         BitmapDrawable* newDrawable()override;
         Drawable* newDrawable(Resources* res)override;
         int getChangingConfigurations()const override;
+        // The decoded pixels are the memory face of this state (ARGB32:
+        // stride*height; fall back to w*h*4 when the surface is absent).
+        uint64_t estimateMemoryBytes()const override;
     };
     /* Source-space tinted bitmap, memoized in the state (see the members
      * there); replaces the per-draw tint group for this drawable. */

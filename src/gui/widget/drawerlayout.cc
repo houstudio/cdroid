@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <core/build.h>
 #include <widget/drawerlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <porting/cdlog.h>
 namespace cdroid{
@@ -157,23 +158,26 @@ void DrawerLayout::setDrawerShadow(Drawable* shadowDrawable,int gravity){
         // No op. Drawer shadow will come from setting an elevation on the drawer.
         return;
     }
+    /* Per-edge identity guards (survey latent-UAF): re-feeding the same
+     * shadow to the same edge must not free it (cross-edge feeds stay legal
+     * and each edge frees only its own displaced value). */
     if ((gravity & Gravity::START) == Gravity::START) {
-        delete mShadowStart;
+        if (mShadowStart != shadowDrawable) { delete mShadowStart; }
         mShadowStart = shadowDrawable;
     } else if ((gravity & Gravity::END) == Gravity::END) {
-        delete mShadowEnd;
+        if (mShadowEnd != shadowDrawable) { delete mShadowEnd; }
         mShadowEnd = shadowDrawable;
     } else if ((gravity & Gravity::LEFT) == Gravity::LEFT) {
-        delete mShadowLeft;
+        if (mShadowLeft != shadowDrawable) { delete mShadowLeft; }
         mShadowLeft = shadowDrawable;
     } else if ((gravity & Gravity::RIGHT) == Gravity::RIGHT) {
-        delete mShadowRight;
+        if (mShadowRight != shadowDrawable) { delete mShadowRight; }
         mShadowRight = shadowDrawable;
     } else if((gravity & Gravity::TOP) == Gravity::TOP){
-        delete mShadowTop;
+        if (mShadowTop != shadowDrawable) { delete mShadowTop; }
         mShadowTop = shadowDrawable;
     } else if((gravity & Gravity::BOTTOM) == Gravity::BOTTOM){
-        delete mShadowBottom;
+        if (mShadowBottom != shadowDrawable) { delete mShadowBottom; }
         mShadowBottom = shadowDrawable;
     }
     resolveShadowDrawables();
@@ -364,7 +368,7 @@ const std::string DrawerLayout::getDrawerTitle(int edgeGravity) const{
 
 bool DrawerLayout::isInBoundsOfChild(float x, float y, View* child) const{
     Rect tempRect;
-    child->getHitRect(tempRect);
+    child->getHitRect(&tempRect);
     return tempRect.contains((int) x, (int) y);
 }
 
@@ -945,7 +949,10 @@ bool DrawerLayout::hasOpaqueBackground(View* v) {
 }
 
 void DrawerLayout::setStatusBarBackground(Drawable* bg) {
-    delete mStatusBarBackground;
+    /* Identity-guarded (survey latent-UAF). */
+    if (mStatusBarBackground != bg) {
+        delete mStatusBarBackground;
+    }
     mStatusBarBackground = bg;
     invalidate();
 }
@@ -1582,8 +1589,16 @@ DrawerLayout::ViewDragCallback::ViewDragCallback(DrawerLayout*dl,int gravity){
     mDL = dl;
     mAbsGravity = gravity;
     mDragger = nullptr;
-    mPeekRunnable=[this](){
-        peekDrawer();
+    /* AOSP's mPeekRunnable inner Runnable pins the DrawerLayout for GC while
+     * the post sits in the queue (DrawerLayout.java:1100ish); the no-GC
+     * counterpart guards the DEREFERENCED object — the whole run chain
+     * (peekDrawer -> mDragger -> mDL members) dies with the layout, and the
+     * callback itself dies inside ~DrawerLayout. Captured ONCE here so the
+     * cancelPeekDrawer/removeCallbacks identity match keeps one functor
+     * block. */
+    mPeekRunnable=[dlAlive = dl->getAliveFlag(), this](){
+        auto flag = dlAlive.lock();
+        if (flag && *flag) peekDrawer();
     };
 }
 
@@ -1864,5 +1879,72 @@ DrawerLayout::LayoutParams::LayoutParams(const ViewGroup::MarginLayoutParams& so
   :ViewGroup::MarginLayoutParams(source){
     gravity = Gravity::NO_GRAVITY;
 }
+
+// androidx DrawerLayout.java:2032 — the open drawer's gravity and the lock
+// modes ride their own SavedState.
+Parcelable* DrawerLayout::onSaveInstanceState() {
+    Parcelable* superState = ViewGroup::onSaveInstanceState();
+    SavedState* ss = new SavedState(superState);
+
+    const int childCount = (int)getChildCount();
+    for (int i = 0; i < childCount; i++) {
+        View* child = getChildAt(i);
+        auto* lp = dynamic_cast<LayoutParams*>(child->getLayoutParams());
+        if (lp == nullptr) continue;
+        // Is the current child fully opened (that is, not closing)?
+        bool isOpenedAndNotClosing = (lp->openState == LayoutParams::FLAG_IS_OPENED);
+        // Is the current child opening?
+        bool isClosedAndOpening = (lp->openState == LayoutParams::FLAG_IS_OPENING);
+        if (isOpenedAndNotClosing || isClosedAndOpening) {
+            // If one of the conditions above holds, save the child's gravity
+            // so that we open that child during state restore.
+            ss->openDrawerGravity = lp->gravity;
+            break;
+        }
+    }
+
+    ss->lockModeLeft = mLockModeLeft;
+    ss->lockModeRight = mLockModeRight;
+    ss->lockModeStart = mLockModeStart;
+    ss->lockModeEnd = mLockModeEnd;
+
+    ss->setParcelName("androidx.drawerlayout.widget.DrawerLayout$SavedState");
+    return ss;
+}
+
+// androidx DrawerLayout.java:1999.
+void DrawerLayout::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP instanceof arm)
+        ViewGroup::onRestoreInstanceState(state);
+        return;
+    }
+
+    ViewGroup::onRestoreInstanceState(*ss->getSuperState());
+
+    if (ss->openDrawerGravity != Gravity::NO_GRAVITY) {
+        View* toOpen = findDrawerWithGravity(ss->openDrawerGravity);
+        if (toOpen != nullptr) {
+            openDrawer(toOpen);
+        }
+    }
+
+    if (ss->lockModeLeft != LOCK_MODE_UNDEFINED) {
+        setDrawerLockMode(ss->lockModeLeft, Gravity::LEFT);
+    }
+    if (ss->lockModeRight != LOCK_MODE_UNDEFINED) {
+        setDrawerLockMode(ss->lockModeRight, Gravity::RIGHT);
+    }
+    if (ss->lockModeStart != LOCK_MODE_UNDEFINED) {
+        setDrawerLockMode(ss->lockModeStart, Gravity::START);
+    }
+    if (ss->lockModeEnd != LOCK_MODE_UNDEFINED) {
+        setDrawerLockMode(ss->lockModeEnd, Gravity::END);
+    }
+}
+
+// androidx DrawerLayout.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(DrawerLayout::SavedState, DrawerLayoutSavedState,
+        "androidx.drawerlayout.widget.DrawerLayout$SavedState")
 
 }

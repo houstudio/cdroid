@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Korean two-set (dubeolsik / KS X 5002) letter layout, following the
+     fleet's qwerty.xml geometry (AOSP's android-12 LatinIME pruned its
+     Korean layout with the 2014 per-locale cutback, so this follows the
+     national standard mapping directly). Keys emit Hangul COMPATIBILITY
+     JAMO (U+3131..U+3163), exactly what a physical Korean keyboard
+     sends; the KoreanInputMethod engine composes them into syllable
+     blocks live (ImeSelectionController's composing underline follows
+     the composed text, backspace decomposes, space commits). The shift
+     page's tensed consonants (ㅃ ㅉ ㄸ ㄲ ㅆ) and ㅒ/ㅖ ride same-slot
+     long-press popups per the fleet rule; compound vowels (ㅘ ㅙ ㅚ ㅝ
+     ㅞ ㅟ ㅢ) are also offered as popups on their leading vowel, though
+     the engine composes them from parts as well. All characters are
+     numeric entities so every codepoint is auditable (scripts/
+     check_kbd_xmls.py checks codes against the label entity).
+     Geometry: row 1 ten 10%p keys, row 2 nine 10%p keys with the 4%p
+     stagger, row 3 shift 15%p + seven 10%p keys + delete 15%p, row 4
+     the IME chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="10%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+3142 ㅂ compatibility jamo (q slot), tensed ㅃ on long-press. -->
+        <Key android:codes="12610" android:keyLabel="&#x3142;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3143;" android:keyEdgeFlags="left"/>
+        <!-- U+3148 ㅈ (w), tensed ㅉ. -->
+        <Key android:codes="12616" android:keyLabel="&#x3148;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3149;"/>
+        <!-- U+3137 ㄷ (e), tensed ㄸ. -->
+        <Key android:codes="12599" android:keyLabel="&#x3137;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3138;"/>
+        <!-- U+3131 ㄱ (r), tensed ㄲ. -->
+        <Key android:codes="12593" android:keyLabel="&#x3131;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3132;"/>
+        <!-- U+3145 ㅅ (t), tensed ㅆ. -->
+        <Key android:codes="12613" android:keyLabel="&#x3145;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3146;"/>
+        <Key android:codes="12635" android:keyLabel="&#x315B;"/>
+        <!-- U+3155 ㅕ (u), shift pair ㅖ. -->
+        <Key android:codes="12629" android:keyLabel="&#x3155;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3156;"/>
+        <Key android:codes="12625" android:keyLabel="&#x3151;"/>
+        <!-- U+3150 ㅐ (o), shift pair ㅒ. -->
+        <Key android:codes="12624" android:keyLabel="&#x3150;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3152;"/>
+        <Key android:codes="12628" android:keyLabel="&#x3154;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+3141 ㅁ (a slot, 4%p stagger like qwerty). -->
+        <Key android:codes="12609" android:keyLabel="&#x3141;"
+                android:horizontalGap="4%p" android:keyEdgeFlags="left"/>
+        <!-- U+3134 ㄴ (s). -->
+        <Key android:codes="12596" android:keyLabel="&#x3134;"/>
+        <!-- U+3147 ㅇ (d). -->
+        <Key android:codes="12615" android:keyLabel="&#x3147;"/>
+        <!-- U+3139 ㄹ (f). -->
+        <Key android:codes="12601" android:keyLabel="&#x3139;"/>
+        <!-- U+314E ㅎ (g). -->
+        <Key android:codes="12622" android:keyLabel="&#x314E;"/>
+        <!-- U+3157 ㅗ (h); compound vowels ㅘ ㅙ ㅚ (engine also composes
+             them from ㅗ+ㅏ etc., popups are a one-tap convenience). -->
+        <Key android:codes="12631" android:keyLabel="&#x3157;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3158;&#x3159;&#x315A;"/>
+        <!-- U+3153 ㅓ (j). -->
+        <Key android:codes="12627" android:keyLabel="&#x3153;"/>
+        <!-- U+314F ㅏ (k). -->
+        <Key android:codes="12623" android:keyLabel="&#x314F;"/>
+        <!-- U+3163 ㅣ (l). -->
+        <Key android:codes="12643" android:keyLabel="&#x3163;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="15%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+314B ㅋ (z). -->
+        <Key android:codes="12619" android:keyLabel="&#x314B;"/>
+        <!-- U+314C ㅌ (x). -->
+        <Key android:codes="12620" android:keyLabel="&#x314C;"/>
+        <!-- U+314A ㅊ (c). -->
+        <Key android:codes="12618" android:keyLabel="&#x314A;"/>
+        <!-- U+314D ㅍ (v). -->
+        <Key android:codes="12621" android:keyLabel="&#x314D;"/>
+        <!-- U+3160 ㅠ (b). -->
+        <Key android:codes="12640" android:keyLabel="&#x3160;"/>
+        <!-- U+315C ㅜ (n); compound vowels ㅝ ㅞ ㅟ. -->
+        <Key android:codes="12636" android:keyLabel="&#x315C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x315D;&#x315E;&#x315F;"/>
+        <!-- U+3161 ㅡ (m); compound vowel ㅢ. -->
+        <Key android:codes="12641" android:keyLabel="&#x3161;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x3162;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="15%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

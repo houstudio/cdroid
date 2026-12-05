@@ -46,6 +46,10 @@ Adapter*RecycleBin::getAdapter(){
 void RecycleBin::setViewTypeCount(int viewTypeCount) {
     LOGE_IF(viewTypeCount < 1,"Can't have a viewTypeCount(%d) < 1",viewTypeCount);
     //noinspection unchecked
+    // AOSP replaces the scrap array wholesale (AbsListView RecycleBin.setViewTypeCount);
+    // appending would grow K x V empty piles after K setAdapter calls. Callers run
+    // mRecycler->clear() first, so the piles being dropped are already empty.
+    mScrapViews.clear();
     for (int i = 0; i < viewTypeCount; i++) {
         mScrapViews.push_back(std::vector<View*>());
     }
@@ -235,7 +239,7 @@ void RecycleBin::addScrapView(View* scrap, int position) {
     }
 }
 
-std::vector<View*>RecycleBin::getSkippedScrap() {
+std::vector<View*>& RecycleBin::getSkippedScrap() {
     LOGV("mSkippedScrap.size=%d",mSkippedScrap.size());
     return mSkippedScrap;
 }
@@ -254,7 +258,7 @@ void RecycleBin::scrapActiveViews() {
     std::vector<View*>& activeViews = mActiveViews;
     bool multipleScraps = mViewTypeCount > 1;
 
-    std::vector<View*>& scrapViews =*mCurrentScrap;
+    std::vector<View*>* scrapViews = mCurrentScrap;   // AOSP rebinding local: a POINTER, not a reference
     const int count = (int)activeViews.size();
     for (int i = count - 1; i >= 0; i--) {
         View* victim = activeViews[i];
@@ -287,12 +291,12 @@ void RecycleBin::scrapActiveViews() {
         } else {
             // Store everything else on the appropriate scrap heap.
             if (multipleScraps) {
-                scrapViews = mScrapViews[whichScrap];
+                scrapViews = &mScrapViews[whichScrap];
             }
 
             lp->scrappedFromPosition = mFirstActivePosition + i;
             removeFromTreeIfPresent(victim);
-            scrapViews.push_back(victim);//add(victim);
+            scrapViews->push_back(victim);//add(victim);
 
             if (mRecyclerListener) mRecyclerListener(*victim);
         }
@@ -361,12 +365,19 @@ void RecycleBin::pruneScrapViews() {
 }
 
 void RecycleBin::reclaimScrapViews(std::vector<View*>& views) {
+    // AOSP adds the scrap piles ONTO the caller's list (tail-first for the
+    // single-type pile, insert-at-front per pile otherwise). The old
+    // `views = mScrapViews[0]` REPLACED the vector, wiping the on-screen
+    // children reclaimViews had just collected whenever viewTypeCount == 1
+    // — the common single-view-type adapter case.
     if (mViewTypeCount == 1) {
-        views=mScrapViews[0];
+        std::vector<View*>& scrapPile = mScrapViews[0];
+        for (size_t i = scrapPile.size(); i > 0; --i) {
+            views.push_back(scrapPile[i - 1]);
+        }
     } else {
         for (size_t i = 0; i < mViewTypeCount; ++i) {
             std::vector<View*>& scrapPile = mScrapViews[i];
-            //views.addAll(scrapPile);
             views.insert(views.begin(),scrapPile.begin(),scrapPile.end());
         }
     }

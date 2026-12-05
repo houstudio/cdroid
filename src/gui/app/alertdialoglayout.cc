@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  0211-1301  USA
  *********************************************************************************/
 #include <app/alertdialoglayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <view/layoutinflater.h>
 #include <view/viewgroup.h>

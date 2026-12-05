@@ -15,10 +15,12 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/daypickerview.h>
 #include <widget/simplemonthview.h>
 #include <widget/calendarview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 #include <porting/cdlog.h>
@@ -155,7 +157,23 @@ DayPickerView::DayPickerView(Context* context,const AttributeSet* pAttrs,int def
 }
 
 DayPickerView::~DayPickerView(){
+    // Contract teardown: the pager child's ~ViewPager clears its observer
+    // slot through mAdapter, so the adapter must outlive the pager's own
+    // destruction. ViewGroup::removeView only DETACHES a child (the caller
+    // keeps the delete), so destroy the pager explicitly here: its full
+    // chain runs (month pages die with the pager's tree, the observer slot
+    // clears on the still-live adapter), and only then free the adapter.
+    // Bare-deleting the adapter first made ~ViewPager write into freed
+    // memory; a setAdapter(nullptr) detach instead made destroyItem
+    // removeView the month pages with nobody left to delete them (a 28KB
+    // leak family — removeFromArray erases without freeing).
+    if (mViewPager != nullptr) {
+        removeView(mViewPager);
+        delete mViewPager;
+        mViewPager = nullptr;
+    }
     delete mAdapter;
+    mAdapter = nullptr;
 }
 
 void DayPickerView::onButtonClick(View&v){

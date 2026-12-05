@@ -15,6 +15,8 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
+#include <widgetEx/widgetex_styleable.h>
 #include <navigation/navhostfragment.h>
 #include <navigation/navigation.h>
 #include <navigation/fragmentnavigator.h>
@@ -39,8 +41,16 @@ void NavHostFragment::onCreate(Bundle* savedInstanceState){
     mNavController = onCreateNavController();
     if(mNavController){
         mNavController->setLifecycleOwner(this);
+        // androidx NavHostFragment.onCreate (NavHostFragment.kt:85): the controller shares the
+        // host fragment's ViewModelStore — the old code never wired it, so the controller-level
+        // store stayed null.
+        mNavController->setViewModelStore(&getViewModelStore());
+        // androidx findContainerId (NavHostFragment.kt:245-253): an id-less NavHostFragment
+        // falls back to R.id.nav_host_fragment_container — "We specifically can't use
+        // View.NO_ID ... so we need to make sure we return a valid ID".
+        mContainerId = getId() != 0 ? getId() : (int)internal::R::id::nav_host_fragment_container;
         // Register the FragmentNavigator bound to this host's child FragmentManager.
-        FragmentNavigator* fragNav = new FragmentNavigator(getChildFragmentManager(), getId());
+        FragmentNavigator* fragNav = new FragmentNavigator(getChildFragmentManager(), mContainerId);
         mNavController->getNavigatorProvider()->addNavigator(fragNav);
         // Register the DialogFragmentNavigator for <dialog> destinations (androidx NavHostFragment
         // registers both "fragment" and "dialog" navigators).
@@ -60,8 +70,33 @@ void NavHostFragment::onCreate(Bundle* savedInstanceState){
     // inside its moveToExpectedState, before the looper runs the posted commit).
     if(mGraphResId != 0 && !mGraphLoaded && mNavController){
         mGraphLoaded = true;
-        mNavController->setGraph(mGraphResId);
+        mNavController->setGraph(mGraphResId, mStartDestinationArgs);
     }
+}
+
+NavHostFragment* NavHostFragment::create(int graphResId, Bundle* startDestinationArgs){
+    // androidx companion create(graphResId, startDestinationArgs) (NavHostFragment.kt:372-394):
+    // the args ride along in the fragment's arguments; CDROID stores the borrowed pointer and
+    // hands it to setGraph alongside the graph ref.
+    NavHostFragment* host = new NavHostFragment(graphResId);
+    host->mStartDestinationArgs = startDestinationArgs;
+    return host;
+}
+
+NavController* NavHostFragment::findNavController(Fragment* fragment){
+    // androidx companion findNavController(fragment) (:336-362): walk the parent chain for a
+    // NavHostFragment; on the way, any fragment's view carrying the controller tag resolves it.
+    for(Fragment* f = fragment; f != nullptr; f = f->getParentFragment()){
+        if(auto* host = dynamic_cast<NavHostFragment*>(f)){
+            return host->getNavController();
+        }
+        if(View* v = f->getView()){
+            if(NavController* controller = Navigation::getViewNavController(v)){
+                return controller;
+            }
+        }
+    }
+    return nullptr;
 }
 
 void NavHostFragment::onResume(){
@@ -79,7 +114,7 @@ cdroid::View* NavHostFragment::onCreateView(cdroid::LayoutInflater* inflater,
     // child Fragments FragmentNavigator swaps in (identified by this Fragment's id).
     // androidx: FrameLayout(inflater.context)
     cdroid::FrameLayout* view = new cdroid::FrameLayout(inflater->getContext());
-    view->setId(getId());
+    view->setId(mContainerId != 0 ? mContainerId : getId());
     return view;
 }
 

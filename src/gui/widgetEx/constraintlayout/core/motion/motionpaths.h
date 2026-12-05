@@ -31,6 +31,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_PATHS_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_PATHS_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <unordered_map>
@@ -45,7 +46,7 @@ class Motion;
 class MotionKeyPosition;
 class MotionWidget;
 
-class MotionPaths {
+class CDROID_PUBLIC_API MotionPaths {
   public:
     static constexpr int OFF_POSITION   = 0;
     static constexpr int OFF_X          = 1;

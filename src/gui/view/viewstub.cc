@@ -1,5 +1,6 @@
 #include <view/viewstub.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 namespace cdroid{
@@ -27,6 +28,11 @@ int ViewStub::getInflatedId()const{
     return mInflatedId;
 }
 
+// AOSP ViewStub.java:149 — plain setter, applied to the inflated view in inflate().
+void ViewStub::setInflatedId(int inflatedId){
+    mInflatedId = inflatedId;
+}
+
 int ViewStub::getLayoutResource()const{
     return mLayoutResource;
 }
@@ -51,7 +57,7 @@ void ViewStub::setVisibility(int visibility){
         if (view) {
             view->setVisibility(visibility);
         } else {
-            throw "setVisibility called on un-referenced view";
+            throw std::logic_error("setVisibility called on un-referenced view");
         }
     } else {
         View::setVisibility(visibility);
@@ -77,6 +83,12 @@ void ViewStub::replaceSelfWithView(View* view, ViewGroup* parent) {
     ViewGroup::LayoutParams* layoutParams = getLayoutParams();
     if (layoutParams) {
         parent->addView(view, index, layoutParams);
+        /* The params pointer is TRANSFERRED: addView stores it in the
+         * inflated view, whose ~View will delete it (GC in AOSP hands the
+         * object over the same way). Relinquish it here so a caller that
+         * deletes the replaced stub (AlertController::resolvePanel) does
+         * not free the live panel's LayoutParams. */
+        mLayoutParams = nullptr;
     } else {
         parent->addView(view, index);
     }
@@ -99,10 +111,10 @@ View* ViewStub::inflate() {
             if (view && mInflateListener) mInflateListener(*this,*view);
             return view;
         } else {
-            throw "ViewStub must have a valid layoutResource";
+            throw std::logic_error("ViewStub must have a valid layoutResource");
         }
     } else {
-        throw "ViewStub must have a non-null ViewGroup viewParent";
+        throw std::logic_error("ViewStub must have a non-null ViewGroup viewParent");
     }
 }
 

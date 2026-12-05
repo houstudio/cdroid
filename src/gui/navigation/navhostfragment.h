@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVHOSTFRAGMENT_H__
 #define __NAVHOSTFRAGMENT_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.fragment.NavHostFragment. A Fragment that hosts a
  * NavController and registers a FragmentNavigator so route navigation swaps child
@@ -30,8 +31,17 @@ namespace cdroid{
 class NavGraph;
 class FragmentNavigator;
 
-class NavHostFragment : public Fragment, public NavHost{
+class CDROID_PUBLIC_API NavHostFragment : public Fragment, public NavHost{
 public:
+    // androidx companion (NavHostFragment.kt:309-394).
+    // create(graphResId, startDestinationArgs): static factory packing the graph ref (and the
+    // start destination's arguments) for onCreate to apply.
+    static NavHostFragment* create(int graphResId, Bundle* startDestinationArgs = nullptr);
+    // findNavController(fragment): walk the parent chain for a NavHostFragment, checking each
+    // fragment's view tag on the way (androidx checks the primary navigation fragment and the
+    // DialogFragment decor view; CDROID resolves through the view tag like Navigation does).
+    static NavController* findNavController(Fragment* fragment);
+
     // graphRef: optional navigation-graph resource ref (e.g. "@navigation/nav_graph"). When set,
     // the graph is inflated and applied on resume, auto-navigating to its startDestination — no
     // app-side inflate/setGraph/navigate code needed (mirrors androidx app:navGraph / create()).
@@ -58,6 +68,8 @@ protected:
 private:
     NavController* mNavController = nullptr;
     int mGraphResId = 0;       // graph resource id captured at construction (androidx @NavigationRes)
+    Bundle* mStartDestinationArgs = nullptr; // android KEY_START_DESTINATION_ARGS (borrowed)
+    int mContainerId = 0;      // androidx findContainerId: the id, or nav_host_fragment_container
     bool mGraphLoaded = false; // guard: apply the graph once per attach
 };
 

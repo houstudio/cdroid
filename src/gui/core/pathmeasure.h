@@ -18,11 +18,12 @@
 
 #ifndef __PATH_MEASURE_H__
 #define __PATH_MEASURE_H__
+#include <core/cdroidefs.h>
 #include <core/path.h>
 #include <cairomm/context.h>
 #include <drawable/hwvectordrawable.h>
 namespace cdroid {
-class PathMeasure{
+class CDROID_PUBLIC_API PathMeasure{
 public:
     static constexpr int POSITION_MATRIX_FLAG = 0x01;    // must match flags in SkPathMeasure.h
     static constexpr int TANGENT_MATRIX_FLAG  = 0x02;

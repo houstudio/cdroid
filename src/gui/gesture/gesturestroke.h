@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GESTURE_STROKE_H__
 #define __GESTURE_STROKE_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <core/rect.h>
 #include <core/path.h>
@@ -25,7 +26,7 @@
 #include <gesture/orientedboundingbox.h>
 
 namespace cdroid{
-class GestureStroke {
+class CDROID_PUBLIC_API GestureStroke {
 public:
     static constexpr float TOUCH_TOLERANCE = 3;
     RectF boundingBox;

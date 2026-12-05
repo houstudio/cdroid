@@ -15,6 +15,7 @@
 #include <widget/internal_R.h>
 #include <view/layoutinflater.h>
 #include <widget/actionbar.h>
+#include <widget/toolbar.h>
 #include <widget/textview.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
 
@@ -106,6 +107,10 @@ RingtonePickerActivity::RingtonePickerActivity() : FragmentActivity(0, 0, -1, -1
 }
 
 RingtonePickerActivity::~RingtonePickerActivity() {
+    // The content view tree outlives this derived body (Window::~Window frees
+    // it) and the ringtone list's teardown walk calls back into its adapter -
+    // sever the binding before freeing.
+    if (mRecyclerView != nullptr) mRecyclerView->setAdapter(nullptr);
     delete mRingtoneAdapter;
     delete mDropShadowController;
 }
@@ -119,6 +124,11 @@ void RingtonePickerActivity::onCreate(Bundle* savedInstanceState) {
     Utils::setDefaultBackground(content);
     addView(content);
 
+    // Host the options menu on the layout's toolbar (the upstream decor
+    // ActionBar role; same hosting as the main screen, deskclock.cc:52-54).
+    Toolbar* toolbar = (Toolbar*) findViewById(R::id::toolbar);
+    setActionBar(toolbar);
+
     mOptionsMenuManager.addMenuItemController(
             {new actionbarmenu::NavUpMenuItemController(this)});
     {
@@ -126,6 +136,11 @@ void RingtonePickerActivity::onCreate(Bundle* savedInstanceState) {
                 actionbarmenu::MenuItemControllerFactory::buildMenuItemControllers(getContext());
         mOptionsMenuManager.addMenuItemController(controllers);
     }
+
+    // Inflate the menu during creation, AFTER the controllers registered
+    // (main-screen order, deskclock.cc:69-70). This also brings the
+    // actionBar pose branch at setTitle below to life (was dead code).
+    onCreateOptionsMenu(*toolbar->getMenu());
 
     Intent intent = getIntent();
 
@@ -204,8 +219,7 @@ void RingtonePickerActivity::onCreate(Bundle* savedInstanceState) {
                             RingtoneViewHolder::VIEW_TYPE_CUSTOM_SOUND});
 
     mRecyclerView = (RecyclerView*) findViewById(R::id::ringtone_content);
-    mRecyclerView->setLayoutManager(std::unique_ptr<RecyclerView::LayoutManager>(
-            new LinearLayoutManager(getContext())));
+    mRecyclerView->setLayoutManager(new LinearLayoutManager(getContext()));
     mRecyclerView->setAdapter(mRingtoneAdapter);
     mRecyclerView->setItemAnimator(nullptr);
 
@@ -236,9 +250,14 @@ void RingtonePickerActivity::onResume() {
 }
 
 void RingtonePickerActivity::onPause() {
-    mDropShadowController->stop();
-    delete mDropShadowController;
-    mDropShadowController = nullptr;
+    /* Null-guard like every other activity: a second pause (detached-tree
+     * drain of an earlier post, or the scene-return finishClose path) must
+     * not dereference an already-stopped controller. */
+    if (mDropShadowController != nullptr) {
+        mDropShadowController->stop();
+        delete mDropShadowController;
+        mDropShadowController = nullptr;
+    }
 
     if (mHasSelectedRingtoneUri) {
         if (mAlarmId != -1) {

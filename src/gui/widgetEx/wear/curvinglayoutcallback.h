@@ -17,11 +17,12 @@
 */
 #ifndef __CURVING_LAYOUT_CALLBACK_H__
 #define __CURVING_LAYOUT_CALLBACK_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <core/path.h>
 namespace cdroid{
 class PathMeasure;
-class CurvingLayoutCallback{
+class CDROID_PUBLIC_API CurvingLayoutCallback{
 private:
     static constexpr float EPSILON = 0.001f;
 

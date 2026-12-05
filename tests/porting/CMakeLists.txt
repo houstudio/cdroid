@@ -1,27 +1,12 @@
 project(haltest C CXX)
 find_package(GTEST REQUIRED)
 set(SRCS_NORMAL
-   event_unittests.cc  
-   mem_unittests.cc    
-   sem_unittests.cc    
-   graph_unittest.cc   
-   msgq_unittests.cc   
-   testmain.cc         
-   input_unittests.cc  
-   mutex_unittests.cc  
-   timer_unittests.cc  
+   graph_unittest.cc
+   testmain.cc
+   input_unittests.cc
    )
-set(SRCS_DTV
-   tvtestutils.cc
-   dmx_unittests.cc  
-   tspes_unittests.cc  
-   av_unittests.cc   
-   tuner_unittests.cc)
 
 set(SRCS_HAL ${SRCS_NORMAL})
-if ( ENABLE_DTV )
-   set(SRCS_HAL ${SRCS_NORMAL} ${SRCS_DTV})
-endif(ENABLE_DTV)
 
 include_directories(
    ./

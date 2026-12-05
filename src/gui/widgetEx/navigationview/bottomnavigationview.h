@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __BOTTOM_NAVIGATION_VIEW_H__
 #define __BOTTOM_NAVIGATION_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.bottomnavigation.BottomNavigationView.
 #include <widgetEx/navigationview/navigationbarview.h>
 
 namespace cdroid{
 
-class BottomNavigationView : public NavigationBarView {
+class CDROID_PUBLIC_API BottomNavigationView : public NavigationBarView {
 private:
     static constexpr int MAX_ITEM_COUNT = 6;
 protected:

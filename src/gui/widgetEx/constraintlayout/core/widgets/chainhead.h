@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CHAIN_HEAD_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CHAIN_HEAD_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -32,7 +33,7 @@
 
 namespace cdroid {
 
-class ChainHead {
+class CDROID_PUBLIC_API ChainHead {
   public:
     ChainHead(ConstraintWidget* first, int orientation, bool isRtl);
 

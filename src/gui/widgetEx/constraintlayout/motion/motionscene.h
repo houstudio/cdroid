@@ -35,6 +35,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_SCENE_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_SCENE_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -53,7 +54,7 @@ class ViewTransition;
 class ViewTransitionController;
 class XmlPullParser;
 
-class MotionScene {
+class CDROID_PUBLIC_API MotionScene {
   public:
     static constexpr int UNSET = -1;
     // AndroidX MotionScene.MIN_DURATION (MotionScene.java:64).

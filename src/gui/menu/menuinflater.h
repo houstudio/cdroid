@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MENU_INFLATER_H__
 #define __MENU_INFLATER_H__
+#include <core/cdroidefs.h>
 #include <menu/menu.h>
 #include <core/context.h>
 namespace cdroid{ 
@@ -25,7 +26,7 @@ class XmlPullParser;
 class AttributeSet;
 class ColorStateList;
 class ActionProvider;
-class MenuInflater {
+class CDROID_PUBLIC_API MenuInflater {
 private:
     class MenuState;
     static constexpr int NO_ID = 0;
@@ -72,7 +73,7 @@ public:
  * Groups can not be nested unless there is another menu (which will have
  * its state class).
  */
-class MenuInflater::MenuState {
+class CDROID_PUBLIC_API MenuInflater::MenuState {
 private:
     static constexpr int defaultGroupId = NO_ID;
     static constexpr int defaultItemId = NO_ID;

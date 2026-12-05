@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_BAR_PRESENTER_H__
 #define __NAVIGATION_BAR_PRESENTER_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.navigation.NavigationBarPresenter -
 // the MenuPresenter binding a NavigationBarView's MenuBuilder to its
 // NavigationBarMenuView. Badge saved-state is not ported.
@@ -27,7 +28,7 @@ namespace cdroid{
 
 class NavigationBarMenuView;
 
-class NavigationBarPresenter : public MenuPresenter {
+class CDROID_PUBLIC_API NavigationBarPresenter : public MenuPresenter {
 private:
     NavigationBarMenuView* mMenuView;
     bool mUpdateSuspended = false;

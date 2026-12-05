@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __NAV_DEEPLINK_BUILDER_H__
 #define __NAV_DEEPLINK_BUILDER_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 class TaskStackBuilder;
-class NavDeepLinkBuilder {
+class CDROID_PUBLIC_API NavDeepLinkBuilder {
 private:
     Context* mContext;
     Intent mIntent;
@@ -124,7 +125,7 @@ public:
  * information.
  */
 #if 0
-class NavDeepLinkBuilder::PermissiveNavigatorProvider:public SimpleNavigatorProvider {
+class CDROID_PUBLIC_API NavDeepLinkBuilder::PermissiveNavigatorProvider:public SimpleNavigatorProvider {
     /**
      * A Navigator that only parses the {@link NavDestination} attributes.
      */

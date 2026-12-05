@@ -15,21 +15,38 @@
   limitations under the License.
   -->
 
-<FrameLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
-    <include layout="@layout/drop_shadow" />
-
-    <ListView
-        android:id="@+id/cities_list"
+    <!-- Hosts the options menu (the upstream decor ActionBar role): the
+         NavUp/Search/Sort/Settings controllers hang off this toolbar's menu,
+         the same hosting the main screen uses (desk_clock.xml + setActionBar). -->
+    <Toolbar
+        android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:divider="@null"
-        android:scrollbarStyle="insideInset"
-        android:theme="@style/ThemeOverlay.Control.Accent" />
+        android:layout_height="wrap_content"
+        android:minHeight="?android:attr/actionBarSize" />
 
-</FrameLayout>
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dip"
+        android:layout_weight="1">
+
+        <include layout="@layout/drop_shadow" />
+
+        <ListView
+            android:id="@+id/cities_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:divider="@null"
+            android:scrollbarStyle="insideInset"
+            android:theme="@style/ThemeOverlay.Control.Accent" />
+
+    </FrameLayout>
+
+</LinearLayout>

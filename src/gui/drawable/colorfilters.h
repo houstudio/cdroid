@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __COLOR_FILTERS_H__
 #define __COLOR_FILTERS_H__
+#include <core/cdroidefs.h>
 #include <drawable/colormatrix.h>
 #include <core/canvas.h>
 #include <core/porterduff.h>
 namespace cdroid{
 
-class ColorFilter{
+class CDROID_PUBLIC_API ColorFilter{
 public:
     virtual void apply(Canvas&canvas,const Rect&)=0;
     virtual ~ColorFilter()=default;
@@ -37,7 +38,7 @@ private:
     int mGeneration=0;
 };
 
-class ColorMatrixColorFilter:public ColorFilter{
+class CDROID_PUBLIC_API ColorMatrixColorFilter:public ColorFilter{
 protected:
     ColorMatrix mCM;
 public:    
@@ -45,7 +46,7 @@ public:
     void apply(Canvas&canvas,const Rect&)override;
 };
 
-class PorterDuffColorFilter:public ColorFilter{
+class CDROID_PUBLIC_API PorterDuffColorFilter:public ColorFilter{
 protected:
     int mColor;
     int mMode;
@@ -62,7 +63,7 @@ public:
  * semantics, so apply just paints the tint color with BlendMode::toOperator —
  * exact for all 28 modes (MODULATE approximated). Usable via Drawable/ImageView
  * setColorFilter(), which the begin/endTintGroup path already drives. */
-class BlendModeColorFilter:public ColorFilter{
+class CDROID_PUBLIC_API BlendModeColorFilter:public ColorFilter{
 protected:
     int mColor;
     int mBlendMode;
@@ -77,7 +78,7 @@ public:
  * G' = G * colorMultiply.G + colorAdd.G
  * B' = B * colorMultiply.B + colorAdd.B
  * The result is pinned to the <code>[0..255]</code> range for each channel*/
-class LightingColorFilter:public ColorFilter{
+class CDROID_PUBLIC_API LightingColorFilter:public ColorFilter{
 protected:
     int mMul;
     int mAdd;

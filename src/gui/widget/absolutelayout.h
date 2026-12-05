@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ABSOLUTELAYOUT_H__
 #define __ABSOLUTELAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 namespace cdroid{
 
 
-class AbsoluteLayout:public ViewGroup{
+class CDROID_PUBLIC_API AbsoluteLayout:public ViewGroup{
 public:
     class LayoutParams:public ViewGroup::LayoutParams{
     public:

@@ -15,11 +15,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <navigation/navgraph.h>
 #include <content/typedarray.h>
 #include <widgetEx/widgetex_styleable.h>
 #include <navigation/navgraphnavigator.h>
+#include <navigation/navdeeplink.h>
+#include <navigation/navdeeplinkrequest.h>
 #include <navigation/navigatorprovider.h>
 namespace cdroid{
 
@@ -44,10 +47,8 @@ NavGraph::NavGraph(/*@NonNull*/ NavGraphNavigator* navGraphNavigator)
 NavGraph::~NavGraph(){
     // Owns every NavDestination in mNodes (added via addDestination). Delete each; a child that is
     // itself a NavGraph recurses through its own ~NavGraph via NavDestination's virtual dtor.
-    // mNodesByRoute holds the SAME pointers (a route index) — clear it without deleting.
     for(int i = 0; i < mNodes.size(); i++) delete mNodes.valueAt(i);
     mNodes.clear();
-    mNodesByRoute.clear();
 }
 
 void NavGraph::onInflate(Context* context, const AttributeSet& attrs){
@@ -61,19 +62,85 @@ void NavGraph::onInflate(Context* context, const AttributeSet& attrs){
     else setStartDestination(ta->getResourceId(ns::NavGraph_startDestination, 0));
 }
 
+std::pair<NavDestination*, Bundle*>* NavGraph::matchDeepLink(NavDeepLinkRequest* request) {
+    // Same comprehensive best-match as the uri form, over the request matcher (action/mime
+    // aware). Each candidate destination already applied the full DeepLinkMatch ordering
+    // internally; the cross-destination compare re-derives each winner's ordering keys.
+    if(request == nullptr) return nullptr;
+    const std::string& uri = request->getUri();
+    const std::string& action = request->getAction();
+    const std::string& mimeType = request->getMimeType();
+    // Winning-link score: exact > path segments > action hit > mime rating (androidx
+    // DeepLinkMatch.compareTo order, packed lexicographically).
+    auto score = [&](NavDestination* dest)->int{
+        int bestScore = -1;
+        for(NavDeepLink* dl : dest->getDeepLinks()){
+            if(!dl->matchesRequest(uri, action, mimeType)) continue;
+            int s = dl->isExactDeepLink() ? 1 : 0;
+            s = (s << 8) | (dl->getStaticPathSegmentCount() & 0xff);
+            s = (s << 1) | ((!action.empty() && action == dl->getAction()) ? 1 : 0);
+            s = (s << 4) | ((mimeType.empty() ? 0 : dl->getMimeTypeMatchRating(mimeType) + 1) & 0xf);
+            if(s > bestScore) bestScore = s;
+        }
+        return bestScore;
+    };
+    std::pair<NavDestination*, Bundle*>* best = NavDestination::matchDeepLink(request);
+    for(int i = 0; i < mNodes.size(); i++){
+        NavDestination* child = mNodes.valueAt(i);
+        std::pair<NavDestination*, Bundle*>* childResult = child->matchDeepLink(request);
+        if(childResult == nullptr) continue;
+        if(best == nullptr){ best = childResult; continue; }
+        if(score(childResult->first) > score(best->first)){
+            delete best->second; delete best;
+            best = childResult;
+        }else{
+            delete childResult->second; delete childResult;
+        }
+    }
+    return best;
+}
+
 std::pair<NavDestination*, Bundle*>* NavGraph::matchDeepLink(/*@NonNull Uri*/const std::string& uri) {
-    // First search through any deep links directly added to this NavGraph
-    std::pair<NavDestination*, Bundle*>*result = NavDestination::matchDeepLink(uri);
-    if (result != nullptr) {
-        return result;
-    }
-    const size_t  size = mNodes.size();
-    for(int i=0;i<size;i++){
-        NavDestination*child = mNodes.valueAt(i);
+    // androidx matchDeepLinkComprehensive (NavGraphImpl.kt:106): the best match across this
+    // graph's own links AND every child's — maxOrNull by the DeepLinkMatch ordering, not the
+    // first child hit. The pair's Bundle is the loser's to free, so losers are unwrapped and
+    // their arguments deleted.
+    std::pair<NavDestination*, Bundle*>* best = NavDestination::matchDeepLink(uri);
+    const size_t size = mNodes.size();
+    for(int i = 0; i < size; i++){
+        NavDestination* child = mNodes.valueAt(i);
         std::pair<NavDestination*, Bundle*>* childResult = child->matchDeepLink(uri);
-        if(childResult!=nullptr)return childResult;
+        if(childResult == nullptr) continue;
+        if(best == nullptr){
+            best = childResult;
+            continue;
+        }
+        // Keep the better match (same ordering keys as NavDestination::matchDeepLink; the
+        // per-destination scan already applied them inside each child, so compare the winners
+        // by exactness first — a child's exact link beats a parent's pattern link).
+        NavDeepLink* bestLink = nullptr;
+        for(NavDeepLink* dl : best->first->getDeepLinks()){
+            if(dl->matches(uri)){ bestLink = dl; break; }
+        }
+        NavDeepLink* childLink = nullptr;
+        for(NavDeepLink* dl : childResult->first->getDeepLinks()){
+            if(dl->matches(uri)){ childLink = dl; break; }
+        }
+        const bool childExact = childLink && childLink->isExactDeepLink();
+        const bool bestExact = bestLink && bestLink->isExactDeepLink();
+        const int childSegs = childLink ? childLink->getStaticPathSegmentCount() : 0;
+        const int bestSegs = bestLink ? bestLink->getStaticPathSegmentCount() : 0;
+        if((childExact && !bestExact)
+                || (childExact == bestExact && childSegs > bestSegs)){
+            delete best->second;
+            delete best;
+            best = childResult;
+        }else{
+            delete childResult->second;
+            delete childResult;
+        }
     }
-    return nullptr;
+    return best;
 }
 
 /**
@@ -91,12 +158,17 @@ void NavGraph::addDestination(/*@NonNull*/ NavDestination* node) {
         throw std::runtime_error("Destinations must have an id or a route."
                 " Call setId()/setRoute() or include android:id/app:route in your navigation XML.");
     }
-    // androidx: a destination cannot have the same id as the graph itself.
+    // androidx (NavGraphImpl.kt:128-133): a destination cannot have the same id OR the same
+    // route as the graph itself — the route invariant used to be missing entirely.
     if (node->getId() != 0 && node->getId() == getId()) {
         char buf[256];
         snprintf(buf, sizeof(buf), "Destination %d cannot have the same id as graph %d",
                  node->getId(), getId());
         throw std::runtime_error(buf);
+    }
+    if (!getRoute().empty() && node->getRoute() == getRoute()) {
+        throw std::runtime_error("Destination " + node->getRoute()
+                + " cannot have the same route as graph " + getRoute());
     }
     NavDestination* existingDestination = mNodes.get(node->getId());
     if (existingDestination == node) {
@@ -111,7 +183,6 @@ void NavGraph::addDestination(/*@NonNull*/ NavDestination* node) {
     }
     node->setParent(this);
     mNodes.put(node->getId(), node);
-    if(!node->getRoute().empty()) mNodesByRoute[node->getRoute()] = node;
 }
 
 /**
@@ -181,7 +252,6 @@ void NavGraph::addAll(NavGraph* other) {
         if(d->getParent() == other) d->setParent(nullptr);
     }
     other->mNodes.clear();
-    other->mNodesByRoute.clear();
     for(NavDestination* d : moved) addDestination(d);  // setParent(this) + insert into this
 }
 
@@ -210,7 +280,6 @@ void NavGraph::clear() {
         if(d->getParent() == this) d->setParent(nullptr);
     }
     mNodes.clear();
-    mNodesByRoute.clear();
 }
 
 /**
@@ -235,7 +304,23 @@ void NavGraph::setStartDestination(int startDestId) {
                  startDestId, getId());
         throw std::runtime_error(buf);
     }
+    // androidx setter (NavGraphImpl.kt:287-298): setting the id clears a previously set start
+    // ROUTE — one source of truth (findStartDestination reads route-first, childHierarchy too).
+    mStartDestinationRoute.clear();
     mStartDestId = startDestId;
+}
+
+void NavGraph::setStartDestination(const std::string& route) {
+    // androidx route setter (NavGraphImpl.kt:341-357): not the graph's own route, not blank.
+    if (!getRoute().empty() && route == getRoute()) {
+        throw std::runtime_error("Start destination " + route
+                + " cannot use the same route as the graph " + getRoute());
+    }
+    if (route.empty() || route.find_first_not_of(" \t\n\r") == std::string::npos) {
+        throw std::invalid_argument("Cannot have an empty start destination route");
+    }
+    mStartDestinationRoute = route;
+    mStartDestId = 0; // route form — the id is not a parallel source (androidx keeps id unset)
 }
 
 NavDestination* NavGraph::findNode(const std::string& route) {
@@ -243,15 +328,14 @@ NavDestination* NavGraph::findNode(const std::string& route) {
 }
 
 NavDestination* NavGraph::findNode(const std::string& route, bool searchParents) {
-    auto it = mNodesByRoute.find(route);
-    NavDestination* destination = (it != mNodesByRoute.end()) ? it->second : nullptr;
-    if(!destination){
-        // An argument-filled route (e.g. "home/42") is not a key in mNodesByRoute (keyed by the
-        // "home/{id}" pattern); fall back to pattern matching across children (androidx).
-        for(auto i = begin(); i != end(); ++i){
-            NavDestination* d = (*i).second;
-            if(d && d->matchRoute(route)){ destination = d; break; }
-        }
+    // androidx NavGraphImpl.findNode(route) (:215-227): per-node equals-or-match in node order —
+    // `nodes.valueIterator().firstOrNull { it.route == route || it.matchRoute(route) != null }`.
+    // The old exact-map-first lookup changed the tie-break: a literal "home/42" child beat a
+    // lower-id "home/{id}" pattern child that androidx returns first.
+    NavDestination* destination = nullptr;
+    for(auto i = begin(); i != end(); ++i){
+        NavDestination* d = (*i).second;
+        if(d && d->matchRoute(route)){ destination = d; break; }  // matchRoute covers exact + pattern
     }
     return destination ? destination
         : (searchParents && getParent() ? getParent()->findNode(route) : nullptr);
@@ -263,8 +347,12 @@ std::vector<NavDestination*> NavGraph::childHierarchy(){
     NavGraph* g = this;
     chain.push_back(g);
     while(g){
+        // androidx NavGraph.android.kt:284-291: the start of each level resolves route-first,
+        // then by id (an id-set start leaves the route empty).
+        NavDestination* start = nullptr;
         const std::string& route = g->getStartDestinationRoute();
-        NavDestination* start = route.empty() ? nullptr : g->findNode(route);
+        if(!route.empty()) start = g->findNode(route, false);
+        if(start == nullptr && g->getStartDestination() != 0) start = g->findNode(g->getStartDestination(), false);
         if(!start) break;
         chain.push_back(start);
         g = dynamic_cast<NavGraph*>(start);
@@ -300,10 +388,17 @@ bool NavGraph::Iterator::operator!=(const Iterator& other) const {
 // androidx NavGraph.findStartDestination(): walk nested graphs until the
 // start destination is a plain destination.
 NavDestination* NavGraph::findStartDestination(NavGraph* graph) {
+    // androidx NavGraph.android.kt:281: resolve each nested graph's start destination
+    // ROUTE-first (setStartDestination("route") never assigns an id), then by id — the
+    // id-only form returned the graph itself for every route-based start.
     NavDestination* startDestination = graph;
     while (auto* g = dynamic_cast<NavGraph*>(startDestination)) {
-        startDestination = g->findNode(g->getStartDestination());
-        if (startDestination == nullptr) break;  // malformed graph; stop at the graph node
+        NavDestination* next = nullptr;
+        const std::string& route = g->getStartDestinationRoute();
+        if(!route.empty()) next = g->findNode(route, false);
+        if(next == nullptr && g->getStartDestination() != 0) next = g->findNode(g->getStartDestination(), false);
+        if(next == nullptr) break;  // malformed graph; stop at the graph node
+        startDestination = next;
     }
     return startDestination;
 }

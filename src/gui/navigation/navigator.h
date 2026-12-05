@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATOR_H__
 #define __NAVIGATOR_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.Navigator<D> — rewritten as an INDEPENDENT abstract
  * base class (the old `class Navigator : public NavDestination` was a structural
@@ -35,7 +36,7 @@ class NavOptions;
 class NavBackStackEntry;
 class NavigatorState;
 
-class Navigator{
+class CDROID_PUBLIC_API Navigator{
 public:
     class Extras{ public: virtual ~Extras(){} };
 
@@ -56,7 +57,10 @@ public:
     // and push each onto the navigator state.
     virtual void navigate(std::vector<NavBackStackEntry*>& entries, NavOptions* navOptions, Extras* extras);
     virtual void popBackStack(NavBackStackEntry* popUpTo, bool savedState);
-    virtual void onLaunchSingleTop(NavBackStackEntry* /*entry*/){}
+    // androidx Navigator.onLaunchSingleTop (:165-169): re-navigates with launchSingleTop and
+    // swaps the entry in the state's back stack. CDROID ports the state swap only — the
+    // fragment itself is not recreated on a singleTop re-navigation (documented deviation).
+    void onLaunchSingleTop(NavBackStackEntry* entry);
 
     // Lifecycle: bound to a NavigatorState by the NavController.
     virtual void onAttach(NavigatorState* state);

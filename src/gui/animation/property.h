@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATION_PROPERTY_H__
 #define __ANIMATION_PROPERTY_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <core/any.h>
 #include <core/variant.h>
@@ -40,7 +41,7 @@ namespace cdroid{
   #define GET_VARIANT(vt,type) nonstd::any_cast<type>(vt)
 #endif
 
-class Property{
+class CDROID_PUBLIC_API Property{
 public:
     static constexpr int UNDEFINED =-1;
     static constexpr int INT_TYPE = 0;
@@ -57,12 +58,22 @@ public:
     virtual void set(void* object,const AnimateValue& value)const;
     const std::string getName()const;
     int getType()const;
-    static Property*fromName(const std::string&propertyName);
-    static Property*fromName(const std::string&className,const std::string&propertyName);
-    static bool reigsterProperty(const std::string&name,Property*prop);
+    /* Default by-name resolver slot: view.cc seeds it at static-init with a
+     * shim that virtual-dispatches the target's ofProperty(const std::string&)
+     * (the vtable is the no-reflection stand-in for AOSP's per-Class reflection
+     * lookup, PVH.java:102). The animation layer itself must not depend on
+     * view.h — callers hand the target through as void*. */
+    using PropertyResolverFn = const Property*(*)(void* target, const std::string&);
+    static PropertyResolverFn defaultResolver;
+    /* String-form resolution through the default slot (objectanimator's
+     * ofObject-by-name path; loud miss mirrors AOSP's "not found on target
+     * class" — the animation becomes a no-op instead of crashing). */
+    static const Property* resolveFor(void* target, const std::string& name) {
+        return defaultResolver ? defaultResolver(target, name) : nullptr;
+    }
 };
 
-class FloatProperty:public Property{
+class CDROID_PUBLIC_API FloatProperty:public Property{
 public:
     FloatProperty(const std::string& name):Property(name,FLOAT_TYPE){
     }
@@ -77,4 +88,28 @@ public:
 };
 
 }/*endof namespace*/
+
+/* Property registry macros. Entries are borrowed singletons (static storage;
+ * nothing is created or freed). REGISTER_PROPERTY_IN targets a module table
+ * (view.cc's viewProperties is the reference); REGISTER_APP_PROPERTY is the
+ * app face for custom View-subclass properties (ofFloat("name") resolves
+ * them; collisions with framework names lose silently). */
+#include <core/classloader.h>
+/* one extra hop so __COUNTER__ expands inside nested macros */
+#define CDROID_PROPERTY_REG_3(cnt, tableFn, key, expr)                            \
+    static const bool cdroid_property_##cnt = [](){                              \
+        ::cdroid::Property* const p_ = (::cdroid::Property*)(expr);                \
+        tableFn().registerFunction(key, [p_]{ return p_; });                      \
+        return true; }()
+#define CDROID_PROPERTY_REG_2(cnt, tableFn, key, expr)                            \
+    CDROID_PROPERTY_REG_3(cnt, tableFn, key, expr)
+#define REGISTER_PROPERTY_IN(tableFn, key, expr)                                  \
+    CDROID_PROPERTY_REG_2(__COUNTER__, tableFn, key, expr)
+
+#define REGISTER_APP_PROPERTY(key, expr)                                          \
+    static const bool cdroid_appproperty_##__COUNTER__ = [](){                    \
+        ::cdroid::View::registerPropertyForName(key,                              \
+                []{ return (::cdroid::Property*)(expr); });                       \
+        return true; }()
+
 #endif/*__ANIMATION_PROPERTY_H__*/

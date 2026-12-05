@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATION_KEYFRAMESET_H__
 #define __ANIMATION_KEYFRAMESET_H__
+#include <core/cdroidefs.h>
 // Port of android.animation.KeyframeSet (+Int/FloatKeyframeSet, android-36).
 // The set owns its Keyframe objects (AOSP relies on GC).
 #include <string>
@@ -24,7 +25,7 @@
 #include <animation/keyframes.h>
 namespace cdroid{
 
-class KeyframeSet:public virtual Keyframes{
+class CDROID_PUBLIC_API KeyframeSet:public virtual Keyframes{
 protected:
     int mNumKeyframes;
     Keyframe*mFirstKeyframe;
@@ -48,7 +49,7 @@ public:
     std::string toString()const;
 };
 
-class IntKeyframeSet:public KeyframeSet,public virtual IntKeyframes{
+class CDROID_PUBLIC_API IntKeyframeSet:public KeyframeSet,public virtual IntKeyframes{
 public:
     IntKeyframeSet(const std::vector<Keyframe*>& keyframes);
     const AnimateValue& getValue(float fraction)override;
@@ -56,7 +57,7 @@ public:
     int getIntValue(float fraction)override;
 };
 
-class FloatKeyframeSet:public KeyframeSet,public virtual FloatKeyframes{
+class CDROID_PUBLIC_API FloatKeyframeSet:public KeyframeSet,public virtual FloatKeyframes{
 public:
     FloatKeyframeSet(const std::vector<Keyframe*>& keyframes);
     const AnimateValue& getValue(float fraction)override;

@@ -6,12 +6,13 @@
  *********************************************************************************/
 #ifndef __ARROW_KEY_MOVEMENT_METHOD_H__
 #define __ARROW_KEY_MOVEMENT_METHOD_H__
+#include <core/cdroidefs.h>
 #include <text/method/basemovementmethod.h>
 namespace cdroid {
 
 class Layout;
 
-class ArrowKeyMovementMethod : public BaseMovementMethod {
+class CDROID_PUBLIC_API ArrowKeyMovementMethod : public BaseMovementMethod {
 public:
     bool onKeyDown(TextView& widget, Spannable& text, int keyCode, KeyEvent& event) override;
     bool onTouchEvent(TextView& widget, Spannable& text, MotionEvent& event) override;

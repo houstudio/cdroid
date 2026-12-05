@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NavDemo</string>
+    <string name="home_label">Home</string>
+    <string name="detail_label">Detail</string>
+    <string name="home_body">Home Fragment</string>
+    <string name="detail_body">Detail Fragment</string>
+    <string name="go_detail">Go to Detail</string>
+    <string name="go_home">Back to Home</string>
+</resources>

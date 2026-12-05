@@ -481,35 +481,55 @@ Done:
     //EventHandlers;
     doEventHandlers();
     //Invoke all response callbacks.
-    for (size_t i = 0; i < mResponses.size(); i++) {
-        Response& response = mResponses.at(i);//editItemAt(i);
-        if (response.request.ident == POLL_CALLBACK) {
-            const int fd = response.request.fd;
-            const int events = response.events;
-            void* data = response.request.data;
-#if DEBUG_POLL_AND_WAKE || DEBUG_CALLBACKS
-            LOGD("%p ~ pollOnce - invoking fd event callback %p: fd=%d, events=0x%x, data=%p",
-                    this, response.request.callback, fd, events, data);
-#endif
-            // Invoke the callback.  Note that the file descriptor may be closed by
-            // the callback (and potentially even reused) before the function returns so
-            // we need to be a little careful when removing the file descriptor afterwards.
-            int callbackResult =0;
-            if(response.request.callback1)
-                callbackResult=response.request.callback1->handleEvent(fd, events, data);
-            else
-                callbackResult=response.request.callback2(fd, events, data);
-            if (callbackResult == 0) {
-                std::lock_guard<std::recursive_mutex> _l(mLock);
-                removeSequenceNumberLocked(response.seq);
-            }
-
-            // Clear the callback reference in the response structure promptly because we
-            // will not clear the response vector itself until the next poll.
-            response.request.callback1 = nullptr;//clear();
-            response.request.callback2 = nullptr;
-            result = POLL_CALLBACK;
+    // Iterate a SNAPSHOT of the collected CALLBACK arms: a callback is
+    // allowed to run a nested event loop (nested pollAll - modal dialogs,
+    // WebKit's sync-IPC pump), and the nested pollInner clears and rebuilds
+    // mResponses. Walking the live vector with held references then wrote
+    // through dangling entries after the nested poll returned - heap
+    // corruption that later surfaced as null-callback crashes from this
+    // very loop. Responses collected by the nested poll are dispatched by
+    // that poll's own iteration.
+    //
+    // The snapshot must NOT swallow the NON-callback arms: AOSP keeps them
+    // in mResponses for the NEXT pollOnce's ident loop (pollOnce returns the
+    // ident of a registered-without-callback fd on the FOLLOWING call -
+    // LooperTest.PollOnce_WhenNonCallbackFdIsSignalled; the callback arms
+    // and the ident arms dispatch on different calls by design). The old
+    // whole-vector move emptied mResponses, dropped the ident arms, and
+    // pollOnce fell through to the timeout arm - the red. Copy only the
+    // callback arms out; the ident arms stay in mResponses.
+    std::vector<Response> callbackArms;
+    callbackArms.reserve(mResponses.size());
+    for (auto it = mResponses.begin(); it != mResponses.end();) {
+        if (it->request.ident == POLL_CALLBACK) {
+            callbackArms.push_back(std::move(*it));
+            it = mResponses.erase(it);
+        } else {
+            ++it;   // the ident arms stay for the next pollOnce
         }
+    }
+    for (size_t i = 0; i < callbackArms.size(); i++) {
+        Response& response = callbackArms.at(i);
+        const int fd = response.request.fd;
+        const int events = response.events;
+        void* data = response.request.data;
+#if DEBUG_POLL_AND_WAKE || DEBUG_CALLBACKS
+        LOGD("%p ~ pollOnce - invoking fd event callback %p: fd=%d, events=0x%x, data=%p",
+                this, response.request.callback, fd, events, data);
+#endif
+        // Invoke the callback.  Note that the file descriptor may be closed by
+        // the callback (and potentially even reused) before the function returns so
+        // we need to be a little careful when removing the file descriptor afterwards.
+        int callbackResult = 0;
+        if (response.request.callback1)
+            callbackResult = response.request.callback1->handleEvent(fd, events, data);
+        else
+            callbackResult = response.request.callback2(fd, events, data);
+        if (callbackResult == 0) {
+            std::lock_guard<std::recursive_mutex> _l(mLock);
+            removeSequenceNumberLocked(response.seq);
+        }
+        result = POLL_CALLBACK;
     }
     return result;
 }

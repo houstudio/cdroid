@@ -37,9 +37,14 @@ Drawable* ImageSpan::getDrawable() const{
     if (mDrawable != nullptr) {
         drawable = mDrawable;
     } else if (mContentUri!=0) {
+        // android-36 wraps the resource load and returns null on failure
+        // (e.g. a null context) instead of crashing.
+        if (mContext == nullptr) return nullptr;
         drawable = mContext->getDrawable(mContentUri);
-        drawable->setBounds(0, 0, drawable->getIntrinsicWidth(),
-                drawable->getIntrinsicHeight());
+        if (drawable != nullptr) {
+            drawable->setBounds(0, 0, drawable->getIntrinsicWidth(),
+                    drawable->getIntrinsicHeight());
+        }
     }
     return drawable;
 }

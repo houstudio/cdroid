@@ -214,21 +214,29 @@ std::string XmlPullParser::getPositionDescription()const{
 // the RES_XML_TYPE magic; a failed stream still yields a text parser primed at
 // END_DOCUMENT (the object must stay usable — many callers next() blindly).
 std::unique_ptr<XmlPullParser> XmlPullParser::detectAndCreate(Context*ctx,
+        std::vector<uint8_t>&& data,const std::string&resourceId){
+    // Sniff in place — the hot binary-AXML path pays zero copies here.
+    if(data.size() >= 2 && data[0] == 0x03 && data[1] == 0x00){
+        return XmlBlock::newParser(ctx,resourceId,std::move(data));
+    }
+    // Text bytes in a binary-only pak are the stale-pak error leg; the copy
+    // below is fine there (C++14 istringstream cannot move from a string
+    // anyway).
+    auto parser = std::unique_ptr<XmlPullParser>(new XmlPullParser(ctx,
+            std::make_unique<std::istringstream>(std::string(data.begin(), data.end()))));
+    // resourceId feeds the dev-aid logging (the same input the
+    // resource-id ctors kept in Private).
+    parser->mData->resourceId = resourceId;
+    return parser;
+}
+
+std::unique_ptr<XmlPullParser> XmlPullParser::detectAndCreate(Context*ctx,
         std::unique_ptr<std::istream> strm,const std::string&resourceId){
     if(strm && *strm){
-        std::string data((std::istreambuf_iterator<char>(*strm)),
+        std::vector<uint8_t> data((std::istreambuf_iterator<char>(*strm)),
                          std::istreambuf_iterator<char>());
         strm.reset();
-        if(data.size() >= 2 && (uint8_t)data[0] == 0x03 && (uint8_t)data[1] == 0x00){
-            return XmlBlock::newParser(ctx,resourceId,
-                    std::vector<uint8_t>(data.begin(),data.end()));
-        }
-        auto parser = std::unique_ptr<XmlPullParser>(new XmlPullParser(ctx,
-                std::make_unique<std::istringstream>(std::move(data))));
-        // resourceId feeds the dev-aid logging (the same input the
-        // resource-id ctors kept in Private).
-        parser->mData->resourceId = resourceId;
-        return parser;
+        return detectAndCreate(ctx,std::move(data),resourceId);
     }
     return std::unique_ptr<XmlPullParser>(new XmlPullParser(ctx,std::move(strm)));
 }

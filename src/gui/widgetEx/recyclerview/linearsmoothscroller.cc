@@ -17,6 +17,9 @@
  *********************************************************************************/
 #include <widgetEx/recyclerview/linearsmoothscroller.h>
 namespace cdroid{
+// Upstream ships the opposite-direction check under DEBUG=false; leaving it
+// live aborts on legitimate correction frames.
+static constexpr bool _Debug = false;
 
 LinearSmoothScroller::LinearSmoothScroller(Context* context) {
     mDisplayMetrics = context->getDisplayMetrics();
@@ -54,7 +57,8 @@ void LinearSmoothScroller::onSeekTargetStep(int dx, int dy, RecyclerView::State&
         return;
     }
     //noinspection PointlessBooleanExpression
-    if( mTargetVectorUsable/*TargetVector != nullptr*/ && ((mTargetVector.x * dx < 0 || mTargetVector.y * dy < 0))) {
+    if (_Debug && mTargetVectorUsable
+            && (mTargetVector.x * dx < 0 || mTargetVector.y * dy < 0)) {
         FATAL("Scroll happened in the opposite direction"
               " of the target. Some calculations are wrong");
     }
@@ -71,10 +75,6 @@ void LinearSmoothScroller::onStop() {
     mInterimTargetDx = mInterimTargetDy = 0;
     mTargetVector.set(0,0);// = nullptr;
     mTargetVectorUsable = false;
-}
-
-float LinearSmoothScroller::calculateSpeedPerPixel(const DisplayMetrics& displayMetrics) const{
-    return MILLISECONDS_PER_INCH / displayMetrics.densityDpi;
 }
 
 float LinearSmoothScroller::getSpeedPerPixel(){

@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_OSCILLATOR_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_OSCILLATOR_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -34,7 +35,7 @@
 
 namespace cdroid {
 
-class Oscillator {
+class CDROID_PUBLIC_API Oscillator {
   public:
     // Wave types (the int values line up with attribute enums).
     static const int SIN_WAVE         = 0;

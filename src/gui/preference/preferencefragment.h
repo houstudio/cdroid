@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_FRAGMENT_H__
 #define __CDROID_PREFERENCE_FRAGMENT_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <functional>
@@ -39,7 +40,7 @@ class PreferenceFragment;
  * Interface that the fragment's containing activity should implement to be
  * able to process preference items that wish to switch to a specified fragment.
  */
-class OnPreferenceStartFragmentCallback {
+class CDROID_PUBLIC_API OnPreferenceStartFragmentCallback {
 public:
     virtual ~OnPreferenceStartFragmentCallback() = default;
     virtual bool onPreferenceStartFragment(PreferenceFragment& caller, Preference& pref) = 0;
@@ -50,7 +51,7 @@ public:
  * able to process preference items that wish to switch to a new screen of
  * preferences.
  */
-class OnPreferenceStartScreenCallback {
+class CDROID_PUBLIC_API OnPreferenceStartScreenCallback {
 public:
     virtual ~OnPreferenceStartScreenCallback() = default;
     virtual bool onPreferenceStartScreen(PreferenceFragment& caller, PreferenceScreen& pref) = 0;
@@ -60,7 +61,7 @@ public:
  * Interface that the fragment's containing activity should implement to be
  * able to process preference items that wish to display a dialog.
  */
-class OnPreferenceDisplayDialogCallback {
+class CDROID_PUBLIC_API OnPreferenceDisplayDialogCallback {
 public:
     virtual ~OnPreferenceDisplayDialogCallback() = default;
     virtual bool onPreferenceDisplayDialog(PreferenceFragment& caller, Preference& pref) = 0;
@@ -73,7 +74,7 @@ public:
  * This Fragment displays a hierarchy of Preference objects to the user. It
  * also handles persisting values to the device.
  */
-class PreferenceFragment : public Fragment, public virtual DialogPreference::TargetFragment {
+class CDROID_PUBLIC_API PreferenceFragment : public Fragment, public virtual DialogPreference::TargetFragment {
 public:
     /**
      * Fragment argument used to specify the tag of the desired root
@@ -174,7 +175,6 @@ private:
     static constexpr const char* PREFERENCES_TAG = "android:preferences";
 
     class DividerDecoration;
-    class ScrollToPreferenceObserver;
 
     DividerDecoration* mDividerDecoration = nullptr;
     PreferenceManager* mPreferenceManager = nullptr;
@@ -189,6 +189,14 @@ private:
     Runnable mSelectPreferenceRunnable;
     std::unique_ptr<Handler> mHandler;
     Runnable mRequestFocus;
+    /* Value-semantic retry observer (the former ScrollToPreferenceObserver,
+     * collapsed — phase-2 observer migration): registered when a
+     * scrollToPreference target is not findable yet; the first adapter event
+     * consumes it (one-shot, self-unregister). This also retires the old
+     * raw-new observer that was never freed (a leak per missed scroll). The
+     * token death-guards copies left in an adapter. */
+    RecyclerView::AdapterDataObserver mScrollObserver;
+    std::shared_ptr<bool> mScrollObserverAlive = std::make_shared<bool>(true);
 
 public:
     ~PreferenceFragment() override;

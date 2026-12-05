@@ -1,10 +1,13 @@
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <core/systemclock.h>
 #include <widget/keyboardview.h>
 #include <widget/editorinfo.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <text/textutils.h>
+#include <text/character.h>
 #include <porting/cdlog.h>
 #include <widget/popupwindow.h>
 #include <view/layoutinflater.h>
@@ -125,17 +128,30 @@ Keyboard* KeyboardView::getKeyboard() {
 }
 
 void KeyboardView::setKeyboard(Keyboard*keyboard){
-    if ( mKeyboard ) {
+    if ( mKeyboard && mKeyboard != keyboard ) {
         showPreview(NOT_A_KEY);
         // The view owns the keyboard it was given (AOSP relies on GC here);
         // a layout switch must free the old one or every switch leaks its
-        // whole key graph (~6.7K per switch under valgrind).
+        // whole key graph (~6.7K per switch under valgrind). Identity-guarded
+        // (survey latent-UAF): re-feeding the live keyboard is a no-op.
         delete mKeyboard;
     }
     // Remove any pending messages
     //removeMessages();
     mKeyboard = keyboard;
     mKeys = mKeyboard->getKeys();
+    // The key set was swapped wholesale - the u16 label cache follows it.
+    rebuildKeyLabelCache();
+    /* A laid-out view KEEPS its size across keyboard switches, so
+     * onSizeChanged never fires for the replacement keyboard and its raw
+     * load-time geometry would render (every row starting at x=0, the
+     * per-key %p rounding residue piled on the right edge — visibly
+     * lopsided rows). The first-ever show gets its geometry from the
+     * size-change dispatch; every switch on an already-sized view must get
+     * it here. resize() is an absolute re-layout (idempotent), so a view
+     * that ALSO gets onSizeChanged just runs it twice, harmlessly. */
+    if (getWidth() > 0 && getHeight() > 0)
+        mKeyboard->resize(getWidth(), getHeight());
     // The key set changed — the a11y virtual tree must be rebuilt.
     if (mTouchHelper) mTouchHelper->invalidateRoot();
     requestLayout();
@@ -152,7 +168,10 @@ void KeyboardView::setKeyboard(Keyboard*keyboard){
 bool KeyboardView::setShifted(bool shifted) {
     if (mKeyboard ) {
         if (mKeyboard->setShifted(shifted)) {
-            // The whole keyboard probably needs to be redrawn
+            // The whole keyboard probably needs to be redrawn; the shift flip
+            // is the only case-morph event on a live key set, so re-case the
+            // whole u16 label cache alongside (no-op redraws keep the cache).
+            rebuildKeyLabelCache();
             invalidateAllKeys();
             return true;
         }
@@ -198,8 +217,18 @@ void KeyboardView::setPopupLayout(int popupLayoutResId) {
     if(mPopupLayout != popupLayoutResId){
         mPopupLayout = popupLayoutResId;
         // Cached popups were inflated from the old layout; drop them so the next
-        // long-press re-inflates with the new container.
+        // long-press re-inflates with the new container. The map owns the
+        // containers (raw pointers), so FREE them — AOSP's plain clear() is a
+        // Java-ism (GC reclaims); here it orphaned every cached popup tree.
+        // Take the popup down first: the showing container may be one of the
+        // cached ones (mMiniKeyboardContainer), and dismissPopupKeyboard is a
+        // safe point (no dismiss on this call stack). Members dangle no
+        // further than the next long-press, which re-inflates both.
+        dismissPopupKeyboard();
+        for(auto& kv : mMiniKeyboardCache) delete kv.second;
         mMiniKeyboardCache.clear();
+        mMiniKeyboardContainer = nullptr;
+        mMiniKeyboard = nullptr;
     }
 }
 
@@ -220,12 +249,17 @@ void KeyboardView::setImeAction(int actionId) {
     for (size_t i = 0; i < mKeys.size(); i++) {
         Keyboard::Key* key = mKeys[i];
         if (key->codes.empty()) continue;
-        const bool isEnterKey = key->codes[0] == 10 /* KEYCODE_ENTER */
-                || key->codes[0] == Keyboard::KEYCODE_DONE;
+        /* Only the RETURN key (codes[0]==10) carries the editor's ime action
+         * label. The -3 key is the dedicated hide key (inputmethodmanager's
+         * KEYCODE_DONE arm) and must keep its own icon regardless of the
+         * field's action, or it would advertise an action it never fires. */
+        const bool isEnterKey = key->codes[0] == 10 /* KEYCODE_ENTER */;
         if (!isEnterKey) continue;
         key->label = strId != 0 ? getContext()->getString(strId) : std::string();
         invalidateKey((int) i);
     }
+    // The relabeled enter keys must reach the u16 draw cache as well.
+    rebuildKeyLabelCache();
 }
 
 /* When enabled, calls to {@link OnKeyboardActionListener#onKey} will include key
@@ -245,17 +279,48 @@ void KeyboardView::onClick(View&v){
     dismissPopupKeyboard();
 }
 
-std::string KeyboardView::adjustCase(const std::string& label){
-    if( mKeyboard->isShifted() && (label.size()<3) && islower(label[0]) ){
-        std::string ups=label;
-#if (__cplusplus >= 201703L)&&__has_include(<execution>)
-        std::transform(std::execution::par, ups.begin(), ups.end(), ups.begin(), tolower);
-#else
-        std::transform(ups.begin(),ups.end(),ups.begin(),tolower);
-#endif
+/* AOSP KeyboardView.adjustCase (android-36 :599): a shifted keyboard
+ * uppercases short lowercase labels - Character.isLowerCase on the
+ * first UTF-16 unit, then Character.toUpperCase per unit (the repo's
+ * Character wraps myicu, so Cyrillic/Greek/extended-Latin keyboards
+ * case-flip too). u16 core: the per-key draw cache is built from it, so
+ * the case rule lives once, pool-native. The old port code was byte-wise
+ * tolower/islower: a no-op on ASCII (it checked islower, then LOWER-cased)
+ * and unable to match a UTF-8 lead byte for any non-ASCII label. */
+static std::u16string adjustCaseU16(const std::u16string& label, bool shifted){
+    if( shifted && !label.empty() && (label.size()<3) && Character::isLowerCase(label[0]) ){
+        std::u16string ups(label.size(), u'\0');
+        for(size_t i=0;i<label.size();i++)
+            ups[i] = Character::toUpperCase(label[i]);
         return ups;
     }
     return label;
+}
+
+std::string KeyboardView::adjustCase(const std::string& label){
+    /* utf8 face (getPreviewText only; the draw path reads the u16 cache):
+     * convert once at the edge, case rule in adjustCaseU16 above. */
+    if( mKeyboard && mKeyboard->isShifted() ){
+        const std::u16string u16 = TextUtils::utf8_utf16(label);
+        const std::u16string ups = adjustCaseU16(u16, true);
+        if( ups != u16 )
+            return TextUtils::utf16_utf8(ups);
+    }
+    return label;
+}
+
+/* Case-adjusted u16 label/hint per key, index-aligned with mKeys. Called
+ * only from the three doors that morph key text (setKeyboard, setShifted,
+ * setImeAction); onDraw then never transcodes. resize() moves keys but
+ * never rewrites their text, so geometry changes keep the cache. */
+void KeyboardView::rebuildKeyLabelCache(){
+    const bool shifted = mKeyboard && mKeyboard->isShifted();
+    mKeyLabels.resize(mKeys.size());
+    mKeyHints.resize(mKeys.size());
+    for (size_t i = 0; i < mKeys.size(); i++) {
+        mKeyLabels[i] = adjustCaseU16(TextUtils::utf8_utf16(mKeys[i]->label), shifted);
+        mKeyHints [i] = adjustCaseU16(TextUtils::utf8_utf16(mKeys[i]->hintLabel), shifted);
+    }
 }
 
 void KeyboardView::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
@@ -288,15 +353,22 @@ void KeyboardView::onSizeChanged(int w, int h, int oldw, int oldh) {
     // Release the buffer, if any and it will be reallocated on the next draw
 }
 
-static void drawText(Canvas& canvas,const std::string& text,const Rect&r,Paint&paint) {
-    std::u16string u16s=TextUtils::utf8_utf16(text);
+static void drawText(Canvas& canvas,const std::u16string& text,const Rect&r,Paint&paint) {
+    /* AOSP KeyboardView.onBufferDraw (KeyboardView.java:730-737):
+     * canvas.drawText(label, key.width/2 + padding.left, ..., paint) —
+     * the paint's Align.CENTER (set at :355) anchors the text at the
+     * CENTER of the key. Paint::drawTextRun honors Align the same way
+     * (paint.cc: drawTextRun shifts x by -runAdvance/2 for CENTER), so
+     * passing the CENTER x here lets the align do its job. The old code
+     * passed the computed LEFT edge — drawTextRun then centered on THAT,
+     * shifting every label left by half its text width. u16 in, u16 out:
+     * the caller feeds the cache directly, zero transcoding per draw. */
     auto fm = paint.getFontMetricsInt();
     auto textHeight = (fm.bottom-fm.top);
-    auto textWidth = paint.measureText(text,0,text.length());
-    int x = r.left + (r.width - textWidth)/2;
+    const int x = r.left + r.width / 2;
     int y = r.top + (r.height - textHeight)/2;
     y-=fm.ascent;
-    paint.drawTextRun(canvas,u16s.c_str(),0,u16s.length(),0,0,x,y,false);
+    paint.drawTextRun(canvas,text.c_str(),0,text.length(),0,0,x,y,false);
 }
 
 void KeyboardView::onDraw(Canvas& canvas) {
@@ -334,15 +406,16 @@ void KeyboardView::onDraw(Canvas& canvas) {
         drawSingleKey = true;
     }
     //canvas.drawColor(0x00000000, PorterDuff.Mode.CLEAR);
-    for (Keyboard::Key*key:mKeys){
+    for (size_t keyIndex = 0; keyIndex < mKeys.size(); keyIndex++){
+        Keyboard::Key*key = mKeys[keyIndex];
         if (drawSingleKey && invalidKey != key) {
             continue;
         }
         std::vector<int> drawableState = key->getCurrentDrawableState();
         keyBackground->setState(drawableState);
 
-        // Switch the character to uppercase if shift is pressed
-        std::string label = adjustCase(key->label);
+        // Case-adjusted label straight from the u16 cache: per-flip zero transcode.
+        const std::u16string& label = mKeyLabels[keyIndex];
 
         Rect bounds = keyBackground->getBounds();
         if (key->width != bounds.right() ||  key->height != bounds.bottom()) {
@@ -354,7 +427,22 @@ void KeyboardView::onDraw(Canvas& canvas) {
         if (label.empty()==false) {
             // For characters, use large font. For labels like "Done", use small font.
             canvas.set_color(mKeyTextColor);
-            if( (label.length() > 1 ) && (key->codes.size() < 2)) {
+            /* AOSP KeyboardView.onBufferDraw's label.length() counts UTF-16
+             * code units (Java String), so any single-script letter — Latin,
+             * Thai, Cyrillic... — is length 1 and keeps the large character
+             * font. This port's std::string byte length misclassified every
+             * multi-byte script letter (Thai/Khmer/Lao 3 bytes, Cyrillic/
+             * Greek/Hebrew/Arabic/Farsi 2) as a multi-character label and
+             * shrank it to mLabelTextSize (14sp vs 22sp) — the whole
+             * non-Latin fleet rendered 36% smaller than qwerty. Count code
+             * units, and ignore the leading spaces of the combining-mark
+             * labels (" ุ": the space is the drawability base, a documented
+             * flatten hack, not label content). The cached u16 label already
+             * counts code units - no substr, no transcode. */
+            const size_t firstCodeUnit = label.find_first_not_of(u' ');
+            const size_t contentUnits = label.length()
+                    - (firstCodeUnit == std::u16string::npos ? 0 : firstCodeUnit);
+            if( (contentUnits > 1) && (key->codes.size() < 2)) {
                 paint.setTextSize(mLabelTextSize);
             } else {
                 paint.setTextSize(mKeyTextSize);
@@ -367,13 +455,48 @@ void KeyboardView::onDraw(Canvas& canvas) {
             drawText(canvas,label,rctxt,paint);
             // Turn off drop shadow
         } else if (key->icon) {
+            /* CDROID extension beyond the AOSP framework view (onBufferDraw
+             * states only the key background, KeyboardView.java:707): feed
+             * the key's drawable state to the icon as well, so a state-list
+             * icon (the two-state shift arrow, key_icon_shift) flips with
+             * the sticky state. Plain single-image icons ignore the call. */
+            key->icon->setState(drawableState);
             const int drawableX = (key->width - padding.left - padding.width
                             - key->icon->getIntrinsicWidth()) / 2 + padding.left;
             const int drawableY = (key->height - padding.top - padding.height
                     - key->icon->getIntrinsicHeight()) / 2 + padding.top;
-            key->icon->setBounds(drawableX, drawableY, key->icon->getIntrinsicWidth(), key->icon->getIntrinsicHeight());
+            /* CDROID's Drawable::setBounds takes (x, y, WIDTH, HEIGHT) — the
+             * repo-wide Rect convention, NOT AOSP's (left, top, right,
+             * bottom) (drawable.cc:54; the Rect overload forwards
+             * left/top/w/h too). AOSP's onBufferDraw gets the same placement
+             * via canvas.translate(x, y) + setBounds(0, 0, w, h); feeding
+             * AOSP-style right/bottom values here (x+w, y+h) makes them read
+             * as WIDTH/HEIGHT and stretches every icon horizontally (wide
+             * keys worst — the globe became an ellipse). */
+            key->icon->setBounds(drawableX, drawableY,
+                    key->icon->getIntrinsicWidth(),
+                    key->icon->getIntrinsicHeight());
             key->icon->draw(canvas);
             LOGV("iconsize=%dx%d %d,%d",key->icon->getIntrinsicWidth(), key->icon->getIntrinsicHeight(),drawableX,drawableY);
+        }
+        /* LatinIME keyHintLabel: the small accent/digit hint at the key's
+         * top-right corner (e.g. "ä" on the German "a"), drawn at half the
+         * key text size. Follows the shift case like the main label
+         * (adjustCase: ä -> Ä). Explicit-only - see Keyboard::Key::hintLabel.
+         * Case-adjusted u16 straight from the cache - zero transcode. */
+        if (mKeyHints[keyIndex].empty() == false) {
+            const std::u16string& u16h = mKeyHints[keyIndex];
+            paint.setTextSize(mKeyTextSize / 2);
+            paint.setColor(mKeyTextColor);
+            paint.setTextAlign(Paint::Align::RIGHT);
+            auto fmh = paint.getFontMetricsInt();
+            /* 2px inside the key background's padding box: glyph top at
+             * padding.top + 2 (fmh.top is negative, so baseline = top + 2 - fmh.top),
+             * right edge at padding.width + 2. */
+            const float hx = (float)(key->width - padding.width - 2);
+            const float hy = (float)(padding.top + 2 - fmh.top);
+            paint.drawTextRun(canvas,u16h.c_str(),0,u16h.length(),0,0,hx,hy,false);
+            paint.setTextAlign(Paint::Align::CENTER);
         }
         canvas.translate(-key->x - kbdPaddingLeft, -key->y - kbdPaddingTop);
     }
@@ -403,6 +526,18 @@ void KeyboardView::invalidateKey(int keyIndex) {
 }
 
 bool KeyboardView::openPopupIfRequired(){
+    /* Host interception first (the IME's language picker on the globe/space
+     * keys) — BEFORE the mPopupLayout gate, so it works even in a chrome
+     * whose keyboardViewStyle declares no popupLayout (AOSP subclasses do
+     * this inside onLongPress, which sits PAST that gate). */
+    if ((mCurrentKey >= 0) && (mCurrentKey < (int)mKeys.size())
+            && mKeyboardActionListener.onKeyLongPress
+            && mKeyboardActionListener.onKeyLongPress(
+                    mKeys[mCurrentKey]->codes.empty() ? 0 : mKeys[mCurrentKey]->codes[0])) {
+        mAbortKey = true;   // consumed: abort the base key, like a popup long-press
+        showPreview(NOT_A_KEY);
+        return true;
+    }
     if ((mPopupLayout == 0)||(mCurrentKey < 0) || (mCurrentKey >= mKeys.size())) {
         return false;
     }
@@ -477,7 +612,10 @@ void KeyboardView::detectAndSendKey(int index, int x, int y, long eventTime){
         Keyboard::Key* key = mKeys[index];
         if (key->text.size()) {
             mKeyboardActionListener.onText(key->text);
-            mKeyboardActionListener.onRelease(NOT_A_KEY);
+            /* Same null-guard as the code branch below: a host that only
+             * wires onKey/onText (no onRelease) must not crash here. */
+            if (mKeyboardActionListener.onRelease)
+                mKeyboardActionListener.onRelease(NOT_A_KEY);
         } else {
             int code = key->codes[0];
             std::vector<int>codes;
@@ -525,14 +663,31 @@ void KeyboardView::showKey(int keyIndex){
  * popupResId template), host it in mPopupKeyboard (a PopupWindow) above the
  * key, and forward the mini-keyboard's key events to our own listener. */
 bool KeyboardView::onLongPress(Keyboard::Key* popupKey){
-    if(popupKey->popupResId == 0) return false; // AOSP: popupResId != 0
+    /* AOSP gates on key.popupCharacters != null (the key's
+     * android:popupCharacters); the key's popupResId (android:popupKeyboard)
+     * only names a TEMPLATE keyboard and is not a precondition. The former
+     * port gated on popupResId, which silently killed the accent popups on
+     * qwerty.xml (its keys set popupCharacters, never popupKeyboard). */
+    if(popupKey->popupCharacters.empty()) return false;
 
-    auto cached = mMiniKeyboardCache.find(popupKey);
+    auto cached = mMiniKeyboardCache.find(popupKey->popupCharacters);
     if(cached != mMiniKeyboardCache.end()){
         mMiniKeyboardContainer = cached->second;
     } else {
         mMiniKeyboardContainer = LayoutInflater::from(getContext())->inflate(mPopupLayout,nullptr);
         mMiniKeyboard = (KeyboardView*)mMiniKeyboardContainer->findViewById(R::id::keyboardview);
+        /* Degrade, never crash: a popup layout without @id/keyboardview just
+           disables the accent popup (the shipped AOSP layout declared the
+           framework-internal capital-V keyboardView against this lowercase
+           lookup - the every-long-press-crashes bug). The broken container is
+           dropped and nothing cached, so the next try re-validates. */
+        if(mMiniKeyboard == nullptr){
+            LOGE("popup layout 0x%x has no @id/keyboardview KeyboardView - accent popup disabled",
+                 mPopupLayout);
+            delete mMiniKeyboardContainer;
+            mMiniKeyboardContainer = nullptr;
+            return false;
+        }
         View* closeButton = mMiniKeyboardContainer->findViewById(R::id::closeButton);
         if(closeButton) closeButton->setOnClickListener(std::bind(&KeyboardView::onClick,this,std::placeholders::_1));
 
@@ -568,12 +723,18 @@ bool KeyboardView::onLongPress(Keyboard::Key* popupKey){
         mMiniKeyboardContainer->measure(
                 View::MeasureSpec::makeMeasureSpec(getWidth(), View::MeasureSpec::AT_MOST),
                 View::MeasureSpec::makeMeasureSpec(getHeight(), View::MeasureSpec::AT_MOST));
-        mMiniKeyboardCache[popupKey] = mMiniKeyboardContainer;
+        mMiniKeyboardCache[popupKey->popupCharacters] = mMiniKeyboardContainer;
     }
 
     mMiniKeyboard = (KeyboardView*)mMiniKeyboardContainer->findViewById(R::id::keyboardview);
     int coords[2] = {0,0};
-    getLocationInWindow(coords);
+    /* Screen-absolute: PopupWindow.showAtLocation hands x/y raw to
+       WindowManager::moveWindow, which places in DISPLAY coordinates (the
+       PORT SEAM note in PopupWindow::findDropDownPosition; the showAsDropDown
+       path does this same translation). getLocationInWindow left the accent
+       popup near the screen TOP whenever the host window was not at (0,0) —
+       exactly the IME window docked at the bottom. */
+    getLocationOnScreen(coords);
     /* Center the popup on the long-pressed key, so the finger -- already on the
      * key -- stays at the popup's middle and selecting an accent needs minimal
      * movement. (AOSP right-aligns the popup above the key; centering is the
@@ -584,8 +745,29 @@ bool KeyboardView::onLongPress(Keyboard::Key* popupKey){
     int y = popupKey->y + getPaddingTop()  + (popupKey->height - ch) / 2 + coords[1];
     if (x < 0) x = 0;
     if (y < 0) y = 0;
+    /* Keep the popup on screen horizontally too (centered-on-key at the row's
+       left/right edge pushes half the popup off). */
+    if (x + cw > getWidth()) x = getWidth() - cw;
+    if (x < 0) x = 0;
     mMiniKeyboard->setPopupOffset(x, y);
     mMiniKeyboard->setShifted(isShifted());
+    /* Case-sync the mini keyboard's CODES with its display: adjustCase
+       uppercases the labels under shift, but createMiniKeyboard's codes stay
+       lowercase -- a shifted popup showed É while committing é. Flip each
+       code toward the CURRENT shift state (idempotent: toUpper/toLower of an
+       already-flipped code is a no-op, so a cached popup reopens correctly
+       with shift off). The same pairing as the main keyboard's
+       changeCapital + setShifted. ß has no simple uppercase mapping and
+       stays ß both ways (display agrees -- adjustCase's toUpperCase is the
+       same simple mapping). */
+    if (Keyboard* miniKbd = mMiniKeyboard->getKeyboard()) {
+        for (Keyboard::Key* k : miniKbd->getKeys()) {
+            if (k->codes.empty() || k->modifier || k->sticky) continue;
+            const int c = k->codes[0];
+            k->codes[0] = isShifted() ? Character::toUpperCase(c)
+                                      : Character::toLowerCase(c);
+        }
+    }
     mPopupKeyboard->setContentView(mMiniKeyboardContainer);
     mPopupKeyboard->setWidth(mMiniKeyboardContainer->getMeasuredWidth());
     mPopupKeyboard->setHeight(mMiniKeyboardContainer->getMeasuredHeight());
@@ -966,6 +1148,7 @@ float KeyboardView::SwipeTracker::getYVelocity()const{
 // is the key index in the current keyboard (mKeys).
 // ---------------------------------------------------------------------------
 
+namespace cdroid {
 KeyboardView::KeyboardViewTouchHelper::KeyboardViewTouchHelper(KeyboardView* host)
     :ExploreByTouchHelper(host){
     mHost = host;
@@ -987,6 +1170,14 @@ void KeyboardView::KeyboardViewTouchHelper::getVisibleVirtualViews(std::vector<i
 }
 
 std::string KeyboardView::KeyboardViewTouchHelper::getKeyDescription(int virtualViewId) {
+    // Same stale-id guard as onPopulateNodeForVirtualView below: a keyboard
+    // switch mid-walk leaves event-path ids pointing past (or into freed keys
+    // of) the NEW mKeys — the unguarded path read a wild Key* and died in the
+    // std::string ctor (soak48h crash, step 550 'Apps alias' IME query).
+    if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+            || mHost->mKeys[virtualViewId] == nullptr) {
+        return std::string();
+    }
     Keyboard::Key* key = mHost->mKeys[virtualViewId];
     if (key->label.size()) return key->label;
     if (key->text.size()) return key->text;
@@ -995,14 +1186,28 @@ std::string KeyboardView::KeyboardViewTouchHelper::getKeyDescription(int virtual
 }
 
 void KeyboardView::KeyboardViewTouchHelper::onPopulateEventForVirtualView(int virtualViewId, AccessibilityEvent& event) {
+    // A gone key (keyboard switched mid-walk — stale focused/hovered ids ride
+    // ExploreByTouchHelper's FOCUS_CLEARED/EXIT sends past the swap) must not
+    // violate the helper's populate contract: empty text AND description makes
+    // createEventForChild throw (the soak48h-family abort). Describe the
+    // keyboard itself so the stale-id event flows harmlessly; pair with the
+    // bounds guard in getKeyDescription below.
+    if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+            || mHost->mKeys[virtualViewId] == nullptr) {
+        event.setContentDescription("keyboard");
+        return;
+    }
     event.setContentDescription(getKeyDescription(virtualViewId));
 }
 
 void KeyboardView::KeyboardViewTouchHelper::onPopulateNodeForVirtualView(int virtualViewId, AccessibilityNodeInfo& node) {
-    if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()) {
-        // The key is gone (keyboard switched mid-walk) — kill the node.
+    if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+            || mHost->mKeys[virtualViewId] == nullptr) {
+        // The key is gone (keyboard switched mid-walk) — kill the node. Pair
+        // with the event-path guard above: describe the keyboard itself so the
+        // node populate keeps the helper's text-or-description contract.
         mTempRect.setEmpty();
-        node.setContentDescription("");
+        node.setContentDescription("keyboard");
         node.setBoundsInParent(mTempRect);
         node.setVisibleToUser(false);
         return;
@@ -1014,14 +1219,24 @@ void KeyboardView::KeyboardViewTouchHelper::onPopulateNodeForVirtualView(int vir
     node.setContentDescription(description);
     node.setBoundsInParent(mTempRect);
     node.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_CLICK);
+    /* A key with a long-press affordance must advertise it (ExploreByTouch
+     * Helper pattern): the host interception (the IME's language picker on
+     * the globe/space keys) or the popupCharacters accent popup. This is
+     * also what lets the semantic UI driver (auto-test's long-click) open
+     * those. */
+    node.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_LONG_CLICK);
     node.setEnabled(true);
     node.setClickable(true);
+    node.setLongClickable(true);
 }
 
 bool KeyboardView::KeyboardViewTouchHelper::onPerformActionForVirtualView(int virtualViewId, int action, Bundle* arguments) {
     switch (action) {
-        case AccessibilityNodeInfo::ACTION_CLICK:
-            if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()) {
+        case AccessibilityNodeInfo::ACTION_CLICK: {
+            // Same stale-id shape the node/event paths guard: a null slot
+            // must not reach key->x below.
+            if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+                    || mHost->mKeys[virtualViewId] == nullptr) {
                 return false;
             }
             // Same path a real touch takes (press feedback, multi-tap, commit).
@@ -1030,6 +1245,28 @@ bool KeyboardView::KeyboardViewTouchHelper::onPerformActionForVirtualView(int vi
                     SystemClock::uptimeMillis());
             sendEventForVirtualView(virtualViewId, AccessibilityEvent::TYPE_VIEW_CLICKED);
             return true;
+        }
+        case AccessibilityNodeInfo::ACTION_LONG_CLICK: {
+            // Same stale-id shape the node/event paths guard.
+            if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+                    || mHost->mKeys[virtualViewId] == nullptr) {
+                return false;
+            }
+            /* Same path a real long-press takes: openPopupIfRequired consults
+             * the host interception (the IME's language picker on the
+             * globe/space keys) first, then the popupCharacters mini-keyboard.
+             * The touch state it reads is set up to the long-press contract
+             * (current key + long-press armed) and torn down after — there is
+             * no finger to hold it. */
+            mHost->mCurrentKey = virtualViewId;
+            mHost->mInLongPress = true;
+            const bool handled = mHost->openPopupIfRequired();
+            mHost->mInLongPress = false;
+            if (handled)
+                sendEventForVirtualView(virtualViewId, AccessibilityEvent::TYPE_VIEW_LONG_CLICKED);
+            return handled;
+        }
     }
     return false;
 }
+}/*endof namespace*/

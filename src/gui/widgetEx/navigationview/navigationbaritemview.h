@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_BAR_ITEM_VIEW_H__
 #define __NAVIGATION_BAR_ITEM_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.navigation.NavigationBarItemView - the
 // destination item inside a NavigationBarMenuView. Material inflates
 // design_bottom_navigation_item (content/active-indicator/icon containers plus
@@ -37,7 +38,7 @@ namespace cdroid{
 class MenuItemImpl;
 class ColorStateList;
 
-class NavigationBarItemView : public FrameLayout, public MenuView::ItemView {
+class CDROID_PUBLIC_API NavigationBarItemView : public FrameLayout, public MenuView::ItemView {
 private:
     static constexpr int INVALID_ITEM_POSITION = -1;
 

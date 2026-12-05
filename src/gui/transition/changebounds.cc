@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA.
  *********************************************************************************/
 #include <transition/changebounds.h>
+#include <core/variant.h>
 
 #include <algorithm>
 #include <cmath>
@@ -32,12 +33,15 @@
 #include <content/typedarray.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 #include <transition/transitionlisteneradapter.h>
 #include <transition/transitionutils.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeBounds, "android.transition.ChangeBounds");
+
 
 namespace {
 
@@ -180,13 +184,22 @@ void ChangeBounds::captureValues(TransitionValues& values) {
                                          view->getRight(), view->getBottom());
         values.values[PROPNAME_PARENT] = view->getParent(); // ViewGroup*
         if (mReparent) {
-            // CDROID: getLocationInWindow not wired for the reparent bitmap path; values stay
-            // absent and the reparent branch in createAnimator is a no-op.
+            // android-36:246-248 — window coordinates are captured for the
+            // reparent path (getLocationInWindow is ported, view.h:1331).
+            int loc[2] = {0, 0};
+            view->getLocationInWindow(loc);
+            values.values[PROPNAME_WINDOW_X] = loc[0];
+            values.values[PROPNAME_WINDOW_Y] = loc[1];
         }
         if (mResizeClip) {
+            // android-36:251 puts view.getClipBounds() — a NULLABLE value (the
+            // key is always present under resizeClip). The port encodes the
+            // null value as std::monostate inside the any.
             Rect clip;
             if (view->getClipBounds(clip)) {
                 values.values[PROPNAME_CLIP] = clip;
+            } else {
+                values.values[PROPNAME_CLIP] = nonstd::monostate{};
             }
         }
     }
@@ -232,14 +245,20 @@ Animator* ChangeBounds::createAnimator(ViewGroup* /*sceneRoot*/,
         const int startWidth = startRight - startLeft, startHeight = startBottom - startTop;
         const int endWidth   = endRight - endLeft,     endHeight   = endBottom - endTop;
 
-        bool startClipPresent = startValues->values.count(PROPNAME_CLIP) != 0;
-        bool endClipPresent   = endValues->values.count(PROPNAME_CLIP) != 0;
+        // AOSP nulls (no clip bounds) behave as absent.
+        bool startClipPresent = false, endClipPresent = false;
         Rect startClip, endClip;
-        if (startClipPresent) {
-            startClip = nonstd::any_cast<Rect>(startValues->values.at(PROPNAME_CLIP));
+        auto it = startValues->values.find(PROPNAME_CLIP);
+        if (it != startValues->values.end() && it->second.has_value()
+                && it->second.type() == typeid(Rect)) {
+            startClipPresent = true;
+            startClip = nonstd::any_cast<Rect>(it->second);
         }
-        if (endClipPresent) {
-            endClip = nonstd::any_cast<Rect>(endValues->values.at(PROPNAME_CLIP));
+        auto it2 = endValues->values.find(PROPNAME_CLIP);
+        if (it2 != endValues->values.end() && it2->second.has_value()
+                && it2->second.type() == typeid(Rect)) {
+            endClipPresent = true;
+            endClip = nonstd::any_cast<Rect>(it2->second);
         }
 
         int numChanges = 0;
@@ -265,20 +284,27 @@ Animator* ChangeBounds::createAnimator(ViewGroup* /*sceneRoot*/,
             parent->suppressLayout(true);
             auto st = std::make_shared<SuppressLayoutState>();
             st->parent = parent;
+            // No-GC seam: the parent container can die before the transition ends —
+            // guard every suppressLayout call on its liveness flag (fade.cc pattern).
+            std::weak_ptr<bool> parentAlive = parent->getAliveFlag();
             Transition::TransitionListener l;
-            l.onTransitionCancel = [st](Transition&) {
+            l.onTransitionCancel = [st, parentAlive](Transition&) {
+                if (!parentAlive.lock()) return;
                 st->parent->suppressLayout(false);
                 st->mCanceled = true;
             };
-            l.onTransitionEnd = [st](Transition&) {
+            l.onTransitionEnd = [st, parentAlive](Transition&) {
+                if (!parentAlive.lock()) return;
                 if (!st->mCanceled) {
                     st->parent->suppressLayout(false);
                 }
             };
-            l.onTransitionPause = [st](Transition&) {
+            l.onTransitionPause = [st, parentAlive](Transition&) {
+                if (!parentAlive.lock()) return;
                 st->parent->suppressLayout(false);
             };
-            l.onTransitionResume = [st](Transition&) {
+            l.onTransitionResume = [st, parentAlive](Transition&) {
+                if (!parentAlive.lock()) return;
                 st->parent->suppressLayout(true);
             };
             addListener(l);
@@ -300,16 +326,16 @@ Animator* ChangeBounds::createAnimator(ViewGroup* /*sceneRoot*/,
                     AnimatorSet* set = new AnimatorSet();
                     set->playTogether({topLeftAnimator, bottomRightAnimator});
                     // viewBounds is shared by both child animators (AOSP news it per
-                    // call and lets GC reclaim). Own it for the set's lifetime: the set
-                    // always ends — normally, or forced by endAnimatorsOver at teardown —
-                    // and its children are finished then (valgrind: 32B definite per
-                    // size-changing ChangeBounds pair otherwise, deskclock sweep).
-                    auto* vb = viewBounds;
-                    auto fired = std::make_shared<bool>(false);
+                    // call and lets GC reclaim). Own it for the set's lifetime via
+                    // the listener closure: released only when the Animator's
+                    // listener list dies — after ~AnimatorSet has freed the
+                    // children, its last users — and without needing an end
+                    // callback, since destructors never dispatch end. The set can
+                    // be freed without ever ending (never-started path), which is
+                    // what leaked the 32B ViewBounds in the deskclock hammer.
+                    auto vb = std::shared_ptr<ViewBounds>(viewBounds);
                     Animator::AnimatorListener vbOwner;
-                    vbOwner.onAnimationEnd = [vb, fired](Animator&, bool){
-                        if(*fired) return; *fired = true; delete vb;
-                    };
+                    vbOwner.onAnimationEnd = [vb](Animator&, bool){};
                     set->addListener(vbOwner);
                     anim = set;
                 }
@@ -340,7 +366,14 @@ Animator* ChangeBounds::createAnimator(ViewGroup* /*sceneRoot*/,
                 {startClipLocal, endClipLocal});
                 Animator::AnimatorListener clipListener;
                 Rect finalClip = endClip;
-                clipListener.onAnimationEnd = [view, finalClip, endClipPresent, endLeft, endTop, endRight, endBottom](Animator&, bool) {
+                // No-GC seam: liveness guard + android's mIsCanceled gate — an interrupted
+                // (canceled) clip animation leaves the intermediate state (android does NOT
+                // snap to the final clip/bounds on cancel; the port had lost that guard).
+                std::weak_ptr<bool> clipViewAlive = view->getAliveFlag();
+                auto clipCanceled = std::make_shared<bool>(false);
+                clipListener.onAnimationCancel = [clipCanceled](Animator&) { *clipCanceled = true; };
+                clipListener.onAnimationEnd = [view, clipViewAlive, clipCanceled, finalClip, endClipPresent, endLeft, endTop, endRight, endBottom](Animator&, bool) {
+                    if (*clipCanceled || !clipViewAlive.lock()) return;
                     if (view) {
                         view->setClipBounds(endClipPresent ? &finalClip : nullptr);
                         view->setLeftTopRightBottom(endLeft, endTop, endRight, endBottom);

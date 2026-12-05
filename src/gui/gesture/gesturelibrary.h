@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GESTURE_LIBRARY_H__
 #define __GESTURE_LIBRARY_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <gesture/learner.h>
@@ -24,7 +25,7 @@
 #include <gesture/prediction.h>
 #include <gesture/gesturestore.h>
 namespace cdroid{
-class GestureLibrary {
+class CDROID_PUBLIC_API GestureLibrary {
 protected:
     GestureStore* mStore;
     GestureLibrary() {

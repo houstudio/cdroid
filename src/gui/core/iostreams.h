@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __ZIP_STREAM_H__
 #define __ZIP_STREAM_H__
+#include <core/cdroidefs.h>
 #include <istream>
 namespace cdroid{
 
 class Asset;   // content/asset.h
 
-class MemoryBuf: public std::streambuf {
+class CDROID_PUBLIC_API MemoryBuf: public std::streambuf {
 private:
     std::streambuf::pos_type buffpos,buffersize;
 public:
@@ -31,7 +32,7 @@ public:
         std::ios_base::openmode mode/*ios_base::in | std::ios_base::out*/)override;
 };
 
-struct MemoryInputStream: virtual MemoryBuf, std::istream {
+struct CDROID_PUBLIC_API MemoryInputStream: virtual MemoryBuf, std::istream {
     MemoryInputStream(char const* base, size_t size)
         : MemoryBuf(base, size)
         , std::istream(static_cast<std::streambuf*>(this)) {
@@ -41,7 +42,7 @@ struct MemoryInputStream: virtual MemoryBuf, std::istream {
 // Owning istream over a buffer-backed Asset (Context::openAsset's face):
 // deletes the Asset (and with it the buffer) on destruction. Replaces the
 // former ZipInputStream (istream-over-zip_file_t glue).
-class AssetInputStream: virtual public MemoryBuf, public std::istream {
+class CDROID_PUBLIC_API AssetInputStream: virtual public MemoryBuf, public std::istream {
 private:
     Asset* mAsset;
 public:

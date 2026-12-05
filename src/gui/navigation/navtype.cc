@@ -16,6 +16,11 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <navigation/navtype.h>
+#include <navigation/navuri.h>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <limits>
 #include <stdexcept>
 
 namespace cdroid{
@@ -43,17 +48,68 @@ std::string LongNavType::serializeAsValue(const long& v){ return std::to_string(
 void FloatNavType::put(Bundle& b, const std::string& k, const float& v){ b.putFloat(k, v); }
 float FloatNavType::get(const Bundle& b, const std::string& k){ return b.getFloat(k); }
 float FloatNavType::parseValue(const std::string& v){ return std::stof(v); }
-std::string FloatNavType::serializeAsValue(const float& v){ return std::to_string(v); }
+std::string FloatNavType::serializeAsValue(const float& v){
+    // Kotlin/Java Float.toString (NavType.android.kt:49 value.toString()): the shortest decimal
+    // that round-trips, "NaN"/"Infinity", plain notation within [1e-3, 1e7), else "d.dddEn"
+    // (mantissa always keeps a fraction digit; the exponent carries no '+' and no leading zeros).
+    // std::to_string's fixed 6 decimals ("1.500000") produced different route/URI strings.
+    if(v != v) return "NaN";
+    if(v == std::numeric_limits<float>::infinity()) return "Infinity";
+    if(v == -std::numeric_limits<float>::infinity()) return "-Infinity";
+    const double d = v;
+    const bool neg = std::signbit(v);
+    const double a = std::fabs(d);
+    char buf[64] = {0};
+    if(a >= 1e-3 && a < 1e7){
+        for(int prec = 1; prec <= 9; ++prec){
+            snprintf(buf, sizeof(buf), "%.*f", prec, a);
+            if(strtod(buf, nullptr) == d) break;
+        }
+        // trim trailing zeros, keep one fraction digit ("1.0", not "1." / "1.500")
+        char* dot = strchr(buf, '.');
+        char* end = buf + strlen(buf) - 1;
+        while(end > dot + 1 && *end == '0') *end-- = '\0';
+    }else{
+        for(int prec = 1; prec <= 9; ++prec){
+            snprintf(buf, sizeof(buf), "%.*e", prec, a);
+            if(strtod(buf, nullptr) == d) break;
+        }
+        // %e gives "1.500000e+10" — rebuild as Java's "1.5E10"
+        char mant[32]; int exp10 = 0;
+        sscanf(buf, "%[^e]e%d", mant, &exp10);
+        char* dot = strchr(mant, '.');
+        if(dot){
+            char* end = mant + strlen(mant) - 1;
+            while(end > dot + 1 && *end == '0') *end-- = '\0';
+        }
+        snprintf(buf, sizeof(buf), "%sE%d", mant, exp10);
+    }
+    return neg ? std::string("-") + buf : std::string(buf);
+}
 
 void BoolNavType::put(Bundle& b, const std::string& k, const bool& v){ b.putBoolean(k, v); }
 bool BoolNavType::get(const Bundle& b, const std::string& k){ return b.getBoolean(k); }
-bool BoolNavType::parseValue(const std::string& v){ return v == "true"; }
+bool BoolNavType::parseValue(const std::string& v){
+    // androidx NavType.kt:686-696: only "true"/"false" parse; anything else throws
+    // IllegalArgumentException. Callers turn that into a no-match (deep-link arguments are
+    // wrapped in try/catch) or a loud inflate failure, instead of silently parsing false.
+    if(v == "true") return true;
+    if(v == "false") return false;
+    throw std::invalid_argument("A boolean NavType only accepts true or false values, but was given '" + v + "'");
+}
 std::string BoolNavType::serializeAsValue(const bool& v){ return v ? "true" : "false"; }
 
 void StringNavType::put(Bundle& b, const std::string& k, const std::string& v){ b.putString(k, v); }
 std::string StringNavType::get(const Bundle& b, const std::string& k){ return b.getString(k); }
-std::string StringNavType::parseValue(const std::string& v){ return v; }
-std::string StringNavType::serializeAsValue(const std::string& v){ return v; }
+std::string StringNavType::parseValue(const std::string& v){
+    // androidx NavType.kt:799-801: parseValue decodes the percent-encoded serialization.
+    return NavUri::decode(v);
+}
+std::string StringNavType::serializeAsValue(const std::string& v){
+    // androidx NavType.kt:802-804: serializeAsValue percent-encodes (NavUriUtils.encode) so
+    // values with spaces/&/?/# produce valid URIs in dataPattern/route serialization.
+    return NavUri::encode(v);
+}
 
 void ReferenceNavType::put(Bundle& b, const std::string& k, const int& v){ b.putInt(k, v); }
 int ReferenceNavType::get(const Bundle& b, const std::string& k){ return b.getInt(k); }
@@ -65,13 +121,15 @@ int ReferenceNavType::parseValue(const std::string& v){
 std::string ReferenceNavType::serializeAsValue(const int& v){ return std::to_string(v); }
 
 NavTypeKind navTypeKindFromName(const std::string& type){
-    if(type == "integer" || type == "int") return NavTypeKind::INT;
+    // androidx NavType.fromArgType knows ONLY the canonical names — the old 'int'/'bool' aliases
+    // silently accepted XML that androidx rejects at inflate time (ClassNotFoundException).
+    if(type == "integer")                 return NavTypeKind::INT;
     if(type == "long")                    return NavTypeKind::LONG;
     if(type == "float")                   return NavTypeKind::FLOAT;
-    if(type == "boolean" || type == "bool") return NavTypeKind::BOOL;
+    if(type == "boolean")                 return NavTypeKind::BOOL;
     if(type == "string")                  return NavTypeKind::STRING;
     if(type == "reference")               return NavTypeKind::REFERENCE;
-    if(type == "integer[]" || type == "int[]") return NavTypeKind::INT_ARRAY;
+    if(type == "integer[]")               return NavTypeKind::INT_ARRAY;
     if(type == "long[]")                  return NavTypeKind::LONG_ARRAY;
     if(type == "float[]")                 return NavTypeKind::FLOAT_ARRAY;
     if(type == "boolean[]")               return NavTypeKind::BOOL_ARRAY;

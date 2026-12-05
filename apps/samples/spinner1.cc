@@ -1,4 +1,5 @@
 #include <cdroid.h>
+using namespace cdroid;
 class MyView:public View{
 public:
    MyView(Context*ctx,int w,int h):View(ctx){

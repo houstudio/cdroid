@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_PATHMOTION_H__
 #define __CDROID_TRANSITION_PATHMOTION_H__
+#include <core/cdroidefs.h>
 
 #include <core/path.h> // cdroid::Path (android.graphics.Path naming)
 
@@ -33,7 +34,7 @@ class AttributeSet;
  * between the start and end positions. Applications that desire curved motion
  * extend PathMotion and implement #getPath to control two-dimensional interpolation.
  */
-class PathMotion {
+class CDROID_PUBLIC_API PathMotion {
   public:
     PathMotion() = default;
     PathMotion(Context* context, AttributeSet* attrs) {
@@ -51,4 +52,15 @@ class PathMotion {
 };
 
 } // namespace cdroid
+
+#include <core/classloader.h>
+#define REGISTER_PATHMOTION(Class, key)                                               \
+    static const bool cdroid_pathmotion_##__COUNTER__ = [](){                         \
+        ::cdroid::ClassLoader<::cdroid::PathMotion, ::cdroid::Context*,                \
+                ::cdroid::AttributeSet*>::instance().registerFunction(key,       \
+            [](::cdroid::Context* c, ::cdroid::AttributeSet* a)                  \
+                    -> ::cdroid::PathMotion* {                                         \
+                return new Class(c, a); });        \
+        return true; }()
+
 #endif // __CDROID_TRANSITION_PATHMOTION_H__

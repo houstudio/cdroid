@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __COLOR_STATE_LIST_H__
 #define __COLOR_STATE_LIST_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <iostream>
 #include <core/context.h>
@@ -26,7 +27,7 @@
 
 namespace cdroid{
 
-class ColorStateList:public ComplexColor{
+class CDROID_PUBLIC_API ColorStateList:public ComplexColor{
 private:
     static constexpr int DEFAULT_COLOR = 0xFFFF0000;
     static std::vector<std::vector<int>>EMPTY;

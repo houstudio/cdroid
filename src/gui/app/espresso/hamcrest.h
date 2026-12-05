@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_HAMCREST_H
 #define CDROID_ESPRESSO_HAMCREST_H
+#include <core/cdroidefs.h>
 
 /*
  * Minimal port of the org.hamcrest subset used by Espresso (hamcrest-core
@@ -31,7 +32,7 @@ class Description;
 class StringDescription;
 
 /** org.hamcrest.SelfDescribing. */
-class SelfDescribing {
+class CDROID_PUBLIC_API SelfDescribing {
 public:
     virtual ~SelfDescribing() = default;
     /** Generates a description of the object. */
@@ -42,7 +43,7 @@ public:
  * org.hamcrest.Description — a description item in a mismatch report.
  * Fluent methods return *this (Java returns Description).
  */
-class Description {
+class CDROID_PUBLIC_API Description {
 public:
     virtual ~Description() = default;
 
@@ -168,7 +169,7 @@ protected:
 };
 
 /** org.hamcrest.StringDescription — a Description that logs to a std::string. */
-class StringDescription : public Description {
+class CDROID_PUBLIC_API StringDescription : public Description {
 public:
     /** Java StringDescription.toString(SelfDescribing). */
     static std::string toString(const SelfDescribing& selfDescribing);
@@ -332,7 +333,7 @@ public:
 };
 
 /** Matchers.containsString(String). */
-class StringContains : public BaseMatcher<std::string> {
+class CDROID_PUBLIC_API StringContains : public BaseMatcher<std::string> {
 public:
     explicit StringContains(std::string substring) : mSubstring(std::move(substring)) {}
     bool matches(const std::string& item) const override {
@@ -346,7 +347,7 @@ private:
 };
 
 /** Matchers.startsWith(String). */
-class StringStartsWith : public BaseMatcher<std::string> {
+class CDROID_PUBLIC_API StringStartsWith : public BaseMatcher<std::string> {
 public:
     explicit StringStartsWith(std::string prefix) : mPrefix(std::move(prefix)) {}
     bool matches(const std::string& item) const override {
@@ -360,7 +361,7 @@ private:
 };
 
 /** Matchers.endsWith(String). */
-class StringEndsWith : public BaseMatcher<std::string> {
+class CDROID_PUBLIC_API StringEndsWith : public BaseMatcher<std::string> {
 public:
     explicit StringEndsWith(std::string suffix) : mSuffix(std::move(suffix)) {}
     bool matches(const std::string& item) const override {

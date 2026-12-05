@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __CLIPRECT_ANIMATION_H__
 #define __CLIPRECT_ANIMATION_H__
+#include <core/cdroidefs.h>
 #include <animation/animation.h>
 
 namespace cdroid{
 
-class ClipRectAnimation:public Animation{
+class CDROID_PUBLIC_API ClipRectAnimation:public Animation{
 private:
     int mFromLeftType = ABSOLUTE;
     int mFromTopType = ABSOLUTE;

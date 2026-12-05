@@ -32,7 +32,8 @@ static const char* SAVED_STYLE            = "android:style";
 static const char* SAVED_THEME            = "android:theme";
 static const char* SAVED_CANCELABLE       = "android:cancelable";
 static const char* SAVED_SHOWS_DIALOG     = "android:showsDialog";
-static const char* SAVED_BACK_STACK_ID    = "android:backStackId";
+// SAVED_BACK_STACK_ID retired: the FM back stack does not survive recreate, so the id
+// is transient state only (androidx only saves it because its FM restores the stack).
 
 DialogFragment::DialogFragment(){
 }
@@ -148,8 +149,35 @@ void DialogFragment::dismissInternal(bool /*allowStateLoss*/, bool fromOnDismiss
     // pop it; otherwise remove directly.
     if(mFragmentManager){
         if(mBackStackId >= 0){
-            mFragmentManager->popBackStackImmediate(mTag, FragmentManager::POP_BACK_STACK_INCLUSIVE);
+            // framework DialogFragment.dismissInternal (android-36 DialogFragment.java:303-306)
+            // pops by back-stack ID via the ASYNC popBackStack — never by tag (the entry is often
+            // UNNAMED, addToBackStack(null), the AOSP-DeskClock pattern; a name pop can never
+            // match). The pop also DELETES the record, lifting the back-stack veto in
+            // FragmentManager::reclaimFragment so this instance is actually reclaimed — without
+            // it, one fragment object + record + FragmentStateManager leaked per open/close.
+            // The pop must run OFF this dispatch stack, posted: dismissInternal typically runs
+            // inside the dialog's button-click listener, and AlertController::onButtonClick
+            // (alertcontroller.cc:491) posts its own dialog->dismiss() AFTER we return. A
+            // synchronous pop here completes the fragment teardown inline — DialogFragment::
+            // onDestroyView posts the dialog DELETE, which then dequeues BEFORE that later
+            // dismiss post and frees the Dialog under it (observed SIGSEGV at dialog->dismiss()).
+            // Posting swaps the order back: [pop-drain, their dismiss, dialog delete].
+            // Standalone heap Handler, NOT View::post — the dialog window teardown purges view
+            // queues. `this` stays alive until the posted pop reclaims it (nothing else can).
+            const int backStackId = mBackStackId;
             mBackStackId = -1;
+            FragmentManager* fm = mFragmentManager;
+            Handler* handler = new Handler();
+            handler->post([handler, backStackId, fm](){
+                // FIFO makes this drain before any later close/quit posts; if the record is
+                // already gone (double dismiss), the id lookup just returns false. Accepted
+                // risk: `fm` is captured raw — the FragmentManager outlives every dialog it
+                // shows for the app's lifetime, and a quit-time teardown lands AFTER this in
+                // FIFO order, so the pop drains on a live FM.
+                fm->popBackStackImmediate(backStackId,
+                                          FragmentManager::POP_BACK_STACK_INCLUSIVE);
+                delete handler;
+            });
         } else {
             FragmentTransaction* t = mFragmentManager->beginTransaction();
             t->remove(this);
@@ -168,7 +196,12 @@ void DialogFragment::onCreate(Bundle* savedInstanceState){
         mTheme       = savedInstanceState->getValue<int>(SAVED_THEME, 0);
         mCancelable  = savedInstanceState->getValue<bool>(SAVED_CANCELABLE, true);
         mShowsDialog = savedInstanceState->getValue<bool>(SAVED_SHOWS_DIALOG, mShowsDialog);
-        mBackStackId = savedInstanceState->getValue<int>(SAVED_BACK_STACK_ID, -1);
+        // SAVED_BACK_STACK_ID deliberately NOT restored (and not saved below): CDROID's
+        // FragmentManager does not save/restore the back stack across a recreate, so a
+        // restored id would reference a record that no longer exists — dismissInternal's
+        // id-pop would never match and the fragment would never be removed. A recreated
+        // dialog dismisses through the else-branch remove instead, which is exactly right
+        // (the record genuinely is not there).
         Bundle* ds = savedInstanceState->getBundle(SAVED_DIALOG_STATE_TAG);
         if(ds) mDialogState = new Bundle(*ds);
     }
@@ -188,6 +221,11 @@ void DialogFragment::onStart(){
 void DialogFragment::onStop(){
     Fragment::onStop();
     if(mDialog != nullptr){
+        // androidx verbatim (:455): hide on stop. This is CORRECT only while
+        // the WMS keeps a floating dialog from stopping its HOST — see
+        // WindowManager::addWindow's occlusion verdict (windowIsFloating
+        // exemption). If that gate breaks, this hide blinds the dialog
+        // while its fragment stays registered ("opens once, never again").
         mDialog->hide();
     }
 }
@@ -230,7 +268,7 @@ void DialogFragment::onSaveInstanceState(Bundle* outState){
         if(mTheme != 0)            outState->putInt(SAVED_THEME, mTheme);
         if(!mCancelable)           outState->putBoolean(SAVED_CANCELABLE, mCancelable);
         if(!mShowsDialog)          outState->putBoolean(SAVED_SHOWS_DIALOG, mShowsDialog);
-        if(mBackStackId != -1)     outState->putInt(SAVED_BACK_STACK_ID, mBackStackId);
+        // no SAVED_BACK_STACK_ID — see onCreate: the FM back stack does not survive recreate.
     }
 }
 

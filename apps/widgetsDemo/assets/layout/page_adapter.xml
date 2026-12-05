@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Classic AdapterView family — the widgets RecyclerView replaced: ListView,
+     GridView and both Spinner spinnerModes, every one fed by an ArrayAdapter
+     wired in setupAdapter (pages.cc). Sits before the Lists (RecyclerView)
+     tab, which shows the modern successor of this same adapter idiom. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/page_padding">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/ph_adapter_t"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ph_adapter_d"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/body_size" />
+        <TextView
+            android:id="@+id/ad_feedback_tv"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/row_gap"
+            android:layout_marginBottom="@dimen/card_gap"
+            android:text="@string/ad_feedback_hint"
+            android:textColor="@color/accent"
+            android:textSize="@dimen/body_size" />
+
+        <!-- ListView -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_bg"
+            android:padding="@dimen/card_padding"
+            android:layout_marginBottom="@dimen/card_gap">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sec_ad_lv"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/section_size" />
+            <ListView
+                android:id="@+id/ad_lv"
+                android:layout_width="match_parent"
+                android:layout_height="288dp"
+                android:layout_marginTop="@dimen/row_gap"
+                android:background="@drawable/btn_outline"
+                android:padding="6dp" />
+        </LinearLayout>
+
+        <!-- GridView -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_bg"
+            android:padding="@dimen/card_padding"
+            android:layout_marginBottom="@dimen/card_gap">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sec_ad_gv"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/section_size" />
+            <GridView
+                android:id="@+id/ad_gv"
+                android:layout_width="match_parent"
+                android:layout_height="241dp"
+                android:layout_marginTop="@dimen/row_gap"
+                android:numColumns="4"
+                android:horizontalSpacing="8dp"
+                android:verticalSpacing="8dp" />
+        </LinearLayout>
+
+        <!-- Spinner: the two spinnerModes side by side -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_bg"
+            android:padding="@dimen/card_padding">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sec_ad_spinner"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/section_size" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="@dimen/row_gap">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ad_spinner_hint_dialog"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+                    <Spinner
+                        android:id="@+id/ad_spinner_dialog"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:spinnerMode="dialog"
+                        android:prompt="@string/ad_spinner_prompt"
+                        android:background="@drawable/btn_outline" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginLeft="12dp"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ad_spinner_hint_dropdown"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+                    <Spinner
+                        android:id="@+id/ad_spinner_dropdown"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:spinnerMode="dropdown"
+                        android:background="@drawable/btn_outline" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

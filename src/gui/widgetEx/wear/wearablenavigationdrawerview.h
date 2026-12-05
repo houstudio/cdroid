@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_NAVIGATION_DRAWER_VIEW_H__
 #define __WEARABLE_NAVIGATION_DRAWER_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/wearabledrawerview.h>
 #include <widgetEx/wear/wearablenavigationdrawerpresenter.h>
 #include <view/gesturedetector.h>
@@ -34,7 +35,7 @@ class WearableNavigationDrawerAdapter;
  *  be displayed as empty. The multiple page navigation drawer will display 1 or
  *  more pages to the user, each representing different navigation verticals.
  *  androidx.wear.widget.drawer.WearableNavigationDrawerView.java (lines 62-292). */
-class WearableNavigationDrawerView : public WearableDrawerView {
+class CDROID_PUBLIC_API WearableNavigationDrawerView : public WearableDrawerView {
 public:
     /** Listener which is notified when the user selects an item. (lines 69-75)
         Upstream interface with a single onItemSelected(int pos); the CDROID

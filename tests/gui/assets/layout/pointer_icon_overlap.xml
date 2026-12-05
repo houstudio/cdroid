@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS view_layout.xml pointer_icon_overlap subsection, verbatim
+     (ViewTest.testPointerIconOverlap): three fully-overlapping children on
+     a crosshair RelativeLayout; the tests re-set icons in code. -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                android:id="@+id/pointer_icon_overlap"
+                android:layout_width="100px"
+                android:layout_height="100px"
+                android:pointerIcon="crosshair">
+    <View
+        android:id="@+id/pointer_icon_overlap_child1"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"/>
+    <View
+        android:id="@+id/pointer_icon_overlap_child2"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+    <View
+        android:id="@+id/pointer_icon_overlap_child3"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:pointerIcon="help" />
+</RelativeLayout>

@@ -24,6 +24,7 @@
 #include <core/looper.h>
 #include <view/layoutinflater.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/drawable.h>
 #include <algorithm>
@@ -74,9 +75,29 @@ PreferenceGroupAdapter::PreferenceGroupAdapter(PreferenceGroup& preferenceGroup)
 }
 
 PreferenceGroupAdapter::~PreferenceGroupAdapter() {
-    // Adapter-owned ephemerals in the last visible list (androidx: GC);
-    // real preferences are owned by the PreferenceGroup tree and survive.
+    /* androidx relies on GC here: the group and every flattened preference
+     * keep a COPY of this adapter's internal listener, and in Java the
+     * adapter outlives any dispatch (GC keeps it reachable). The port
+     * deletes the adapter in onDestroyView while the group outlives it, so
+     * any late hierarchy change dispatched into the freed adapter was a
+     * UAF (board auto-test crash: onPreferenceHierarchyChange posting
+     * mSyncRunnable read a heap-reused control block and SEGV'd inside
+     * Handler::getPostMessage). Detach everything this adapter wired —
+     * setOnPreferenceChangeInternalListener(null) is androidx's own detach
+     * API — and drop the queued sync posts via ~Handler (the adapter owns
+     * mHandler, whose dtor removes its messages). A re-created adapter
+     * re-wires all of this in its constructor/updatePreferences. */
+    mPreferenceGroup.setOnPreferenceChangeInternalListener(
+            Preference::OnPreferenceChangeInternalListener());
+    for (Preference* preference : mPreferences) {
+        preference->setOnPreferenceChangeInternalListener(
+                Preference::OnPreferenceChangeInternalListener());
+    }
     for (Preference* p : mVisiblePreferences) {
+        p->setOnPreferenceChangeInternalListener(
+                Preference::OnPreferenceChangeInternalListener());
+        // Adapter-owned ephemerals in the last visible list (androidx: GC);
+        // real preferences are owned by the PreferenceGroup tree and survive.
         if (dynamic_cast<ExpandButton*>(p) != nullptr) delete p;
     }
 }
@@ -85,7 +106,8 @@ void PreferenceGroupAdapter::updatePreferences() {
     for (Preference* preference : mPreferences) {
         // Clear out the listeners in anticipation of some items being removed. This listener
         // will be set again on any remaining preferences when we flatten the group.
-        preference->setOnPreferenceChangeInternalListener(nullptr);
+        preference->setOnPreferenceChangeInternalListener(
+                Preference::OnPreferenceChangeInternalListener());
     }
     mPreferences.clear();
     flattenPreferenceGroup(mPreferences, mPreferenceGroup);
@@ -247,11 +269,23 @@ long PreferenceGroupAdapter::getItemId(int position) {
 
 void PreferenceGroupAdapter::onPreferenceChange(Preference& preference) {
     auto it = std::find(mVisiblePreferences.begin(), mVisiblePreferences.end(), &preference);
-    const int index = (int)(it - mVisiblePreferences.begin());
-    // If we don't find the preference, we don't need to notify anyone
-    if (index != -1) {
-        // Send the preference as a placeholder to ensure the view holder is recycled in place
-        notifyItemChanged(index, reinterpret_cast<Object*>(&preference));
+    // androidx indexOf(preference) != -1. std::find's miss returns end(),
+    // for which (it - begin()) == size(), never -1 — the old guard never
+    // fired and notified an out-of-range position.
+    if (it != mVisiblePreferences.end()) {
+        const int index = (int)(it - mVisiblePreferences.begin());
+        // androidx passes the preference as the payload:
+        // notifyItemChanged(index, preference). DefaultItemAnimator then
+        // reuses the updated holder in place (canReuseUpdatedViewHolder with
+        // non-empty payloads) instead of cross-fading old/new holders. The
+        // no-payload change animation attaches BOTH holder views at their
+        // pre/post bounds — on the 480-wide board the two views of one row
+        // (80px summary row vs 58px single-line row) stayed attached together
+        // and overlapping: taps in the overlap hit the stale view and the
+        // ListPreference dialog never opened on the first tap. The earlier
+        // "payload blanks the row" repro no longer reproduces (the default
+        // payloads onBindViewHolder forwards to the full rebind).
+        notifyItemChanged(index, &preference);
     }
 }
 

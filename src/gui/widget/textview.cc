@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <set>
 #include <text/String.h>
@@ -22,12 +23,16 @@
 #include <widget/editorinfo.h>
 #include <widget/accessibilityiterators.h>
 #include <widget/textview.h>
+#include <animation/property.h>   // textSize registry entry (bottom of this TU)
+#include <core/app.h>
+#include <content/clipboardmanager.h>
 #include <text/method/movementmethod.h>
 #include <text/method/arrowkeymovementmethod.h>
 #include <text/method/linkmovementmethod.h>
 #include <text/method/offsetmapping.h>
 #include <cairomm/fontface.h>
 #include <core/inputmethodmanager.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <text/layout.h>
 #include <text/selection.h>
@@ -38,6 +43,8 @@
 #include <text/editable.h>
 #include <text/style/clickablespan.h>
 #include <text/method/passwordtransformationmethod.h>
+#include <text/character.h>
+#include <content/decimalformatsymbols.h>
 #include <text/method/allcapstransformationmethod.h>
 #include <text/method/singlelinetransformationmethod.h>
 #include <text/method/keylistener.h>
@@ -49,6 +56,8 @@
 #include <text/method/datetimekeylistener.h>
 #include <text/precomputedtext.h>
 #include <core/textutils.h>
+#include <text/spannablestring.h>
+#include <view/extractedtext.h>
 #include <porting/cdlog.h>
 #include <float.h>
 
@@ -61,6 +70,7 @@ static constexpr int ID_SELECT_ALL = R::id::selectAll; // android.R.id.selectAll
 static constexpr int ID_CUT        = R::id::cut;
 static constexpr int ID_COPY       = R::id::copy;
 static constexpr int ID_PASTE      = R::id::paste;
+static constexpr int ID_PASTE_AS_PLAIN_TEXT = R::id::pasteAsPlainText; // android.R.id.pasteAsPlainText
 static constexpr int ID_SHARE      = R::id::shareText;
 static constexpr int ID_REPLACE    = R::id::replaceText;
 
@@ -74,6 +84,7 @@ class TextAppearanceAttributes {
     cdroid::RefPtr<ColorStateList> mTextColorHint;
     cdroid::RefPtr<ColorStateList> mTextColorLink;
     int mTextSize = -1;   // AOSP 4195: -1 = unset (ctor seeds 15)
+    int mTextSizeUnit = -1;   // AOSP 4196: complex unit of the textSize attr
     std::string mFontFamily;
     Typeface* mFontTypeface = nullptr;   // AOSP: JVM null default (uninit garbage flowed into setTypeface)
     int mTypefaceIndex = -1;
@@ -82,11 +93,16 @@ class TextAppearanceAttributes {
     int mShadowColor = 0;
     float mLetterSpacing = 0;
     std::string mFontFeatureSettings;
+    LocaleList mTextLocales;   // AOSP attributes.mTextLocales (TextView.java:4373); empty = unset (Java null)
     float mShadowDx = 0, mShadowDy = 0, mShadowRadius = 0;
     bool mFontFamilyExplicit = false;
     bool mAllCaps = false;
     bool mHasElegant = false;
     bool mElegant = false;
+    int mHasLineBreakStyle:1;        // TextAppearance_lineBreakStyle (:4437)
+    int mHasLineBreakWordStyle:1;    // TextAppearance_lineBreakWordStyle (:4442)
+    int mLineBreakStyle:31;
+    int mLineBreakWordStyle:31;
     bool mHasFallbackLineSpacing = false;
     bool mFallbackLineSpacing = false;
     bool mHasLetterSpacing = false;
@@ -97,6 +113,14 @@ class TextAppearanceAttributes {
 
 TextAppearanceAttributes::TextAppearanceAttributes() {
     mTextStyle = Typeface::NORMAL;
+    // Bitfields cannot carry NSDMI in C++14 (int f:1 = 0; is C++20), so the
+    // four lineBreak members ride the ctor instead — without these every
+    // applyTextAppearance read an uninitialised has-flag (valgrind:
+    // conditional jump, Toolbar/TextView inflation paths).
+    mHasLineBreakStyle = 0;
+    mHasLineBreakWordStyle = 0;
+    mLineBreakStyle = 0;
+    mLineBreakWordStyle = 0;
 }
 
 void TextAppearanceAttributes::readTextAppearance(Context*ctx,const TypedArray*a) {
@@ -126,6 +150,13 @@ void TextAppearanceAttributes::readTextAppearance(Context*ctx,const TypedArray*a
             break;
         case R::styleable::TextAppearance_textSize:
             mTextSize = a->getDimensionPixelSize(i, mTextSize);
+            // AOSP 4365-4366: peekValue(...).getComplexUnit() — the unit the
+            // resource declared the size in (getTextSizeUnit surface).
+            {
+                TypedValue tv;
+                a->peekValue(i, &tv);
+                mTextSizeUnit = tv.getComplexUnit();
+            }
             break;
         case R::styleable::TextAppearance_textStyle:
             mTextStyle = a->getInt(i, Typeface::NORMAL);
@@ -177,16 +208,41 @@ void TextAppearanceAttributes::readTextAppearance(Context*ctx,const TypedArray*a
         case R::styleable::TextAppearance_fontFeatureSettings:
             mFontFeatureSettings = a->getString(i);
             break;
+        case R::styleable::TextAppearance_textLocale: {
+            // AOSP readTextAppearance (TextView.java:4368): parse the
+            // comma-separated language tags; an unparseable/empty string keeps
+            // the previous value. Because TextView_textLocale and
+            // TextAppearance_textLocale are the same attr resource, the ctor's
+            // element re-read delivers android:textLocale here too — no
+            // TextView_* case needed (same as AOSP's sAppearanceValues map).
+            const std::string localeString = a->getString(i);
+            if (!localeString.empty()) {
+                const LocaleList localeList = LocaleList::forLanguageTags(localeString);
+                if (!localeList.isEmpty()) mTextLocales = localeList;
+            }
+            break;
+        }
+        case R::styleable::TextAppearance_lineBreakStyle:   // android-36 :4437
+            mHasLineBreakStyle = 1;
+            mLineBreakStyle = a->getInt(i, mLineBreakStyle);
+            break;
+        case R::styleable::TextAppearance_lineBreakWordStyle:   // :4442
+            mHasLineBreakWordStyle = 1;
+            mLineBreakWordStyle = a->getInt(i, mLineBreakWordStyle);
+            break;
         default:
             break;
         }
     }
-    // AOSP leaves mFontTypeface null unless a font resource resolved it (the
-    // face is created in setTypefaceFromAttrs); keep the pre-resolved face
-    // only for the plain-string path, never clobbering a resource font.
-    if (mFontTypeface == nullptr) {
-        mFontTypeface = Typeface::create(mFontFamily, mTextStyle);
-    }
+    /* android-36 readTextAppearance (TextView.java:4325-4450) ends here
+     * with mFontTypeface still null unless a FONT RESOURCE resolved it —
+     * the face decision happens exactly once, in the ctor's
+     * setTypefaceFromAttrs call (both-null -> the typefaceIndex switch /
+     * DEFAULT_TYPEFACE -> setTypeface(nullptr) -> getTypeface()==null, the
+     * AOSP null contract). The old fabricator tail
+     * (Typeface::create(mFontFamily, mTextStyle) for an unset family)
+     * pre-filled the DEFAULT face and made that branch unreachable, failing
+     * the TextAttr/SetTextAppearance CTS arms. */
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -204,6 +260,30 @@ static constexpr int ELLIPSIZE_MARQUEE = 4;
 TextView::TextView(Context*ctx)
     :TextView(ctx,nullptr){}
 
+/* GC-compensation for the TextView factories (see the ctor comment): strip
+ * the framework's own lifetime-fragile watcher records from a freshly
+ * wrapped buffer. A static member (not a free function) because the three
+ * fragile classes are private nested types — TextView's friendships open
+ * them. Called while the watchers' owners (this TextView, its Editor, the
+ * current layouts) are all still alive — the getSpans walk is safe — and
+ * strictly before checkForRelayout() can tear any of them down. */
+void TextView::stripFragileWatcherRecords(Spannable* wrapped) {
+    if (wrapped == nullptr) return;
+    const int len = (int) wrapped->length();
+    for (const ParcelableSpan* w :
+            wrapped->getSpans(0, len, make_span_filter<TextView::ChangeWatcher>())) {
+        wrapped->removeSpan(w);
+    }
+    for (const ParcelableSpan* w :
+            wrapped->getSpans(0, len, make_span_filter<DynamicLayout::ChangeWatcher>())) {
+        wrapped->removeSpan(w);
+    }
+    /* Editor::SpanController rides the same ownership shape but its class
+     * is editor.cc-private (incomplete here); no walk of a wrapped copy has
+     * ever faulted on it, and setText re-attaches a fresh one immediately
+     * (addSpanWatchers). Left unstripped. */
+}
+
 TextView::TextView(Context*ctx,const AttributeSet* attrs)
     :TextView(ctx,attrs,R::attr::textViewStyle) {
 }
@@ -211,6 +291,18 @@ TextView::TextView(Context*ctx,const AttributeSet* attrs)
 TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     :View(ctx,pAttrs, defStyleAttr) {
     initView();
+    // Bitfields carry no C++14 NSDMI — restore the old in-class determinism.
+    mUseBoundsForWidth = false;
+    mShiftDrawingOffsetForStartOverhang = false;
+    mUseFallbackLineSpacing = true;   // Android: targetSdk >= P default
+    mListenerChanged = false;
+    mIsPrimePointerFromHandleView = false;   // the ninth ex-NSDMI bit (first read at the :4590 prime-pointer compare)
+    mPreventDefaultMovement = false;
+    mImeIsConsumingInput = false;
+    mCursorVisibleFromAttr = true;
+    mLocalesChanged = false;
+    mUseLocalePreferredLineHeightForMinimum = false;
+    mHasSpellCheckerLocale = false;
 
     // Phase 2: TypedArray switch-loop (AOSP TextView ctor pattern). Binary AXML
     // gathers typed values in a single pass over SET indices; text XML gathers
@@ -243,6 +335,8 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     bool hasMaxEms=false,hasEms=false,hasMinEms=false,hasWidth=false;
     int maxEmsV=-1,emsV=-1,minEmsV=-1,widthV=-1;
     bool includeFontPadding=true, cursorVisible=true, enabledAttr=isEnabled();
+    bool useBoundsForWidth = mUseBoundsForWidth;
+    bool shiftDrawingOffsetForStartOverhang = mShiftDrawingOffsetForStartOverhang;
     int autoLink = mAutoLinkMask;
     bool linksClickable = true;
     int hyphenationFrequency = mHyphenationFrequency;
@@ -366,8 +460,36 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         case R::styleable::TextView_includeFontPadding:
             includeFontPadding = ta->getBoolean(i, true);
             break;
+        // AOSP TextView ctor (TextView.java:1542): store the resource id only;
+        // the drawable inflates lazily in getTextCursorDrawable().
+        case R::styleable::TextView_textCursorDrawable:
+            mCursorDrawableRes = ta->getResourceId(i, 0);
+            break;
+        // android-36 TextView.java:1546-1557 — same res-id-only shape for the
+        // select handles; the getters materialize lazily. The theme carries
+        // the defaults (themes.xml), which is what makes a fresh view's
+        // handles non-null (CTS HandleDrawables_areNotNullByDefault).
+        case R::styleable::TextView_textSelectHandleLeft:
+            mTextSelectHandleLeftRes = ta->getResourceId(i, 0);
+            break;
+        case R::styleable::TextView_textSelectHandleRight:
+            mTextSelectHandleRightRes = ta->getResourceId(i, 0);
+            break;
+        case R::styleable::TextView_textSelectHandle:
+            mTextSelectHandleRes = ta->getResourceId(i, 0);
+            break;
         case R::styleable::TextView_cursorVisible:
             cursorVisible = ta->getBoolean(i, true);
+            break;
+        case R::styleable::TextView_useBoundsForWidth:
+            useBoundsForWidth = ta->getBoolean(i, false);
+            break;
+        case R::styleable::TextView_shiftDrawingOffsetForStartOverhang:
+            shiftDrawingOffsetForStartOverhang = ta->getBoolean(i, false);
+            break;
+        case R::styleable::TextView_useLocalePreferredLineHeightForMinimum:
+            // AOSP TextView ctor (TextView.java:1650).
+            mUseLocalePreferredLineHeightForMinimum = ta->getBoolean(i, false);
             break;
         case R::styleable::TextView_enabled:
             enabledAttr = ta->getBoolean(i, isEnabled());
@@ -418,6 +540,10 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         case R::styleable::TextView_editable:
             editable = ta->getBoolean(i, getDefaultEditable());
             break;
+        case R::styleable::TextView_freezesText:
+            // android-36 TextView.java:7831 (attr parse in the ctor loop).
+            mFreezesText = ta->getBoolean(i, false);
+            break;
         case R::styleable::TextView_bufferType:
             buffertype = ta->getInt(i, 0);
             break;
@@ -439,9 +565,11 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     }
 
 
-// --- shared apply + resolve (original order; uses gathered locals) ---
-// text/hint via TypedArray.getText: resolves @string references (TYPE_REFERENCE)
-// through Context.getString(resId) and TYPE_STRING via the string pool.
+    // --- shared apply + resolve (original order; uses gathered locals) ---
+    // text/hint ride the TypedArray u16 door end to end: @string references
+    // (TYPE_REFERENCE) resolve through Context.getText (UTF-16, same NotFound
+    // throw), TYPE_STRING comes straight from the pool's char16_t storage —
+    // no u16->utf8->u16 round trip on the inflation path.
     setText(ta->getText(R::styleable::TextView_text));
     setHint(ta->getText(R::styleable::TextView_hint));
     setHorizontallyScrolling(scrollHorizontally);
@@ -469,15 +597,15 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     setLineSpacing(lineSpacingExtra, lineSpacingMultiplier);
     setBreakStrategy(breakStrategy);
 
-// AOSP TextView ctor (TextView.java:1217-1251 + 1287): seed the appearance
-// defaults, resolve textAppearance as a TextAppearance style TypedArray FIRST
-// (through the theme — the style's ?attr items resolve against it at read
-// time), then read the element's own text appearance attrs to OVERRIDE
-// (readTextAppearance(a, attributes, true)). No element/style AttributeSet
-// merge (the old tmp.inherit(attrs2) is gone) — each source is resolved
-// independently through obtainStyledAttributes, and the readTextAppearance
-// switch only iterates SET indices so unset element attrs don't clobber
-// values taken from the style.
+    // AOSP TextView ctor (TextView.java:1217-1251 + 1287): seed the appearance
+    // defaults, resolve textAppearance as a TextAppearance style TypedArray FIRST
+    // (through the theme — the style's ?attr items resolve against it at read
+    // time), then read the element's own text appearance attrs to OVERRIDE
+    // (readTextAppearance(a, attributes, true)). No element/style AttributeSet
+    // merge (the old tmp.inherit(attrs2) is gone) — each source is resolved
+    // independently through obtainStyledAttributes, and the readTextAppearance
+    // switch only iterates SET indices so unset element attrs don't clobber
+    // values taken from the style.
     TextAppearanceAttributes attributes;
     attributes.mTextColor = ColorStateList::valueOf(0xFF000000);   // AOSP 1218
     attributes.mTextSize = 15;                                     // AOSP 1219
@@ -499,20 +627,42 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         auto taElem = ctx->obtainStyledAttributes(pAttrs, R::styleable::TextAppearance, defStyleAttr);
         attributes.readTextAppearance(ctx, taElem.get());
     }
+    /* AOSP TextView.java:1862-1877: a password (attr or input-type) forces the
+     * monospace face BEFORE the appearance is applied (the appearance's own
+     * typeface read happens later through setTypefaceFromAttrs, whose
+     * mTypefaceIndex switch then lands on MONOSPACE), and the password
+     * transformation is installed right AFTER applyTextAppearance. The
+     * input-type-derived booleans live in the ctor tail further down; AOSP
+     * derives them straight from the attr-read inputType, so compute them
+     * here too (the tail reuses these copies). */
+    const int variation0 = inputType & (EditorInfo::TYPE_MASK_CLASS | EditorInfo::TYPE_MASK_VARIATION);
+    const bool passwordInputType = variation0 == (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_PASSWORD);
+    const bool webPasswordInputType = variation0 == (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_WEB_PASSWORD);
+    const bool numberPasswordInputType = variation0 == (EditorInfo::TYPE_CLASS_NUMBER | EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD);
+    const bool isMonospaceEnforced = password || passwordInputType || webPasswordInputType
+                                   || numberPasswordInputType;
+    if (isMonospaceEnforced) {
+        attributes.mTypefaceIndex = MONOSPACE;
+    }
     applyTextAppearance(&attributes);
+    if (password) {
+        setTransformationMethod(PasswordTransformationMethod::getInstance());
+    }
     setMarqueeRepeatLimit(marqueeRepeatLimit);
-// If not explicitly specified this view is important for accessibility.
+    // If not explicitly specified this view is important for accessibility.
     if (getImportantForAccessibility() == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
-// ems/width setters don't guard -1, so only apply when the attr is present.
+    // ems/width setters don't guard -1, so only apply when the attr is present.
     if (hasMaxEms) setMaxEms(maxEmsV);
     if (hasEms)    setEms(emsV);
     if (hasMinEms) setMinEms(minEmsV);
     if (hasWidth)  setWidth(widthV);
 
     if (!includeFontPadding) setIncludeFontPadding(false);
+    setUseBoundsForWidth(useBoundsForWidth);
+    setShiftDrawingOffsetForStartOverhang(shiftDrawingOffsetForStartOverhang);
     if (!cursorVisible) setCursorVisible(false);
     setEnabled(enabledAttr);
     setAutoLinkMask(autoLink);
@@ -521,24 +671,26 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     setJustificationMode(justificationMode);
     setTextIsSelectable(textIsSelectable);
     if (hasImeOptions) setImeOptions(imeOptions); // lazily creates the Editor
-    mUseFallbackLineSpacing = true; // Android: targetSdk >= P (BORINGLAYOUT_FALLBACK_LINESPACING)
+    /* targetSdk >= P default (BORINGLAYOUT_FALLBACK_LINESPACING) — AOSP
+     * seeds the default BEFORE the attr reads (TextView.java:1666-1672), so
+     * an explicit android:fallbackLineSpacing="false" survives; the old
+     * assignment here (after the reads) clobbered it. */
 
     BufferType bufferType = BufferType::EDITABLE;
     const int variation = inputType & (EditorInfo::TYPE_MASK_CLASS | EditorInfo::TYPE_MASK_VARIATION);
-    const bool passwordInputType = variation== (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_PASSWORD);
-    const bool webPasswordInputType = variation == (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_WEB_PASSWORD);
-    const bool numberPasswordInputType = variation == (EditorInfo::TYPE_CLASS_NUMBER | EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD);
+    // passwordInputType/webPasswordInputType/numberPasswordInputType already
+    // derived above the applyTextAppearance password arm — same inputType.
     bool singleLine = mSingleLine;
-// Editor / input-method configuration (Android TextView ctor ~1253-1269, 1685-1790).
-// Android gathers these into locals first, then resolves a KeyListener below.
+    // Editor / input-method configuration (Android TextView ctor ~1253-1269, 1685-1790).
+    // Android gathers these into locals first, then resolves a KeyListener below.
 
-// CDROID has no reflection, so Android's inputMethod branch —
-//   c = Class.forName(inputMethod); mEditor.mKeyListener = c.newInstance();
-// — cannot be honored. We still record the requested input type and DEFER the
-//   KeyListener instantiation.
-// TODO(DEFERRED): port inputMethod KeyListener instantiation.
+    // Class.forName(inputMethod) (TextView.java:1689) — the listener registry.
     if (!inputMethod.empty()) {
+        auto listener = ClassLoader<KeyListener>::instance().create(inputMethod);
+        if (!listener)
+            throw std::runtime_error("Unknown inputMethod: " + inputMethod);
         createEditorIfNeeded();
+        mEditor->mKeyListener = listener.release();
         mEditor->mInputType = (inputType != EditorInfo::TYPE_NULL)
                               ? inputType : EditorInfo::TYPE_CLASS_TEXT;
     } else if (!digits.empty()) {
@@ -619,8 +771,8 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
                                  numberPasswordInputType);
     }
 
-//setInputTypeSingleLine(singleLine);
-//applySingleLine(singleLine, singleLine, singleLine,false);
+    //setInputTypeSingleLine(singleLine);
+    //applySingleLine(singleLine, singleLine, singleLine,false);
     if (singleLine &&(getKeyListener()==nullptr) && (ellipsize==ELLIPSIZE_NOT_SET)) {
         //ellipsize = ELLIPSIZE_END;
     }
@@ -655,22 +807,23 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         }
     }
 
-// Android applies the resolved buffer type via setText(text, bufferType) at the end of
-// the ctor. mText was already set above; record the type so later setText() upgrades
-// the buffer correctly. (TODO: move the initial setText after this for full fidelity.)
+    // Android applies the resolved buffer type via setText(text, bufferType) at the end of
+    // the ctor. mText was already set above; record the type so later setText() upgrades
+    // the buffer correctly. (TODO: move the initial setText after this for full fidelity.)
     mBufferType = bufferType;
 
-// Apply android:maxLength as an InputFilter (Android ctor ~1883-1891). The single-line
-// auto LengthFilter (MAX_LENGTH_FOR_SINGLE_LINE_EDIT_TEXT) is DEFERRED (needs the
-// mSingleLineLengthFilter machinery; see applySingleLine). The initial text is filtered
-// on the next edit, not retroactively (Android filters it inside setText — TODO).
+    // Apply android:maxLength as an InputFilter (Android ctor ~1883-1891). The single-line
+    // auto LengthFilter (MAX_LENGTH_FOR_SINGLE_LINE_EDIT_TEXT) is DEFERRED (needs the
+    // mSingleLineLengthFilter machinery; see applySingleLine). The initial text is filtered
+    // on the next edit, not retroactively (Android filters it inside setText — TODO).
     if ((bufferType==BufferType::EDITABLE)&&singleLine&&maxLength ==-1) {
         mSingleLineLengthFilter = new InputFilter::LengthFilter(MAX_LENGTH_FOR_SINGLE_LINE_EDIT_TEXT);
     }
     if (mSingleLineLengthFilter != nullptr) {
         setFilters({ mSingleLineLengthFilter });
     } else if (maxLength >= 0) {
-        setFilters({ new InputFilter::LengthFilter(maxLength) });
+        mMaxLengthFilter = new InputFilter::LengthFilter(maxLength);
+        setFilters({ mMaxLengthFilter });
     } else {
         setFilters({}); // NO_FILTERS
     }
@@ -704,6 +857,11 @@ void TextView::initView() {
     mMinWidthMode = PIXELS;
     mMaxMode = LINES;
     mMinMode = LINES;
+    // AOSP NSDMI (TextView.java:914 android-35): mOldMaxMode = mMaxMode.
+    // The ownLayout() path can reach onMeasure's read (textview.cc:4115)
+    // without makeNewLayout ever running (its sole write, :3704), so the
+    // constructor must seed it like the Java field initializer does.
+    mOldMaxMode = LINES;
     mDeferScroll = -1;
     mIncludePad = true;
     mSingleLine = false;
@@ -722,7 +880,7 @@ void TextView::initView() {
     mBoring = nullptr;//new BoringLayout::Metrics;
     mHintBoring = nullptr;//new BoringLayout::Metrics;
     mLastLayoutDirection = -1;
-    mFontWeightAdjustment= 16;//INT_MAX;
+    mFontWeightAdjustment = Configuration::FONT_WEIGHT_ADJUSTMENT_UNDEFINED;   // was "= 16" (typo for INT_MAX)
     mMarqueeFadeMode = MARQUEE_FADE_NORMAL;
     mHorizontallyScrolling =false;
     mNeedsAutoSizeText = false;
@@ -732,7 +890,9 @@ void TextView::initView() {
     mPreDrawListenerDetached = false;
     mUseFallbackLineSpacing = false;
     mAllowTransformationLengthChange = false;
-    mEllipsize = TextUtils::TruncateAt::NONE;
+    // AOSP mEllipsize defaults to null — the port's null sentinel is
+    // (TruncateAt)-1 (getEllipsize's null face; CTS AutoSize_setEllipsize).
+    mEllipsize = (TextUtils::TruncateAt)-1;
     mAutoSizeTextType = AUTO_SIZE_TEXT_TYPE_NONE;
     mGravity = Gravity::START|Gravity::TOP;
     mTextColor = mHintTextColor = mLinkTextColor =nullptr;
@@ -742,7 +902,7 @@ void TextView::initView() {
     mShadowDy = 0.0f;
     mShadowColor = 0;
     mCurTextColor= mCurHintTextColor=0;
-    // 新增的成员变量初始化
+    // Initialization of members added after the initial port.
     mAutoLinkMask = 0;
     mLinksClickable = true;
     mCursorVisible = true;
@@ -758,11 +918,31 @@ void TextView::initView() {
             return onPreDraw();
         };
     }
+    /* Factory GC-compensation (the span-record UAF family): AOSP's wrap
+     * carries NoCopySpan records BY REFERENCE (SpannableStringInternal's
+     * copySpansFromSpanned never drops them — GC pins every object). The
+     * port shares those raw pointers too, but the framework's own watcher
+     * spans unlink from ONLY their primary buffer when their owner dies
+     * (~DynamicLayout removes its ChangeWatcher from mBase then deletes it),
+     * so a wrapped copy keeps a record into freed memory and the next
+     * layout's getSpans walk faults in dynamic_cast (the GetFocusedRect
+     * crash). The factories therefore keep AOSP's carry-everything wrap and
+     * strip exactly those fragile framework watcher records right here —
+     * safe because the wrap runs while the owning layouts are still alive
+     * (checkForRelayout tears them down only later in this same setText).
+     * App-owned NoCopySpans ride the wrap shared-by-reference exactly as
+     * AOSP ships them. setText rebuilds every stripped record itself: the
+     * ChangeWatcher strip-and-reattach below, Editor's SpanController, and
+     * the next layout's own DynamicLayout watcher. */
     mSpannableFactory=[](CharSequence*txt) {
-        return new SpannableString(txt,false);
+        Spannable* s = new SpannableString(txt, false);
+        stripFragileWatcherRecords(s);
+        return s;
     };
     mEditableFactory=[](CharSequence*txt) {
-        return new SpannableStringBuilder(txt);
+        auto* s = new SpannableStringBuilder(txt);
+        stripFragileWatcherRecords(s);
+        return s;
     };
 }
 
@@ -773,6 +953,22 @@ void TextView::initView() {
 // field; the in-process IMM has no InputConnection to restart).
 void TextView::onConfigurationChanged(Configuration& newConfig){
     View::onConfigurationChanged(newConfig);
+    // AOSP TextView.onConfigurationChanged (TextView.java:4653): re-apply the
+    // process default locale unless the app set one explicitly
+    // (mLocalesChanged). App::handleConfigurationChanged has already moved
+    // LocaleList::setDefault by the time this runs. The relayout below stays
+    // unconditional (CDROID predates this change relayouting on every config
+    // change; AOSP scopes it to the locale branch but handles the rest via
+    // activity recreation).
+    if (!mLocalesChanged) {
+        mTextPaint.setTextLocales(LocaleList::getDefault());
+    }
+    // android-36 TextView.java:4662-4665 — re-apply the typeface when the
+    // bold-text adjustment changed (setTypeface reads the new value).
+    if (mFontWeightAdjustment != newConfig.fontWeightAdjustment) {
+        mFontWeightAdjustment = newConfig.fontWeightAdjustment;
+        setTypeface(getTypeface());
+    }
     if (mLayout != nullptr) {
         nullLayouts();
         requestLayout();
@@ -781,6 +977,10 @@ void TextView::onConfigurationChanged(Configuration& newConfig){
 }
 
 TextView::~TextView() {
+    // Owned select-handle drawables (android-36 relies on GC here).
+    if (mTextSelectHandle != nullptr) delete mTextSelectHandle;
+    if (mTextSelectHandleLeft != nullptr) delete mTextSelectHandleLeft;
+    if (mTextSelectHandleRight != nullptr) delete mTextSelectHandleRight;
     // Belt: every "delete the tree without a detach dispatch" path
     // (AbsListView scrap clears, our resetList, ...) reaches here with the
     // preDraw listener still registered — the tree observer then fires it on
@@ -800,18 +1000,17 @@ TextView::~TextView() {
     //delete mLinkTextColor;
     delete mBoring;
     delete mHintBoring;
-    // Free every owned layout, each distinct object exactly once. The mSavedLayout /
-    // mSavedHintLayout caches and mSavedMarqueeModeLayout (the second layout swapped
-    // with mLayout in marquee-fade-switch mode) may ALIAS mLayout/mHintLayout or each
-    // other (makeSingleLayout's useSaved path reuses the cache), so dedupe by pointer
-    // identity — a naive per-pointer delete would double-free. Layouts reference
-    // mText/mHint (DynamicLayout::mBase) and dereference that base in their own dtor,
-    // so they MUST be destroyed before the text objects below. (The three mSaved* were
-    // previously never freed → leaked.) delete nullptr is a safe no-op.
-    std::set<Layout*> layouts = { mLayout, mHintLayout, static_cast<Layout*>(mSavedLayout),
-                                  static_cast<Layout*>(mSavedHintLayout), mSavedMarqueeModeLayout
-                                };
-    for (Layout* l : layouts) delete l;
+    // The layout heap owns every layout this view ever built (see mLayoutHeap)
+    // and its destruction frees them all, each exactly once — the slots'
+    // aliasing (mSaved* caches, marquee swap) is irrelevant to ownership.
+    // LOAD-BEARING: this explicit clear is the ONLY structure that gets the
+    // order right. Layouts reference mText/mHint (DynamicLayout::mBase) and
+    // dereference that base in their own dtor, so they MUST die before the
+    // text objects freed below in this body. Do not rely on member order:
+    // the heap is declared BEFORE the text members (so it would be destroyed
+    // AFTER them), and member destruction runs after this body anyway, when
+    // the text is already gone.
+    mLayoutHeap.clear();
     mLayout = mHintLayout = nullptr;
     mSavedLayout = mSavedHintLayout = nullptr;
     mSavedMarqueeModeLayout = nullptr;
@@ -825,27 +1024,47 @@ TextView::~TextView() {
         mText = nullptr;
     }
     delete mCharWrapper;
+    // Detach the borrowed ChangeWatcher from the spannable FIRST: Editor's
+    // teardown below (stopTextActionMode -> FloatingActionMode::finish ->
+    // onDestroy -> Selection::setSelection) fires span notifications into
+    // mChangeWatcher — a NoCopySpan the buffer never auto-detaches, so a
+    // still-attached watcher would point into a half-destructed view
+    // (review 3c M4, reproducer on HEAD).
+    if (mChangeWatcher != nullptr && mText != nullptr) {
+        if (auto* spannable = dynamic_cast<Spannable*>(mText)) {
+            spannable->removeSpan(mChangeWatcher);
+        }
+    }
     delete mChangeWatcher;
+    // Editor's teardown must run while the text objects are still alive:
+    // ~Editor -> stopTextActionMode -> FloatingActionMode::finish ->
+    // onDestroy fires the ActionMode callback, which reads
+    // getEditableText() — a dynamic_cast over mText. With the delete
+    // mText above-standing first, that dereference lands on freed memory
+    // (reviewer 56: three-for-three SIGSEGV under MALLOC_PERTURB_=165).
+    delete mEditor;
     delete mText;
+    mText = nullptr;  // belt: close the reentry face the UAF rode in on
     delete mTransformed;
     delete mHint;
     delete mMarquee;
     delete mScroller;
     delete mDrawables;
     delete mCursorDrawable;
-    delete mEditor;
     // Free the owned InputFilters. mFilters borrows every installed filter
     // (SpannableStringBuilder::m_filters never deletes them), and only
     // LengthFilter entries are TextView-owned (allocated by the ctor / setFilters
     // callers). Singleton filters are borrowed; the auto single-line LengthFilter
     // is a member alias freed by the line just below -- skip it here to avoid a
     // double-free.
-    for (InputFilter* f : mFilters) {
-        if (f == mSingleLineLengthFilter) continue;
-        if (dynamic_cast<InputFilter::LengthFilter*>(f)) delete f;
-    }
+    // android-36 owns NO InputFilter (GC); the port owns exactly one - the
+    // auto single-line LengthFilter member. External filters (singleton or
+    // caller-allocated, CTS installs stack objects) are borrowed: neither
+    // dynamic_cast nor delete may touch them (reviewer 56 - the old
+    // LengthFilter-cast delete crashed every borrowed-filter install).
     mFilters.clear();
     delete mSingleLineLengthFilter;
+    delete mMaxLengthFilter;
     // mTransformation is a NoCopySpan (TransformationMethod : public NoCopySpan),
     // so mText's Spannable never frees it. Singleton TMs (SingleLine/Password/
     // HideReturns via getInstance) are global; only AllCaps TM is TextView-owned.
@@ -857,6 +1076,13 @@ TextView::~TextView() {
 }
 
 void TextView::setTextInternal(CharSequence* text) {
+    /* AOSP may alias mText and mHint (GC keeps the shared object alive);
+     * the port cannot — ~TextView's delete mText/delete mHint and every
+     * layout-safe free would double-free it. If a caller handed us the live
+     * hint (setText(getHint())), store a fresh owned copy instead. */
+    if (text != nullptr && text == mHint) {
+        text = TextUtils::stringOrSpannedString(text);
+    }
     // NOTE: do NOT free the old mText/mTransformed here. DynamicLayout holds
     // mBase = mText (and displays mTransformed) and dereferences mBase in its
     // destructor (dynamic_cast + removeSpan). Freeing the text here would leave
@@ -982,18 +1208,27 @@ bool TextView::setupAutoSizeUniformPresetSizesConfiguration() {
 
 void TextView::validateAndSetAutoSizeTextTypeUniformConfiguration(float autoSizeMinTextSizeInPx,
         float autoSizeMaxTextSizeInPx, float autoSizeStepGranularityInPx) {
-    // First validate.
+    // First validate. android-36 TextView.java:7690-7718 throws
+    // IllegalArgumentException (the old FATAL()s aborted the process — a
+    // port deviation; the CTS arms assert the throw).
     if (autoSizeMinTextSizeInPx <= 0) {
-        FATAL("Minimum auto-size text size (%dpx) is less or equal to (0px)",autoSizeMinTextSizeInPx);
+        throw std::invalid_argument(
+                "Minimum auto-size text size (" + std::to_string((int)autoSizeMinTextSizeInPx)
+                + "px) is less or equal to (0px)");
     }
 
     if (autoSizeMaxTextSizeInPx <= autoSizeMinTextSizeInPx) {
-        FATAL("Maximum auto-size text size (%dpx) is less or equal to minimum auto-size text size (%dpx)",
-              autoSizeMaxTextSizeInPx,autoSizeMinTextSizeInPx);
+        throw std::invalid_argument(
+                "Maximum auto-size text size (" + std::to_string((int)autoSizeMaxTextSizeInPx)
+                + "px) is less or equal to minimum auto-size text size ("
+                + std::to_string((int)autoSizeMinTextSizeInPx) + "px)");
     }
 
     if (autoSizeStepGranularityInPx <= 0) {
-        FATAL("The auto-size step granularity (%d px) is less or equal to (0px)",autoSizeStepGranularityInPx);
+        throw std::invalid_argument(
+                "The auto-size step granularity ("
+                + std::to_string((int)autoSizeStepGranularityInPx)
+                + " px) is less or equal to (0px)");
     }
 
     // All good, persist the configuration.
@@ -1220,12 +1455,12 @@ void TextView::setEnabled(bool _enabled) {
     }
 }
 
-void TextView::setTypeface(Typeface* tf,int style) {
+void TextView::setTypeface(sp<Typeface> tf,int style) {
     if (style > 0) {
         if (tf == nullptr) {
             tf = Typeface::defaultFromStyle(style);
         } else {
-            tf = Typeface::create(tf, style);
+            tf = Typeface::create(tf.get(), style);
         }
         setTypeface(tf);
         // now compute what (if any) algorithmic styling is needed
@@ -1373,11 +1608,22 @@ void TextView::applyTextAppearance(class TextAppearanceAttributes *attr) {
 
     if (attr->mTextColorHighlight) setHighlightColor(attr->mTextColorHighlight);
 
-    if (attr->mTextSize != -1) setRawTextSize(attr->mTextSize, true /* shouldRequestLayout */);
+    // AOSP TextView.java:4476-4479 — the unit latches alongside the size.
+    if (attr->mTextSize != -1) {
+        mTextSizeUnit = attr->mTextSizeUnit;
+        setRawTextSize(attr->mTextSize, true /* shouldRequestLayout */);
+    }
+
+    if (!attr->mTextLocales.isEmpty()) {
+        setTextLocales(attr->mTextLocales);   // AOSP applyTextStyle (TextView.java:4482)
+    }
 
     if ((attr->mTypefaceIndex != -1) && !attr->mFontFamilyExplicit) {
         attr->mFontFamily.clear();
     }
+    // android-36 TextView.java:1872 — read the adjustment before the attr
+    // application so attr-driven setTypeface calls already see it.
+    mFontWeightAdjustment = getContext()->getResources().getConfiguration().fontWeightAdjustment;
     setTypefaceFromAttrs(attr->mFontTypeface, attr->mFontFamily,
                          attr->mTypefaceIndex, attr->mTextStyle, attr->mFontWeight);
 
@@ -1403,6 +1649,32 @@ void TextView::applyTextAppearance(class TextAppearanceAttributes *attr) {
     if (!attr->mFontFeatureSettings.empty()) {
         setFontFeatureSettings(attr->mFontFeatureSettings);
     }
+    if (attr->mHasLineBreakStyle || attr->mHasLineBreakWordStyle) {
+        updateLineBreakConfigFromTextAppearance(attr->mHasLineBreakStyle,
+                attr->mHasLineBreakWordStyle, attr->mLineBreakStyle,
+                attr->mLineBreakWordStyle);
+    }
+}
+
+/* android-36 TextView.java:4539 — apply the TextAppearance's line-break
+ * style/word-style when either was specified. */
+void TextView::updateLineBreakConfigFromTextAppearance(
+        bool isLineBreakStyleSpecified, bool isLineBreakWordStyleSpecified,
+        int lineBreakStyle, int lineBreakWordStyle) {
+    bool updated = false;
+    if (isLineBreakStyleSpecified && mLineBreakStyle != lineBreakStyle) {
+        mLineBreakStyle = lineBreakStyle;
+        updated = true;
+    }
+    if (isLineBreakWordStyleSpecified && mLineBreakWordStyle != lineBreakWordStyle) {
+        mLineBreakWordStyle = lineBreakWordStyle;
+        updated = true;
+    }
+    if (updated && mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
 }
 
 void TextView::addTextChangedListener(const TextWatcher& watcher) {
@@ -1420,7 +1692,10 @@ void TextView::removeTextChangedListener(const TextWatcher& watcher) {
 }
 
 void TextView::sendBeforeTextChanged(CharSequence& text, int start, int before, int after) {
-    for(auto l:mListeners) {
+    // snapshot-then-dispatch (GC-equivalent of TextView.java's live list): a watcher
+    // may add/removeTextChangedListener mid-walk.
+    std::vector<TextWatcher> watchers = mListeners;
+    for(auto& l:watchers) {
         if(l.beforeTextChanged) l.beforeTextChanged(text, start, before, after);
     }
     if (mText != nullptr && dynamic_cast<Editable*>(mText) != nullptr) {
@@ -1463,7 +1738,9 @@ void TextView::removeAdjacentSuggestionSpans(int pos) {
 }
 
 void TextView::sendAfterTextChanged(Editable& text) {
-    for (auto l:mListeners) {
+    // snapshot-then-dispatch: a watcher may add/remove itself mid-walk.
+    std::vector<TextWatcher> watchers = mListeners;
+    for (auto& l:watchers) {
         if(l.afterTextChanged) {
             l.afterTextChanged(text);
         }
@@ -1471,11 +1748,12 @@ void TextView::sendAfterTextChanged(Editable& text) {
 
     // Always notify AutoFillManager - it will return right away if autofill is disabled.
     //notifyAutoFillManagerAfterTextChangedIfNeeded();
-    //hideErrorIfUnchanged();
 }
 
 void TextView::sendOnTextChanged(CharSequence& text, int start, int before, int after) {
-    for(auto l:mListeners) {
+    // snapshot-then-dispatch: a watcher may add/remove itself mid-walk.
+    std::vector<TextWatcher> watchers = mListeners;
+    for(auto& l:watchers) {
         if(l.onTextChanged) {
             l.onTextChanged(text, start, before, after);
         }
@@ -1590,6 +1868,8 @@ void TextView::setPaddingRelative(int start, int top, int end, int bottom) {
 }
 
 void TextView::setFirstBaselineToTopHeight(int firstBaselineToTopHeight) {
+    /* AOSP TextView.java:3831: checkArgumentNonnegative. */
+    if (firstBaselineToTopHeight < 0) throw std::invalid_argument("firstBaselineToTopHeight must be >= 0");
     const Paint::FontMetricsInt fontMetrics = getPaint().getFontMetricsInt();
     int fontMetricsTop;
     if (getIncludeFontPadding()) {
@@ -1607,6 +1887,8 @@ void TextView::setFirstBaselineToTopHeight(int firstBaselineToTopHeight) {
 }
 
 void TextView::setLastBaselineToBottomHeight(int lastBaselineToBottomHeight) {
+    /* AOSP TextView.java:3799. */
+    if (lastBaselineToBottomHeight < 0) throw std::invalid_argument("lastBaselineToBottomHeight must be >= 0");
     const Paint::FontMetricsInt fontMetrics = getPaint().getFontMetricsInt();
     int fontMetricsBottom;
     if (getIncludeFontPadding()) {
@@ -1629,17 +1911,42 @@ int TextView::getFirstBaselineToTopHeight() {
 }
 
 int TextView::getLastBaselineToBottomHeight() {
-    return getPaddingBottom() - getPaint().getFontMetricsInt().bottom;
+    /* AOSP TextView.java:3912-3913: paddingBottom + fm.bottom (the old port
+     * subtracted - the CTS getter round-trip was off by 2*fm.bottom). */
+    return getPaddingBottom() + getPaint().getFontMetricsInt().bottom;
 }
 
 void TextView::setTextCursorDrawable(Drawable*d) {
-    delete mCursorDrawable;
+    /* Identity-guarded (survey latent-UAF): re-feeding the live cursor safe. */
+    if (mCursorDrawable != d) {
+        delete mCursorDrawable;
+    }
     mCursorDrawable = d;
+    // AOSP TextView.setTextCursorDrawable (TextView.java:4113-4118): the
+    // explicit drawable replaces the resource form, then the Editor's cached
+    // alias is reloaded. The reload is not optional in C++: the delete above
+    // freed what Editor::mDrawableForCursor may alias (Java GC merely
+    // detaches the old object; here it must never sit on the freed one).
+    mCursorDrawableRes = 0;
+    if (mEditor != nullptr) {
+        mEditor->loadCursorDrawable();
+    }
+}
+
+void TextView::setTextCursorDrawable(int drawableResId) {
+    // AOSP TextView.setTextCursorDrawable(int) (TextView.java:4130).
+    setTextCursorDrawable(drawableResId != 0 ? mContext->getDrawable(drawableResId) : nullptr);
 }
 
 Drawable* TextView::getTextCursorDrawable()const {
-    if(mCursorDrawable==nullptr) {
-        mCursorDrawable=new ColorDrawable(0xFFFF0000);
+    // AOSP TextView.getTextCursorDrawable (TextView.java:4146-4150): lazy
+    // inflation from mCursorDrawableRes. The theme supplies the default
+    // (Material themes: textCursorDrawable=@drawable/text_cursor_material,
+    // a 2dp shape tinted ?attr/colorControlActivated - the caret follows the
+    // theme accent). Null is a valid result (legacy Theme declares @null):
+    // the caret is simply not drawn. Replaces the old hardcoded-red fallback.
+    if (mCursorDrawable == nullptr && mCursorDrawableRes != 0) {
+        mCursorDrawable = mContext->getDrawable(mCursorDrawableRes);
     }
     return mCursorDrawable;
 }
@@ -1661,16 +1968,40 @@ void TextView::setTextAppearance(int resId) {
     setTextAppearance(mContext,resId);
 }
 
+// AOSP TextView.java:4754-4758 — remember the developer's unit, convert to
+// pixels against the live display metrics.
 void TextView::setTextSizeInternal(int unit, float size, bool shouldRequestLayout) {
-    setRawTextSize(size,shouldRequestLayout);
+    mTextSizeUnit = unit;
+    setRawTextSize(applyDimension(unit, size, getDisplayMetricsOrSystem()),
+            shouldRequestLayout);
 }
 
 void TextView::setTextSize(int unit, float size) {
-    setTextSizeInternal(unit,size,true);
+    // android-36: while auto-size is enabled setTextSize is a no-op
+    // (the auto-size machinery owns the size; CTS AutoSizeCallers_
+    // setTextSizeIsNoOp).
+    if (!isAutoSizeEnabled()) {
+        setTextSizeInternal(unit,size,true);
+    }
 }
 
+// AOSP TextView.java:4719-4721 — the single-arg overload defaults to SP.
 void TextView::setTextSize(float size) {
-    return setTextSize(0,size);
+    setTextSize(TypedValue::COMPLEX_UNIT_SP, size);
+}
+
+// AOSP TextView.java:4783
+int TextView::getTextSizeUnit()const {
+    return mTextSizeUnit;
+}
+
+// AOSP TextView.java:4741-4752 — Resources.getSystem() is the App singleton
+// here (App is-a Context, the process-wide system resources).
+const DisplayMetrics& TextView::getDisplayMetricsOrSystem()const {
+    if (mContext != nullptr) {
+        return mContext->getDisplayMetrics();
+    }
+    return App::getInstance().getDisplayMetrics();
 }
 
 float TextView::getTextSize()const {
@@ -1764,6 +2095,42 @@ std::string TextView::getFontFeatureSettings() const {
     return mTextPaint.getFontFeatureSettings();
 }
 
+// AOSP TextView.getTextLocale (TextView.java:4564).
+Locale TextView::getTextLocale() const {
+    return mTextPaint.getTextLocale();
+}
+
+// AOSP TextView.getTextLocales (TextView.java:4573).
+const LocaleList& TextView::getTextLocales() const {
+    return mTextPaint.getTextLocales();
+}
+
+// AOSP TextView.setTextLocale (TextView.java:4620): an explicit locale latches
+// mLocalesChanged so later configuration changes no longer override it.
+void TextView::setTextLocale(const Locale& locale) {
+    /* AOSP: null Locale -> NullPointerException; an empty marker locale
+     * gets the IllegalArgumentException analog (AOSP:4620-4629). */
+    if (locale.getLanguage().empty()) throw std::invalid_argument("locale must not be empty");
+    mLocalesChanged = true;
+    mTextPaint.setTextLocale(locale);
+    if (mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
+}
+
+// AOSP TextView.setTextLocales (TextView.java:4641).
+void TextView::setTextLocales(const LocaleList& locales) {
+    mLocalesChanged = true;
+    mTextPaint.setTextLocales(locales);
+    if (mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
+}
+
 void TextView::setJustificationMode(int justificationMode) {
     mJustificationMode = justificationMode;
     if (mLayout != nullptr) {
@@ -1772,6 +2139,17 @@ void TextView::setJustificationMode(int justificationMode) {
         invalidate();
     }
 }
+void TextView::setShiftDrawingOffsetForStartOverhang(bool shift) {
+    if (mShiftDrawingOffsetForStartOverhang != shift) {
+        mShiftDrawingOffsetForStartOverhang = shift;
+        if (mLayout != nullptr) {
+            nullLayouts();
+            requestLayout();
+            invalidate();
+        }
+    }
+}
+
 void TextView::setUseBoundsForWidth(bool useBoundsForWidth) {
     if (mUseBoundsForWidth != useBoundsForWidth) {
         mUseBoundsForWidth = useBoundsForWidth;
@@ -1839,7 +2217,12 @@ void TextView::append(const CharSequence& text) {
 }
 
 void TextView::append(const CharSequence& text, int start, int end) {
-    if (dynamic_cast<Editable*>(mText)!=nullptr) {
+    /* AOSP TextView.append(CharSequence,int,int): upgrade the buffer when it
+     * is NOT yet Editable (`if (!(mText instanceof Editable)) setText(...)`)
+     * - the old port-side guard was inverted, so append on a plain buffer
+     * never upgraded and the CTS testAppend shape had to be contorted
+     * around it (found by the 23-red baseline triage). */
+    if (dynamic_cast<Editable*>(mText) == nullptr) {
         setText(mText, BufferType::EDITABLE);
     }
     dynamic_cast<Editable*>(mText)->append(text, start, end);
@@ -1857,27 +2240,43 @@ void TextView::setText(int resid) {
 
 void TextView::setText(int resid, BufferType type) {
     // AOSP TextView.setText(resid, type): getResources().getText(resid) -> setText.
-    std::u16string u16s = TextUtils::utf8_utf16(mContext->getString(resid));
-    setText(new SpannedString(u16s), type);  // ownership of the new CharSequence transfers to mText
+    // Context::getText is the UTF-16 door — the old getString()+utf8_utf16
+    // round-tripped pool-u16 -> UTF-8 -> u16.
+    setText(new SpannedString(mContext->getText(resid)), type);  // ownership transfers to mText
+}
+
+void TextView::setText(const CharSequence& txt) {
+    // Borrowed + copied (the CharSequence* overload takes ownership); the
+    // fresh SpannedString is then transferred through it.
+    setText(new SpannedString(&txt));
+}
+
+void TextView::setText(const std::u16string&txt) {
+    // The UTF-16 door (android:text inflation rides this). AOSP setText stores
+    // the caller's CharSequence by reference — zero copies; under the ownership
+    // model the floor is the single String materialization (the old
+    // vector -> CharWrapper -> String chain copied the text three times).
+    setText(new String(txt), mBufferType);
+    if(mTransformed == nullptr)
+        mTransformed = mText;
 }
 
 void TextView::setText(const std::string&txt) {
-    std::u16string u16s=TextUtils::utf8_utf16(txt);
-    std::vector<char16_t>v16(u16s.data(),u16s.data()+u16s.length());
-    setText(v16,0,v16.size());
+    // One decode, one move into the owned String — the single transient.
+    setText(new String(TextUtils::utf8_utf16(txt)), mBufferType);
     if(mTransformed == nullptr)
         mTransformed = mText;
-    /*if(mLayout->setText(txt) && (getVisibility()==View::VISIBLE) ){
-        std::wstring&ws=getEditable();
-        if(mCaretPos<ws.length())
-            mCaretPos = int(ws.length()-1);
-        checkForRelayout();
-        startStopMarquee(false);
-        startStopMarquee(true);
-    }*/
 }
 
 void TextView::setText(const std::vector<char16_t>&text, int start, int len) {
+    // AOSP String(char[], offset, count) semantics (what CharWrapper's
+    // toString constructs): negative index/len or offset+len past the array
+    // throws IndexOutOfBounds — without the check the (1, size) leg read
+    // past the buffer (valgrind: invalid read; CTS SetText2's three
+    // throw-arms).
+    if (start < 0 || len < 0 || (size_t)(start + len) > text.size()) {
+        throw std::out_of_range("setText: start/len out of bounds");
+    }
     int oldlen = 0;
     if (mText != nullptr) {
         oldlen = mText->length();
@@ -1907,19 +2306,49 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
     // checkForRelayout() below has torn down any DynamicLayout referencing it (a
     // DynamicLayout dereferences its base text in its destructor, so freeing the
     // text earlier crashes in ~DynamicLayout). See the CharSequence ownership rule.
+    /* De-alias at entry: AOSP may store the same object as mText AND
+     * mTransformed AND mHint (GC keeps one copy); the port cannot — every
+     * layout-safe free and ~TextView would double-free it. If the caller
+     * handed us the live hint (setText(getHint())), work on a fresh owned
+     * copy from here on; mText, mTransformed and the tail free logic all
+     * see an owned pointer. */
+    if (text != nullptr && text == mHint) {
+        text = TextUtils::stringOrSpannedString(text);
+    }
     CharSequence* prevText = mText;
     CharSequence* prevTransformed = mTransformed;
     // Free a now-orphaned previous value of `text` after transforming it. A transform
     // (removeSuggestionSpans / InputFilter) may return a fresh object that supersedes
     // `text`, orphaning it. Free the orphan unless it is a pointer setText manages
-    // elsewhere: mCharWrapper (a reused member, freed once in the dtor), or prevText /
+    // elsewhere: mCharWrapper (a reused member, freed once in the dtor), prevText /
     // prevTransformed (the old mText/mTransformed, freed by the layout-safe logic at the
-    // end of this function). Same guard the EDITABLE/SPANNABLE/Precomputed branches use.
+    // end of this function), or mHint (a caller may legitimately pass the live hint —
+    // setText(getHint()); setHint owns it). Same guard the EDITABLE/SPANNABLE/Precomputed
+    // branches use.
     auto freeOrphan = [&](CharSequence* p) {
-        if (p != nullptr && p != mCharWrapper && p != prevText && p != prevTransformed) {
+        if (p != nullptr && p != mCharWrapper && p != prevText && p != prevTransformed
+                && p != mHint) {
             delete p;
         }
     };
+
+    /* App-quit gate: once the app is tearing down nothing will ever draw this
+     * view again, yet data-driven listeners (deskclock's per-second timer
+     * update) keep calling setText into half-dismantled trees — the freshly
+     * built text (removeSuggestionSpans copy et al.) then orphans when the
+     * dying view's slot never settles (vg VM arms: the 50KB TimerItem text
+     * cluster). Drop the update and free the caller-transferred text per the
+     * contract instead; runtime behavior is untouched (the flag is only set
+     * during app teardown). */
+    App* quitApp = App::peekInstance();
+    if (quitApp != nullptr && quitApp->isQuitting()) {
+        static int sDroppedAtQuit = 0;
+        if (sDroppedAtQuit++ < 3) {
+            LOGI("setText dropped during quit (view=%p)", (void*)this);
+        }
+        freeOrphan(text);
+        return;
+    }
 
     mTextSetFromXmlOrResourceId = false;
     if (text == nullptr) {
@@ -1933,6 +2362,23 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
         CharSequence* original = text;
         text = removeSuggestionSpans(text);
         if (text != original) freeOrphan(original);
+    }
+
+    // AOSP TextView.setText(CharSequence, BufferType) applies every installed
+    // InputFilter before wrapping the result in Editable/Spannable.
+    {
+        SpannedString empty(u"");
+        for (size_t i = 0; i < mFilters.size(); ++i) {
+            InputFilter* filter = mFilters[i];
+            if (filter == nullptr) continue;
+            CharSequence* original = text;
+            CharSequence* filtered = filter->filter(text, 0, text->length(),
+                    &empty, 0, 0);
+            if (filtered != nullptr && filtered != text) {
+                text = filtered;
+                freeOrphan(original);
+            }
+        }
     }
 
     if (!mUserSetTextScaleX) mTextPaint.setTextScaleX(1.0f);
@@ -1958,20 +2404,13 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
     }
 #endif
 
-    // Each filter may return an owned replacement CharSequence (non-null) that
-    // supersedes `text`; nullptr means keep the current text. Free the superseded value
-    // each time it is replaced. `dest` is EMPTY_SPANNED (AOSP: a static empty Spanned)
-    // because at setText time the destination is being fully replaced; LengthFilter
-    // dereferences dest->length(), so it must be a real object, not nullptr.
-    static SpannedString EMPTY_SPANNED(u"");
-    const int n = mFilters.size();
-    for (int i = 0; i < n; i++) {
-        CharSequence* out = mFilters[i]->filter(text, 0, text->length(), &EMPTY_SPANNED, 0, 0);
-        if (out != nullptr) {
-            freeOrphan(text);
-            text = out;
-        }
-    }
+    /* AOSP TextView.setText applies NO InputFilters on the programmatic
+     * path - filters live on the Editable and fire on user edits
+     * (SpannableStringBuilder insert/replace through the input pipeline).
+     * The old unconditional loop here stripped programmatic text instead
+     * (NumberPicker's DIGIT filter ate "One" -> "", the selection-cases
+     * crash). setFilters(Editable, mFilters) still installs them for the
+     * user-edit path. */
 
     if (notifyBefore) {
         if (mText != nullptr) {
@@ -1991,7 +2430,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
     PrecomputedText* precomputed =dynamic_cast<PrecomputedText*>(text);
     if ( (type == BufferType::EDITABLE) || (getKeyListener() != nullptr)|| needEditableForNotification) {
         createEditorIfNeeded();
-        // TODO(editor): mEditor->forgetUndoRedo(); -- deferred: needs undo/redo stack.
+        mEditor->forgetUndoRedo();
         // Wrap the buffer in an Editable (Android's mEditableFactory.newEditable) so
         // that Editor/Selection can operate on it. SpannableStringBuilder(CharSequence*)
         // COPIES the source content + clones spans (spannablestring.cc), so wrapping
@@ -2007,9 +2446,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
             // manages it elsewhere. Going through the factory (not a hardcoded new) lets
             // setEditableFactory() customize buffer creation, like Android.
             text = mEditableFactory(text);
-            if (original != mCharWrapper && original != prevText && original != prevTransformed) {
-                delete original;
-            }
+            freeOrphan(original);
         }
         //setFilters(t, mFilters);
         InputMethodManager* imm = getInputMethodManager();
@@ -2043,9 +2480,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
             {
                 CharSequence* original = text;
                 text = precomputed;
-                if (original != mCharWrapper && original != prevText && original != prevTransformed) {
-                    delete original;
-                }
+                freeOrphan(original);
             }
             break;
         case PrecomputedText::Params::USABLE:/*pass through*/
@@ -2058,9 +2493,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
         // elsewhere (mCharWrapper member, or prevText/prevTransformed freed at the end).
         CharSequence* original = text;
         text = mSpannableFactory(text);
-        if (original != mCharWrapper && original != prevText && original != prevTransformed) {
-            delete original;
-        }
+        freeOrphan(original);
     } else if (dynamic_cast<CharWrapper*>(text)!=nullptr) {
         // Flatten the char-array wrapper into an owned String* (CharWrapper is
         // never Spanned, so stringOrSpannedString takes its toString() branch ->
@@ -2085,9 +2518,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
         if (s2 != nullptr && Linkify::addLinks(s2, mAutoLinkMask)) {
             if (original != nullptr) {
                 text = s2;
-                if (original != mCharWrapper && original != prevText && original != prevTransformed) {
-                    delete original;
-                }
+                freeOrphan(original);
                 if (type != BufferType::EDITABLE) type = BufferType::SPANNABLE;
             }
             setTextInternal(text);
@@ -2163,6 +2594,19 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
     auto isKept = [&](CharSequence* p) {
         return p == text || p == mCharWrapper || p == mText || p == mTransformed;
     };
+    /* Composing-cache invalidation on buffer swap: Editor caches the composing
+     * state (mComposingSpan + [start,end)) against the buffer it was installed
+     * on. prevText is about to be freed and its owned spans swept with it, so
+     * the cache must not outlive it — a later IME commitText would drive
+     * removeSpan/length through the freed buffer (crash #13: Clear-query
+     * setText("") mid-composition, space commit faulted in Editor). AOSP keeps
+     * no such cache (composing rides SPAN_COMPOSING flags on the live buffer,
+     * which the swap discards naturally). finishComposingText runs with mText
+     * already re-pointed at the new buffer: its span lookup misses there (the
+     * span lives on prevText) and only the cache reset lands. */
+    if (mEditor != nullptr && prevText != nullptr && prevText != text) {
+        mEditor->finishComposingText();
+    }
     if (prevTransformed != nullptr && prevTransformed != prevText && !isKept(prevTransformed)) {
         delete prevTransformed;
     }
@@ -2204,7 +2648,20 @@ Editable* TextView::getEditableText()const {
 }
 
 void TextView::setHint(int resid) {
-    setHint(mContext->getString(resid));
+    // u16 door (same NotFound-throw semantics as the old getString route).
+    setHint(mContext->getText(resid));
+}
+
+void TextView::setHint(const std::u16string& hint) {
+    // UTF-16 door; same routing as the std::string overload minus the decode.
+    setHint(new SpannedString(hint));
+}
+
+void TextView::setHint(const CharSequence& hint) {
+    // Borrowed + copied (the CharSequence* overload takes ownership; this
+    // form copies so callers can pass live buffers, e.g. the
+    // transfer-text-to-hint idiom in NumericTextView).
+    setHint(new SpannedString(&hint));
 }
 
 void TextView::setHint(const std::string& hint) {
@@ -2284,8 +2741,17 @@ Editor* TextView::getEditor() {
 }
 
 void TextView::setMovementMethod(MovementMethod* movement) {
-    // Android: stores, and (re)initializes if there's already a laid-out Spannable.
-    mMovement = movement;
+    // android-36 TextView.java:2807-2816: store, upgrade the buffer when a
+    // method arrives before any Spannable exists, then the focusable/
+    // clickable fix-up (a movement method makes the view focusable-clickable
+    // — the missing call left LinkMovement CTS's clickable=true arm red).
+    if (mMovement != movement) {
+        mMovement = movement;
+        if (movement != nullptr && mSpannable == nullptr) {
+            setText(mText);
+        }
+        fixFocusableAndClickableSettings();
+    }
     if ((mMovement != nullptr) && (mLayout != nullptr) && (mSpannable != nullptr)) {
         mMovement->initialize(*this, *mSpannable);
     }
@@ -2294,6 +2760,13 @@ void TextView::setMovementMethod(MovementMethod* movement) {
 void TextView::fixFocusableAndClickableSettings() {
     if ((mMovement != nullptr) || (mEditor != nullptr && mEditor->mKeyListener != nullptr)) {
         setFocusable(FOCUSABLE);
+        /* AOSP behavior contract: an editable editor is touch-focusable —
+         * tapping it takes focus, and View::onTouchEvent's touch-to-focus
+         * (isFocusableInTouchMode gate) then drives TextView::onFocusChanged,
+         * which shows the soft keyboard. Without the touch-mode flag a tap on
+         * an editor does nothing (focus stays where it was) and the keyboard
+         * only ever appears through the physical-key wake path. */
+        setFocusableInTouchMode(true);
         setClickable(true);
         setLongClickable(true);
     } else {
@@ -2369,7 +2842,7 @@ void TextView::checkForRelayout() {
     if(mLayoutParams==nullptr || mLayout==nullptr) return;
     if (( (mLayoutParams->width != LayoutParams::WRAP_CONTENT)
             || (mMaxWidthMode == mMinWidthMode && mMaxWidth == mMinWidth))
-            && ((mHint==nullptr)||(mHintLayout==nullptr) )
+            && ((mHint==nullptr)||(mHintLayout!=nullptr) )
             && (mRight - mLeft - getCompoundPaddingLeft() - getCompoundPaddingRight() > 0)) {
         // Static width, so try making a new text layout.
 
@@ -2450,11 +2923,6 @@ bool TextView::bringTextIntoView() {
 
         int left = (int) std::floor(layout->getLineLeft(line));
         int right = (int) std::ceil(layout->getLineRight(line));
-        if(mHorizontallyScrolling&&mLayout->getWidth()==VERY_WIDE) {
-            mLayout->increaseWidthTo(right-left);//this case added by zhhou
-            left = (int) std::floor(layout->getLineLeft(line));
-            right= (int) std::ceil(layout->getLineRight(line));
-        }
         if (right - left < hspace) {
             scrollx = (right + left) / 2 - hspace / 2;
         } else {
@@ -2676,7 +3144,16 @@ bool TextView::bringPointIntoView(int offset) {
         getInterestingRect(mTempRect, line);
         mTempRect.offset(mScrollX, mScrollY);
 
-        if (requestRectangleOnScreen(mTempRect)) {
+        /* FLAG_REQUEST_RECTANGLE_WITH_SOURCE (android-37.1, the aconfig fold
+         * View::sRequestRectangleWithSource — off by default): the cursor
+         * request reports its source. Flag off keeps the original 2-arg call
+         * (UNDEFINED), the shape android-36's own source ships. */
+        if (View::sRequestRectangleWithSource) {
+            if (requestRectangleOnScreen(mTempRect, false,
+                    RECTANGLE_ON_SCREEN_REQUEST_SOURCE_TEXT_CURSOR)) {
+                changed = true;
+            }
+        } else if (requestRectangleOnScreen(mTempRect)) {
             changed = true;
         }
     }
@@ -2807,6 +3284,7 @@ void TextView::handleTextChanged(CharSequence& buffer, int start, int before, in
     // setText/setEditable) fires here on every edit, and updateAfterEdit rebuilds
     // the layout + invalidates.
     updateAfterEdit();
+    resetErrorChangedFlag();   // AOSP TextView.java:12950 — before the dispatch
     sendOnTextChanged(buffer, start, before, after);
     onTextChanged(buffer, start, before, after);
     mHideHint = false;
@@ -3027,10 +3505,35 @@ int TextView::getBaselineOffset() {
 }
 
 int TextView::getLineHeight()const {
-    return std::round(mTextPaint.getFontMetricsInt(nullptr) * mSpacingMult + mSpacingAdd);
+    /* AOSP: Math.round(mSpacingMult * (mMetrics.descent - mMetrics.ascent)
+     * + mSpacingAdd) over the INT metrics captured at setup. The old call
+     * truncated the FLOAT extent difference (19.1x -> 19), one px below the
+     * floored/ceiled int box the layout uses (20) - the
+     * height == maxLines * lineHeight identity broke (CTS AccessMaxLines). */
+    /* AOSP 36:2638 = FastMath.round(rawExtent * mSpacingMult + mSpacingAdd):
+     * the RAW pointer-overload extent, and FastMath.round maps NaN and BOTH
+     * infinities to 0 (the deviation from Math.round the CTS Float.MAX arm
+     * hard-codes as 0). */
+    const int rawExtent = mTextPaint.getFontMetricsInt(nullptr);
+    const float lineHeightF = mSpacingMult * rawExtent + mSpacingAdd;
+    if (std::isnan(lineHeightF) || std::isinf(lineHeightF)) return 0;
+    if (lineHeightF >= 2147483647.0f) return 2147483647;
+    if (lineHeightF <= -2147483648.0f) return (-2147483647 - 1);
+    return (int)std::round(lineHeightF);
+}
+
+void TextView::setLineHeight(int unit, float lineHeight) {
+    if (lineHeight < 0) throw std::invalid_argument("lineHeight must be >= 0");
+    setLineHeight((int) std::round(applyDimension(unit, lineHeight, getDisplayMetricsOrSystem())));
 }
 
 void TextView::setLineHeight(int lineHeight) {
+    /* AOSP setLineHeightPx:6553-6555. */
+    if (lineHeight < 0) throw std::invalid_argument("lineHeight must be >= 0");
+    /* AOSP setLineHeightPx:6553 reads getFontMetrics(null) - the RAW FT
+     * extent (pointer overload, no floor/ceil box) - and so does
+     * getLineHeight() (36:2638): the pair is consistent on the raw extent.
+     * (The old code mixed raw setter with box getter - 1px round-trip miss.) */
     const int fontHeight = getPaint().getFontMetricsInt(nullptr);
     // Make sure we don't setLineSpacing if it's not needed to avoid unnecessary redraw.
     if(lineHeight!=fontHeight) {
@@ -3127,9 +3630,12 @@ bool TextView::suggestedSizeFitsInSpace(int suggestedSizeInPx,const RectF& avail
     .setMaxLines(mMaxMode == LINES ? mMaximum : INT_MAX)
     .setTextDirection(getTextDirectionHeuristic())
     .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
-    .setUseBoundsForWidth(mUseBoundsForWidth);
+    .setUseBoundsForWidth(mUseBoundsForWidth)
+    .setShiftDrawingOffsetForStartOverhang(mShiftDrawingOffsetForStartOverhang);
 
-    StaticLayout* layout = layoutBuilder->build();
+    // AOSP leans on GC for this probe layout; the port owns it — RAII frees it
+    // on every exit (all three return paths below used to leak one per call).
+    std::unique_ptr<StaticLayout> layout(layoutBuilder->build());
     // Lines overflow.
     if (maxLines != -1 && layout->getLineCount() > maxLines) {
         return false;
@@ -3289,6 +3795,29 @@ void TextView::setEms(int ems) {
     invalidate();
 }
 
+void TextView::ownLayout(Layout* layout) {
+    if (layout == nullptr) return;
+    // replaceOrMake hands the SAME object back (in-place re-init), and a
+    // slot move (nullLayouts adoption) re-registers an already-owned layout.
+    for (const std::unique_ptr<Layout>& owned : mLayoutHeap) {
+        if (owned.get() == layout) return;
+    }
+    mLayoutHeap.emplace_back(layout);
+}
+
+void TextView::sweepUnreferencedLayouts() {
+    const Layout* const slots[] = { mLayout, mHintLayout,
+            static_cast<Layout*>(mSavedLayout), static_cast<Layout*>(mSavedHintLayout),
+            mSavedMarqueeModeLayout };
+    mLayoutHeap.erase(std::remove_if(mLayoutHeap.begin(), mLayoutHeap.end(),
+            [&slots](const std::unique_ptr<Layout>& owned) {
+                for (const Layout* slot : slots) {
+                    if (slot == owned.get()) return false;
+                }
+                return true;
+            }), mLayoutHeap.end());
+}
+
 void TextView::nullLayouts() {
     if (dynamic_cast<BoringLayout*>(mLayout) && mSavedLayout == nullptr) {
         mSavedLayout = (BoringLayout*) mLayout;
@@ -3298,22 +3827,10 @@ void TextView::nullLayouts() {
         mSavedHintLayout = (BoringLayout*) mHintLayout;
         mHintLayout = nullptr;
     }
-    if( (mLayout!=nullptr) && (mSavedLayout!=mLayout) ) {
-        delete mLayout;
-    }
-    if( (mHintLayout!=nullptr) && (mSavedHintLayout!=mHintLayout) ) {
-        delete mHintLayout;
-    }
-    // AOSP just nulls the parked marquee layout (GC reclaims it); ours is an
-    // owned pointer (see ~TextView) — free it, unless it aliases one of the
-    // BoringLayout caches parked above (makeSingleLayout's useSaved path can
-    // hand the same object to both mSavedLayout and mSavedMarqueeModeLayout).
-    Layout* oldMarquee = mSavedMarqueeModeLayout;
     mSavedMarqueeModeLayout = mLayout = mHintLayout = nullptr;
-    if (oldMarquee != nullptr && oldMarquee != mSavedLayout
-            && oldMarquee != mSavedHintLayout) {
-        delete oldMarquee;
-    }
+    // Slot ownership ended here; whatever no slot keeps dies now (upstream's
+    // GC-equivalent — replaces the previously hand-rolled alias-guard deletes).
+    sweepUnreferencedLayouts();
     delete mBoring;
     delete mHintBoring;
     mBoring = mHintBoring = nullptr;
@@ -3357,7 +3874,7 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
                                    || alignment == Layout::Alignment::ALIGN_OPPOSITE);
     int oldDir = 0;
     if (testDirChange) oldDir = mLayout->getParagraphDirection(0);
-    bool shouldEllipsize = (mEllipsize != TextUtils::TruncateAt::NONE) && (getKeyListener() == nullptr);
+    bool shouldEllipsize = (mEllipsize != (TextUtils::TruncateAt)-1) && (getKeyListener() == nullptr);
     const bool switchEllipsize = (mEllipsize == TextUtils::TruncateAt::MARQUEE)
                                  && (mMarqueeFadeMode != MARQUEE_FADE_NORMAL);
     TextUtils::TruncateAt effectiveEllipsize = mEllipsize;
@@ -3370,53 +3887,42 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
         mTextDir = getTextDirectionHeuristic();
     }
 
-    if( (mSavedLayout!=mLayout) && (mLayout!=nullptr) ) {
-        delete mLayout;
-    }
+    /* Peak-memory parity with the old pre-delete guard (RAM-constrained
+     * targets): drop the outgoing text layout BEFORE the rebuild and sweep,
+     * so the old and new layouts never coexist. Nothing between here and the
+     * assignment below reads mLayout (oldDir was captured above;
+     * makeSingleLayout reads only mSavedLayout/mTransformed); an object
+     * aliased into the mSavedLayout cache survives the sweep via its slot. */
+    mLayout = nullptr;
+    sweepUnreferencedLayouts();
     mLayout = makeSingleLayout(wantWidth, boring, ellipsisWidth, alignment, shouldEllipsize,
                                effectiveEllipsize, effectiveEllipsize == mEllipsize);
     if (switchEllipsize) {
         TextUtils::TruncateAt oppositeEllipsize = effectiveEllipsize == TextUtils::TruncateAt::MARQUEE
                 ? TextUtils::TruncateAt::END : TextUtils::TruncateAt::MARQUEE;
-        // Free the previous mSavedMarqueeModeLayout before overwriting — makeNewLayout
-        // runs on every relayout while in marquee-fade-switch mode, so otherwise each
-        // relayout leaks the prior layout. It may ALIAS another live TEXT layout: the
-        // marquee start/stop swap trades it with mLayout, and makeSingleLayout's useSaved
-        // path may have made it == the mSavedLayout cache. It can never be a hint layout
-        // (mHintLayout/mSavedHintLayout) — makeSingleLayout builds only from mText/
-        // mTransformed, and the marquee swap only exchanges text layouts — so those are
-        // not checked. Free it only if distinct from the text layouts currently held
-        // (incl. the one just assigned below).
-        Layout* oldMarquee = mSavedMarqueeModeLayout;
+        // The outgoing parked layout (if any) is dropped for the sweep below —
+        // it may alias mLayout or the mSavedLayout cache (marquee swap trades
+        // it with mLayout; useSaved may have parked the same object twice).
         mSavedMarqueeModeLayout = makeSingleLayout(wantWidth, boring, ellipsisWidth, alignment,
                                   shouldEllipsize, oppositeEllipsize, effectiveEllipsize != mEllipsize);
-        if (oldMarquee != nullptr && oldMarquee != mLayout
-                && oldMarquee != static_cast<Layout*>(mSavedLayout)
-                && oldMarquee != mSavedMarqueeModeLayout) {
-            delete oldMarquee;
-        }
     }
 
-    shouldEllipsize = mEllipsize != TextUtils::TruncateAt::NONE;
-    // Free the previous hint layout unless it is the cached BoringLayout we are
-    // about to reuse — mSavedHintLayout aliases that object and it is rebuilt in
-    // place via replaceOrMake below, so it must survive. Any other previous hint
-    // layout (a StaticLayout from a wrapping/multiline hint, or a non-saved
-    // BoringLayout from the ellipsize branch) is a distinct object that would leak
-    // if merely overwritten. makeNewLayout runs on every re-measure (onMeasure),
-    // so free it here, BEFORE nulling. The old code nulled first, which made the
-    // delete-guard inside the boring branch dead (mHintLayout was already null)
-    // and orphaned a StaticLayout hint layout on each re-measure.
-    if (mSavedHintLayout != mHintLayout && mHintLayout != nullptr) {
-        delete mHintLayout;
-    }
+    shouldEllipsize = mEllipsize != (TextUtils::TruncateAt)-1;
+    // The outgoing hint layout is dropped for the sweep; an entry still
+    // referenced by mSavedHintLayout survives it (the replaceOrMake path
+    // below re-inits that object in place). Upstream nulls and lets GC
+    // collect. Sweep here, before the rebuild, for peak parity with the old
+    // free-before-nulling discipline (and with the text layout's pre-sweep
+    // above): old and new hint layouts never coexist.
     mHintLayout = nullptr;
+    sweepUnreferencedLayouts();
 
     if (mHint != nullptr) {
         if (shouldEllipsize) hintWidth = wantWidth;
 
         if (hintBoring == &UNKNOWN_BORING) {
-            hintBoring = BoringLayout::isBoring(mHint, &mTextPaint, mTextDir, mHintBoring);
+            hintBoring = BoringLayout::isBoring(mHint, &mTextPaint, mTextDir, mUseFallbackLineSpacing,
+                            getResolvedMinimumFontMetrics(), mHintBoring);
             if (hintBoring != nullptr) {
                 mHintBoring = hintBoring;
             }
@@ -3458,14 +3964,22 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
             .setJustificationMode(mJustificationMode)
             .setMaxLines(mMaxMode == LINES ? mMaximum : INT_MAX)
             .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
-            .setUseBoundsForWidth(mUseBoundsForWidth);
+            .setUseBoundsForWidth(mUseBoundsForWidth)
+            .setShiftDrawingOffsetForStartOverhang(mShiftDrawingOffsetForStartOverhang)
+            .setMinimumFontMetrics(getResolvedMinimumFontMetrics());
             if (shouldEllipsize) {
                 builder->setEllipsize(mEllipsize)
                 .setEllipsizedWidth(ellipsisWidth);
             }
             mHintLayout = builder->build();
         }
+        // Register the (possibly freshly built) hint layout; ownLayout's
+        // dedupe makes the replaceOrMake in-place path a no-op.
+        ownLayout(mHintLayout);
     }
+
+    // Layouts replaced above that no slot keeps: freed now (GC-equivalent).
+    sweepUnreferencedLayouts();
 
     if (bringIntoView || (testDirChange && oldDir != mLayout->getParagraphDirection(0))) {
         registerForPreDraw();
@@ -3509,12 +4023,17 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         .setJustificationMode(mJustificationMode)
         .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
         .setUseBoundsForWidth(mUseBoundsForWidth)
-        .setEllipsize((getKeyListener()==nullptr)?effectiveEllipsize:TextUtils::TruncateAt::NONE)
+        .setShiftDrawingOffsetForStartOverhang(mShiftDrawingOffsetForStartOverhang)
+        .setMinimumFontMetrics(getResolvedMinimumFontMetrics())
+        // android-36 :11110 passes null when a key listener is present —
+        // feed the null sentinel, not NONE (review 3c A2).
+        .setEllipsize((getKeyListener()==nullptr)?effectiveEllipsize:(TextUtils::TruncateAt)-1)
         .setEllipsizedWidth(ellipsisWidth);
         result = builder->build();
     } else {
         if (boring == &UNKNOWN_BORING) {
-            boring = BoringLayout::isBoring(mTransformed, &mTextPaint, mTextDir, mBoring);
+            boring = BoringLayout::isBoring(mTransformed, &mTextPaint, mTextDir, mUseFallbackLineSpacing,
+                          getResolvedMinimumFontMetrics(), mBoring);
             if (boring != nullptr) {
                 mBoring = boring;
             }
@@ -3522,7 +4041,11 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
 
         if (boring != nullptr) {
             if (boring->width <= wantWidth
-                    && (effectiveEllipsize == TextUtils::TruncateAt::NONE || boring->width <= ellipsisWidth)) {
+                    // android-36 :11126 compares against null — the port's
+                    // null sentinel is (TruncateAt)-1 (review 3c A1: this
+                    // sixth site was missed in the sentinel batch, so every
+                    // default-state TextView took the wrong branch here).
+                    && (effectiveEllipsize == (TextUtils::TruncateAt)-1 || boring->width <= ellipsisWidth)) {
                 if (useSaved && mSavedLayout != nullptr) {
                     result = mSavedLayout->replaceOrMake(mTransformed, &mTextPaint, wantWidth,
                                                          alignment, mSpacingMult, mSpacingAdd, *boring, mIncludePad);
@@ -3558,13 +4081,18 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         .setJustificationMode(mJustificationMode)
         .setMaxLines(mMaxMode == LINES ? mMaximum : INT_MAX)
         .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
-        .setUseBoundsForWidth(mUseBoundsForWidth);
+        .setUseBoundsForWidth(mUseBoundsForWidth)
+        .setShiftDrawingOffsetForStartOverhang(mShiftDrawingOffsetForStartOverhang)
+        .setMinimumFontMetrics(getResolvedMinimumFontMetrics());
         if (shouldEllipsize) {
             builder->setEllipsize(effectiveEllipsize)
             .setEllipsizedWidth(ellipsisWidth);
         }
         result = builder->build();
     }
+    // Register the result with the owner heap (dedupe-guarded: the useSaved
+    // replaceOrMake paths hand back the already-owned cache object).
+    ownLayout(result);
     return result;
 }
 
@@ -3589,19 +4117,27 @@ bool TextView::compressText(float width) {
 }
 
 int TextView::desired(Layout*layout,bool useBoundsForWidth) {
-    int max = 0;
     const int N = layout->getLineCount();
     CharSequence* text = layout->getText();
+    /* AOSP TextView.desired (TextView.java:11158): float max over
+     * getLineMax(i) (visible-end extent — trailing whitespace/newline
+     * excluded), ONE ceil at the end. The old body cast each line width to
+     * int inside the loop (truncating 114.4 -> 114) so the second measure
+     * shrank by a pixel against the first (getDesiredWidthWithLimit path)
+     * — CTS measureConsistency's non-idempotency. */
+    float max = 0;
+    // if any line was wrapped, we can't use it.
+    // but it's ok for the last line not to have a newline
     for (int i = 0; i < N - 1; i++) {
         if (text->charAt(layout->getLineEnd(i) - 1)!= '\n') {
             return -1;
         }
     }
     for (int i = 0; i < N; i++) {
-        max = std::max(max, (int)layout->getLineWidth(i));
+        max = std::max(max, layout->getLineMax(i));
     }
     if (useBoundsForWidth) {
-        max = std::max(max, (int)layout->computeDrawingBoundingBox().width);
+        max = std::max(max, (float)layout->computeDrawingBoundingBox().width);
     }
     return (int) std::ceil(max);
 }
@@ -3627,11 +4163,12 @@ void TextView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         // Parent has told us how big to be. So be it.
         width = widthSize;
     } else {
-        if (mLayout != nullptr && mEllipsize == TextUtils::TruncateAt::NONE) {
+        if (mLayout != nullptr && mEllipsize == (TextUtils::TruncateAt)-1) {
             des = desired(mLayout,mUseBoundsForWidth);
         }
         if (des < 0) {
-            boring = BoringLayout::isBoring(mTransformed, &mTextPaint, mTextDir, mBoring);
+            boring = BoringLayout::isBoring(mTransformed, &mTextPaint, mTextDir, mUseFallbackLineSpacing,
+                          getResolvedMinimumFontMetrics(), mBoring);
             if (boring != nullptr) {
                 mBoring = boring;
             }
@@ -3660,12 +4197,13 @@ void TextView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int hintDes = -1;
             int hintWidth;
 
-            if (mHintLayout != nullptr && mEllipsize == TextUtils::TruncateAt::NONE) {
+            if (mHintLayout != nullptr && mEllipsize == (TextUtils::TruncateAt)-1) {
                 hintDes = desired(mHintLayout,mUseBoundsForWidth);
             }
 
             if (hintDes < 0) {
-                hintBoring = BoringLayout::isBoring(mHint, &mTextPaint, mTextDir, mHintBoring);
+                hintBoring = BoringLayout::isBoring(mHint, &mTextPaint, mTextDir, mUseFallbackLineSpacing,
+                            getResolvedMinimumFontMetrics(), mHintBoring);
                 if (hintBoring != nullptr) {
                     mHintBoring = hintBoring;
                 }
@@ -3725,7 +4263,7 @@ void TextView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                                    || (mLayout->getEllipsizedWidth()
                                        != width - getCompoundPaddingLeft() - getCompoundPaddingRight());
 
-        const bool widthChanged = (mHint == nullptr) && (mEllipsize == TextUtils::TruncateAt::NONE)
+        const bool widthChanged = (mHint == nullptr) && (mEllipsize == (TextUtils::TruncateAt)-1)
                                   && (want > mLayout->getWidth())
                                   && (dynamic_cast<BoringLayout*>(mLayout)
                                       || (fromexisting && des >= 0 && des <= want));
@@ -3784,6 +4322,136 @@ std::vector<Drawable*>TextView::getCompoundDrawables()const {
     return std::vector<Drawable*> {nullptr,nullptr,nullptr,nullptr};
 }
 
+void TextView::setCompoundDrawablesRelative(Drawable* start, Drawable* top, Drawable* end, Drawable* bottom) {
+    /* android-36 TextView.java:3357-3432 — the relative mirror of
+     * setCompoundDrawables. Switching to relative discards the ABSOLUTE
+     * left/right slots; mShowing[LEFT/RIGHT] may hold the ALIASED start/end
+     * resolve() installed — those instances stay owned by
+     * mDrawableStart/mDrawableEnd (the alias guard the absolute head applies,
+     * roles inverted). */
+    Drawables* dr = mDrawables;
+    if (dr != nullptr) {
+        /* mShowing[LEFT/RIGHT] under a RELATIVE setup holds the resolve()
+         * alias of start OR end — WHICH one depends on the layout
+         * direction (RTL flips them). Guard against BOTH owners before
+         * freeing; only a true absolute leftover dies here. */
+        if (dr->mShowing[Drawables::LEFT] != nullptr
+                && dr->mShowing[Drawables::LEFT] != dr->mDrawableStart
+                && dr->mShowing[Drawables::LEFT] != dr->mDrawableEnd) {
+            dr->mShowing[Drawables::LEFT]->setCallback(nullptr);
+            delete dr->mShowing[Drawables::LEFT];
+        }
+        dr->mShowing[Drawables::LEFT] = nullptr;
+        dr->mDrawableLeftInitial = nullptr;
+        if (dr->mShowing[Drawables::RIGHT] != nullptr
+                && dr->mShowing[Drawables::RIGHT] != dr->mDrawableStart
+                && dr->mShowing[Drawables::RIGHT] != dr->mDrawableEnd) {
+            dr->mShowing[Drawables::RIGHT]->setCallback(nullptr);
+            delete dr->mShowing[Drawables::RIGHT];
+        }
+        dr->mShowing[Drawables::RIGHT] = nullptr;
+        dr->mDrawableRightInitial = nullptr;
+        dr->mDrawableSizeLeft = dr->mDrawableHeightLeft = 0;
+        dr->mDrawableSizeRight = dr->mDrawableHeightRight = 0;
+    }
+    const bool drawables = (start != nullptr) || (top != nullptr)
+            || (end != nullptr) || (bottom != nullptr);
+    if (!drawables) {
+        // Clearing drawables: the absolute clear arm's shape, over the
+        // RELATIVE slots. Dedup on identity first (the CTS may install one
+        // drawable into several slots), tint preserved across the free (the
+        // AccessCompoundDrawableTint contract), aliases nulled before the
+        // structure dies.
+        if (dr != nullptr) {
+            std::set<Drawable*> ownedSlots = { dr->mDrawableStart, dr->mDrawableEnd,
+                dr->mShowing[Drawables::TOP], dr->mShowing[Drawables::BOTTOM] };
+            for (Drawable* d : ownedSlots) {
+                if (d != nullptr) d->setCallback(nullptr);
+                delete d;
+            }
+            dr->mDrawableStart = dr->mDrawableEnd = nullptr;
+            dr->mShowing[Drawables::TOP] = dr->mShowing[Drawables::BOTTOM] = nullptr;
+            dr->mDrawableSizeStart = dr->mDrawableHeightStart = 0;
+            dr->mDrawableSizeEnd = dr->mDrawableHeightEnd = 0;
+            dr->mDrawableSizeTop = dr->mDrawableWidthTop = 0;
+            dr->mDrawableSizeBottom = dr->mDrawableWidthBottom = 0;
+            dr->mDrawableError = dr->mDrawableTemp = nullptr;
+            const auto savedTintList = dr->mTintList;
+            const auto savedTintMode = dr->mTintMode;
+            const bool hadTintState = (savedTintList != nullptr)
+                    || (savedTintMode != PorterDuff::Mode::NOOP);
+            delete mDrawables;
+            mDrawables = nullptr;
+            if (hadTintState) {
+                mDrawables = dr = new Drawables(getContext());
+                dr->mTintList = savedTintList;
+                dr->mTintMode = savedTintMode;
+            }
+            dr = nullptr;
+        }
+    } else {
+        // start/end ride the attr-path helper (bounds/state/callback/
+        // ownership/resolve); top/bottom mirror the absolute arms.
+        setRelativeDrawablesIfNeeded(start, end);
+        dr = mDrawables;
+        std::vector<int> state = getDrawableState();
+        Rect compoundRect;
+        if ((dr->mShowing[Drawables::TOP] != top) && (dr->mShowing[Drawables::TOP] != nullptr)) {
+            dr->mShowing[Drawables::TOP]->setCallback(nullptr);
+            delete dr->mShowing[Drawables::TOP];
+        }
+        dr->mShowing[Drawables::TOP] = top;
+        if ((dr->mShowing[Drawables::BOTTOM] != bottom) && (dr->mShowing[Drawables::BOTTOM] != nullptr)) {
+            dr->mShowing[Drawables::BOTTOM]->setCallback(nullptr);
+            delete dr->mShowing[Drawables::BOTTOM];
+        }
+        dr->mShowing[Drawables::BOTTOM] = bottom;
+        if (top != nullptr) {
+            top->setState(state);
+            compoundRect = top->getBounds();
+            top->setCallback(this);
+            dr->mDrawableSizeTop = compoundRect.height;
+            dr->mDrawableWidthTop = compoundRect.width;
+        } else {
+            dr->mDrawableSizeTop = dr->mDrawableWidthTop = 0;
+        }
+        if (bottom != nullptr) {
+            bottom->setState(state);
+            compoundRect = bottom->getBounds();
+            bottom->setCallback(this);
+            dr->mDrawableSizeBottom = compoundRect.height;
+            dr->mDrawableWidthBottom = compoundRect.width;
+        } else {
+            dr->mDrawableSizeBottom = dr->mDrawableWidthBottom = 0;
+        }
+    }
+    resetResolvedDrawables();
+    resolveDrawables();
+    applyCompoundDrawableTint();
+    invalidate(true);
+    requestLayout();
+}
+
+void TextView::setCompoundDrawablesRelativeWithIntrinsicBounds(Drawable* start, Drawable* top, Drawable* end, Drawable* bottom) {
+    // android-36 TextView.java:3480-3500: size each drawable to its
+    // intrinsic bounds, then the plain relative set.
+    if (start)  start->setBounds(0, 0, start->getIntrinsicWidth(), start->getIntrinsicHeight());
+    if (top)    top->setBounds(0, 0, top->getIntrinsicWidth(), top->getIntrinsicHeight());
+    if (end)    end->setBounds(0, 0, end->getIntrinsicWidth(), end->getIntrinsicHeight());
+    if (bottom) bottom->setBounds(0, 0, bottom->getIntrinsicWidth(), bottom->getIntrinsicHeight());
+    setCompoundDrawablesRelative(start, top, end, bottom);
+}
+
+void TextView::setCompoundDrawablesRelativeWithIntrinsicBounds(int start, int top, int end, int bottom) {
+    // android-36 TextView.java:3504-3512: 0 means "no drawable" for that
+    // edge; resolve the rest by resource id.
+    setCompoundDrawablesRelativeWithIntrinsicBounds(
+            start  ? mContext->getDrawable(start)  : nullptr,
+            top    ? mContext->getDrawable(top)    : nullptr,
+            end    ? mContext->getDrawable(end)    : nullptr,
+            bottom ? mContext->getDrawable(bottom) : nullptr);
+}
+
 void TextView::setCompoundDrawables(Drawable* left,Drawable* top,Drawable* right,Drawable*bottom) {
     // We're switching to absolute, discard relative.
     Drawables*dr = mDrawables;
@@ -3809,20 +4477,48 @@ void TextView::setCompoundDrawables(Drawable* left,Drawable* top,Drawable* right
         // Clearing drawables...  can we free the data structure?
         if (dr != nullptr) {
             // We need to retain the last set padding, so just clear
-            // out all of the fields in the existing structure.
+            // out all of the fields in the existing structure. Dedup on
+            // pointer identity first: the CTS legally installs ONE drawable
+            // into several slots (Java GC handles it) - a per-slot delete
+            // would multiply-free (reviewer 56, TextView first-review).
+            std::set<Drawable*> ownedSlots = { dr->mShowing[0], dr->mShowing[1],
+                dr->mShowing[2], dr->mShowing[3] };
+            for (Drawable* d : ownedSlots) {
+                if (d != nullptr) d->setCallback(nullptr);
+                delete d;
+            }
             for (int i = 3/*dr->mShowing.length - 1*/; i >= 0; i--) {
-                if (dr->mShowing[i] != nullptr) {
-                    dr->mShowing[i]->setCallback(nullptr);
-                    delete dr->mShowing[i];
-                }
                 dr->mShowing[i] = nullptr;
             }
             dr->mDrawableSizeLeft  = dr->mDrawableHeightLeft  = 0;
             dr->mDrawableSizeRight = dr->mDrawableHeightRight = 0;
             dr->mDrawableSizeTop   = dr->mDrawableWidthTop    = 0;
             dr->mDrawableSizeBottom= dr->mDrawableWidthBottom = 0;
+            // resolveWithLayoutDirection/applyErrorDrawableIfNeeded alias the
+            // start/end/error/temp/initial slots onto the SAME instances the
+            // loop above just deleted - null them all or ~Drawables' dedup
+            // set re-deletes the dangling pointers (double free).
+            dr->mDrawableError = dr->mDrawableTemp = nullptr;
+            dr->mDrawableLeftInitial = dr->mDrawableRightInitial = nullptr;
+            /* AOSP keeps the compound-drawable TINT across a full clear (the
+             * tint state outlives the drawable slots; the CTS
+             * AccessCompoundDrawableTint asserts exactly that). The port
+             * stores tint inside Drawables, so carry it over the delete. */
+            const auto savedTintList = dr->mTintList;
+            const auto savedTintMode = dr->mTintMode;
+            const bool hadTintState = (savedTintList != nullptr)
+                    || (savedTintMode != PorterDuff::Mode::NOOP);
             delete mDrawables;
             mDrawables = nullptr;
+            if (hadTintState) {
+                mDrawables = dr = new Drawables(getContext());
+                dr->mTintList = savedTintList;
+                dr->mTintMode = savedTintMode;
+            }
+            // The tail below ("save initial left/right") still writes through
+            // dr — null it or those two assignments land on the freed block
+            // (valgrind: two Invalid writes, offsets 64/72; reviewer 56 Fix1).
+            dr = nullptr;
         }
     } else {
         if (dr == nullptr)  mDrawables = dr = new Drawables(getContext());
@@ -3943,15 +4639,15 @@ const TextDirectionHeuristic*TextView::getTextDirectionHeuristic()const {
         return TextDirectionHeuristics::LTR;
     }
 
-    /*if (mEditor != nullptr && (mEditor->mInputType & InputType::TYPE_MASK_CLASS)  == InputType::TYPE_CLASS_PHONE) {
+    if (mEditor != nullptr && (mEditor->mInputType & InputType::TYPE_MASK_CLASS) == InputType::TYPE_CLASS_PHONE) {
         // Phone numbers must be in the direction of the locale's digits. Most locales have LTR
         // digits, but some locales, such as those written in the Adlam or N'Ko scripts, have
         // RTL digits.
-        final DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(getTextLocale());
-         String zero = symbols.getDigitStrings()[0];
+        const DecimalFormatSymbols symbols = DecimalFormatSymbols::getInstance(getTextLocale());
+        const std::u16string zero = TextUtils::utf8_utf16(symbols.getZeroDigitString());
         // In case the zero digit is multi-codepoint, just use the first codepoint to determine
         // direction.
-        const int firstCodepoint = zero.codePointAt(0);
+        const int firstCodepoint = zero.empty() ? 0 : Character::codePointAt(zero.c_str(), 0);
         const uint8_t digitDirection = Character::getDirectionality(firstCodepoint);
         if (digitDirection == Character::DIRECTIONALITY_RIGHT_TO_LEFT
                 || digitDirection == Character::DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) {
@@ -3959,7 +4655,7 @@ const TextDirectionHeuristic*TextView::getTextDirectionHeuristic()const {
         } else {
             return TextDirectionHeuristics::LTR;
         }
-    }*/
+    }
 
     // Always need to resolve layout direction first
     const bool defaultIsRtl = (getLayoutDirection() == View::LAYOUT_DIRECTION_RTL);
@@ -4150,9 +4846,9 @@ bool TextView::isDirectionalNavigationKey(int keyCode) const {
 //  - the movement path calls MovementMethod::onKeyDown directly.
 // Branches whose Android deps are not yet ported to CDROID (mInputContentType /
 // onEditorActionListener, getTextActionMode()/stopTextActionMode(),
-// onTextContextMenuItem(ID_*), shouldAdvanceFocusOnEnter(), canCut/Copy/Paste(),
-// InputDevice.SOURCE_KEYBOARD) are intentionally omitted, mirroring the gaps
-// already marked elsewhere in this file.
+// onTextContextMenuItem(ID_*), shouldAdvanceFocusOnEnter(), canCut/Copy/Paste())
+// are intentionally omitted, mirroring the gaps already marked elsewhere in
+// this file.
 int TextView::doKeyDown(int keyCode, KeyEvent& event, KeyEvent* otherEvent) {
     if (!isEnabled()) {
         return KEY_EVENT_NOT_HANDLED;
@@ -4236,6 +4932,38 @@ int TextView::doKeyDown(int keyCode, KeyEvent& event, KeyEvent* otherEvent) {
             }
         }
         break;
+
+    /* android-36 TextView.java:9814-9846: the dedicated cut/copy/paste keys and
+       the Insert/Delete chords. AOSP requires the exact modifier set — a chord
+       that carries extra modifiers must fall through (super) instead of acting,
+       which is what the CTS "Shift+copy doesn't copy" arms assert. */
+    case KeyEvent::KEYCODE_CUT:
+        if (event.hasNoModifiers() && canCut()) {
+            if (onTextContextMenuItem(ID_CUT)) return KEY_EVENT_HANDLED;
+        }
+        break;
+    case KeyEvent::KEYCODE_COPY:
+        if (event.hasNoModifiers() && canCopy()) {
+            if (onTextContextMenuItem(ID_COPY)) return KEY_EVENT_HANDLED;
+        }
+        break;
+    case KeyEvent::KEYCODE_PASTE:
+        if (event.hasNoModifiers() && canPaste()) {
+            if (onTextContextMenuItem(ID_PASTE)) return KEY_EVENT_HANDLED;
+        }
+        break;
+    case KeyEvent::KEYCODE_FORWARD_DEL:
+        if (event.hasModifiers(KeyEvent::META_SHIFT_ON) && canCut()) {
+            if (onTextContextMenuItem(ID_CUT)) return KEY_EVENT_HANDLED;
+        }
+        break;
+    case KeyEvent::KEYCODE_INSERT:
+        if (event.hasModifiers(KeyEvent::META_CTRL_ON) && canCopy()) {
+            if (onTextContextMenuItem(ID_COPY)) return KEY_EVENT_HANDLED;
+        } else if (event.hasModifiers(KeyEvent::META_SHIFT_ON) && canPaste()) {
+            if (onTextContextMenuItem(ID_PASTE)) return KEY_EVENT_HANDLED;
+        }
+        break;
     }
 
     // --- key listener (CDROID: Editor::onKeyDown stands in for mKeyListener) ---
@@ -4249,7 +4977,7 @@ int TextView::doKeyDown(int keyCode, KeyEvent& event, KeyEvent* otherEvent) {
             beginBatchEdit();
             const bool handled = mEditor->onKeyDown(keyCode, event);
             endBatchEdit();
-            // hideErrorIfUnchanged(); -- not ported
+            hideErrorIfUnchanged();   // AOSP TextView.java:9884
             if (handled) return KEY_DOWN_HANDLED_BY_KEY_LISTENER;
         }
     }
@@ -4275,8 +5003,12 @@ int TextView::doKeyDown(int keyCode, KeyEvent& event, KeyEvent* otherEvent) {
             }
         }
         // Consume arrows from keyboard devices to prevent focus leaving the editor.
-        // (Android gates this on InputDevice.SOURCE_KEYBOARD + isDirectionalNavigationKey;
-        //  CDROID's InputEvent has no device-class source, so this is skipped.)
+        // DPAD/JOY devices (Gamepads, TV remotes) often lack a TAB key so allow those
+        // to move focus with arrows. (TextView.java:9913-9918.)
+        if (event.getSource() == InputDevice::SOURCE_KEYBOARD
+                && isDirectionalNavigationKey(keyCode)) {
+            return KEY_EVENT_HANDLED;
+        }
     }
 
     return mPreventDefaultMovement && !KeyEvent::isModifierKey(keyCode)
@@ -4321,14 +5053,14 @@ bool TextView::onTouchEvent(MotionEvent& event) {
      * whatever the menu action was trying to affect. If the long press should have triggered an
      * insertion action mode, we can now actually show it.
      */
-    /*if (mEditor != nullptr && mEditor->mDiscardNextActionUp && action == MotionEvent::ACTION_UP) {
+    if (mEditor != nullptr && mEditor->mDiscardNextActionUp && action == MotionEvent::ACTION_UP) {
         mEditor->mDiscardNextActionUp = false;
         if (mEditor->mIsInsertionActionModeStartPending) {
             mEditor->startInsertionActionMode();
             mEditor->mIsInsertionActionModeStartPending = false;
         }
         return superResult;
-    }*/
+    }
 
     const bool touchIsFinished = (action == MotionEvent::ACTION_UP) && isFocused()
                                  && (mEditor == nullptr || !mEditor->ignoreActionUpEvent());
@@ -4352,12 +5084,18 @@ bool TextView::onTouchEvent(MotionEvent& event) {
         }
 
         if (touchIsFinished && isFocusable() && isEnabled() && mEditor != nullptr) {
-            // The IME is shown on focus gain (onFocusChanged), NOT on every touch-up.
-            // Repeatedly tapping the same already-focused editor — e.g. after
-            // dismissing the keyboard — is just cursor positioning and must not pop
-            // the keyboard again. Keep viewClicked so the IMM still tracks the target.
+            // AOSP TextView.onTouchEvent (TextView.java:13279-13292): a finished
+            // tap on a focused editable (re)opens the IME — THE no-focus-switch
+            // reopen path: hiding the keyboard never unbinds the served view,
+            // so tapping the field again after dismissing brings it back.
+            // mShowSoftInputOnFocus is the per-view veto. While the keyboard is
+            // already up the show is a no-op (showSoftInput short-circuits) and
+            // the tap stays pure caret positioning (onTouchUpEvent).
             InputMethodManager* imm = InputMethodManager::peekInstance();
             viewClicked(imm);
+            if (isTextEditable() && mEditor->mShowSoftInputOnFocus && imm != nullptr) {
+                imm->showSoftInput(this, 0);
+            }
             mEditor->onTouchUpEvent(event);
             handled = true;
         }
@@ -4382,7 +5120,25 @@ void TextView::resetResolvedDrawables() {
     mLastLayoutDirection = -1;
 }
 
-void TextView::setTypeface(Typeface* tf) {
+void TextView::setTypeface(sp<Typeface> tf) {
+    // android-36 TextView.java:4831-4852 — keep the caller's face as the
+    // pre-adjustment original, then apply the configuration bold-text
+    // adjustment on top (clamped to [FONT_WEIGHT_MIN, FONT_WEIGHT_MAX]).
+    mOriginalTypeface = tf;
+    if (mFontWeightAdjustment != 0
+            && mFontWeightAdjustment != Configuration::FONT_WEIGHT_ADJUSTMENT_UNDEFINED) {
+        if (tf == nullptr) {
+            // fixNullTypefaceBolding flag on: a null face bolds outright.
+            tf = Typeface::DEFAULT_BOLD;
+        } else {
+            const int newWeight = std::min(
+                    std::max(tf->getWeight() + mFontWeightAdjustment,
+                             (int)FontStyle::FONT_WEIGHT_MIN),
+                    (int)FontStyle::FONT_WEIGHT_MAX);
+            const bool italic = (tf->getStyle() & Typeface::ITALIC) != 0;
+            tf = Typeface::create(tf.get(), newWeight, italic);
+        }
+    }
     if(mTextPaint.getTypeface()!=tf) {
         mTextPaint.setTypeface(tf);
         if (mLayout != nullptr) {
@@ -4393,13 +5149,77 @@ void TextView::setTypeface(Typeface* tf) {
     }
 }
 
-Typeface*TextView::getTypeface()const {
-    return mTextPaint.getTypeface();
+sp<Typeface> TextView::getTypeface()const {
+    // android-36 TextView.java:4872-4874 — the caller's face, pre-adjustment.
+    return mOriginalTypeface;
 }
 
 int TextView::getTypefaceStyle() const {
-    Typeface* typeface = mTextPaint.getTypeface();
+    sp<Typeface> typeface = mTextPaint.getTypeface();
     return typeface != nullptr ? typeface->getStyle() : Typeface::NORMAL;
+}
+
+bool TextView::setFontVariationSettings(const std::string& fontVariationSettings) {
+    /* android-36 TextView.java:5538-5586 (the typefaceRedesignReadonly
+     * fontWeightAdjustment branch stays unported — no flag surface): hand
+     * the string to the TextPaint (its early-true on unchanged covers the
+     * AOSP existingSettings shortcut), and when the change is effective
+     * rebuild the layouts — new axes mean new metrics. */
+    const bool effective = mTextPaint.setFontVariationSettings(fontVariationSettings);
+    if (effective && mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
+    return effective;
+}
+
+std::string TextView::getFontVariationSettings()const {
+    return mTextPaint.getFontVariationSettings();
+}
+
+void TextView::setCustomSelectionActionModeCallback(const ActionMode::Callback& actionModeCallback) {
+    createEditorIfNeeded();
+    mEditor->mCustomSelectionActionModeCallback = actionModeCallback;
+}
+
+ActionMode::Callback TextView::getCustomSelectionActionModeCallback() const {
+    return mEditor != nullptr ? mEditor->mCustomSelectionActionModeCallback
+                              : ActionMode::Callback();
+}
+
+void TextView::setCustomInsertionActionModeCallback(const ActionMode::Callback& actionModeCallback) {
+    createEditorIfNeeded();
+    mEditor->mCustomInsertionActionModeCallback = actionModeCallback;
+}
+
+ActionMode::Callback TextView::getCustomInsertionActionModeCallback() const {
+    return mEditor != nullptr ? mEditor->mCustomInsertionActionModeCallback
+                              : ActionMode::Callback();
+}
+
+std::shared_ptr<ColorStateList> TextView::getTextColors(Context* context, TypedArray* attrs) {
+    /* android-36 TextView.java:13563-13590: preserve the pre-removal NPE on
+     * null attrs (the house invalid_argument translation), then resolve
+     * against a FRESH TextView filter array — the passed one is deliberately
+     * unused ("not safe to use this method from apps") — falling back to the
+     * textAppearance style's textColor. The shared_ptr return is the port's
+     * GC translation (AOSP hands the reference out). */
+    if (attrs == nullptr) {
+        throw std::invalid_argument("TextView.getTextColors: null attrs (AOSP NPE)");
+    }
+    TypedArrayPtr a = context->obtainStyledAttributes(R::styleable::TextView);
+    std::shared_ptr<ColorStateList> colors =
+            a->getColorStateList(R::styleable::TextView_textColor);
+    if (colors == nullptr) {
+        const int ap = (int) a->getResourceId(R::styleable::TextView_textAppearance, 0);
+        if (ap != 0) {
+            TypedArrayPtr appearance = context->obtainStyledAttributes(
+                    ap, R::styleable::TextAppearance);
+            colors = appearance->getColorStateList(R::styleable::TextAppearance_textColor);
+        }
+    }
+    return colors;
 }
 
 void TextView::drawableStateChanged() {
@@ -4646,6 +5466,13 @@ void TextView::updateTextColors() {
             mTextPaint.linkColor = color;
             inval = true;
         }
+    } else if (mTextPaint.linkColor != mCurTextColor) {
+        /* AOSP: a null link color list falls back to the TEXT color (the
+         * CTS AccessLinkTextColor null arm asserts priorTextColor); the
+         * resolved CURRENT text color (theme-aware), not the paint's raw
+         * default. */
+        mTextPaint.linkColor = mCurTextColor;
+        inval = true;
     }
     if (mHintTextColor!=nullptr) {
         color = mHintTextColor->getColorForState(drawableState,0);
@@ -4664,7 +5491,15 @@ void TextView::updateTextColors() {
 }
 
 void TextView::setIncludeFontPadding(bool includepad) {
-    mIncludePad = includepad;
+    /* AOSP TextView.java setIncludeFontPadding: the flag changes font-metric
+     * padding - null the layout and ask for a new measure pass (the old
+     * setter only stored the flag, so the height never moved). */
+    if (mIncludePad != includepad) {
+        mIncludePad = includepad;
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
 }
 
 bool TextView::getIncludeFontPadding()const {
@@ -4723,13 +5558,33 @@ void TextView::applySingleLine(bool singleLine, bool applyTransformation, bool c
         newFilters.push_back(mSingleLineLengthFilter);
         setFilters(newFilters);
 
-        // Since filter doesn't apply to existing text, trigger filter by setting text.
-        // CDROID: setText() does not yet run InputFilters (the filter loop inside
-        // setText is still #if 0), so this only re-runs the setText pipeline for now;
-        // it will re-filter existing text once that loop is ported. setText(mText,...)
-        // is safe — TextView::setText's isKept guard skips freeing an incoming `text`
-        // that aliases mText.
-        setText(mText, mBufferType);
+        /* AOSP applySingleLine: "Since filter doesn't apply to existing
+         * text, trigger filter by setting text" - on AOSP the re-set rides
+         * the framework's own filter application. The port's programmatic
+         * setText is deliberately filter-free (AOSP filters fire on user
+         * edits), so THIS call site filters explicitly, one-shot, over the
+         * live text: build the truncated copy through the new filter chain
+         * and adopt it via the kept-guarded setText. */
+        CharSequence* text = mText;
+        SpannedString emptySpanned(u"");
+        bool changed = false;
+        for (InputFilter* filter : newFilters) {
+            CharSequence* out = filter->filter(text, 0, text->length(),
+                    &emptySpanned, 0, 0);
+            if (out != nullptr && out != text) {
+                /* owned replacement (LengthFilter news a String); the old
+                 * intermediate is superseded - free non-mText intermediates. */
+                CharSequence* superseded = (text != mText) ? text : nullptr;
+                text = out;
+                delete superseded;
+                changed = true;
+            }
+        }
+        if (changed) {
+            setText(text, mBufferType);   /* takes ownership of `text` */
+        } else if (text != mText) {
+            delete text;   /* an all-keep filter chain: drop the untouched copy */
+        }
     } else {
         if (changeMaxLines) {
             setMaxLines(INT_MAX);
@@ -4982,7 +5837,11 @@ void TextView::setCompoundDrawablePadding(int pad) {
             mDrawables = new Drawables(getContext());
         mDrawables->mDrawablePadding = pad;
     }
+    // android-36 tail: invalidate(); requestLayout(); — without the layout
+    // pass autoSizeText never re-runs, so a padding change never resized
+    // auto-sized text (CTS AutoSizeCallers_setCompoundDrawablePadding).
     invalidate(true);
+    requestLayout();
 }
 
 int TextView::getCompoundDrawablePadding()const {
@@ -5371,20 +6230,37 @@ void TextView::setInputType(int inputType) {
         }
         input = TextKeyListener::getInstance(autoText, cap);
     } else if (cls == EditorInfo::TYPE_CLASS_NUMBER) {
+        const Locale customLocale = getCustomLocaleForKeyListenerOrNull();
+        const Locale* locale = (customLocale == Locale()) ? nullptr : &customLocale;
         input = DigitsKeyListener::getInstance(
+                    locale,
                     (inputType & EditorInfo::TYPE_NUMBER_FLAG_SIGNED) != 0,
                     (inputType & EditorInfo::TYPE_NUMBER_FLAG_DECIMAL) != 0);
+        if (locale != nullptr) {
+            // AOSP TextView.java:7967-7981: override type, if necessary for i18n.
+            int newType = input->getInputType();
+            const int newClass = newType & EditorInfo::TYPE_MASK_CLASS;
+            if (newClass != EditorInfo::TYPE_CLASS_NUMBER) {
+                // The class is different from the original class. So we need to override
+                // 'inputType'. But we want to keep the password flag if it's there.
+                if ((inputType & EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD) != 0) {
+                    newType |= EditorInfo::TYPE_TEXT_VARIATION_PASSWORD;
+                }
+                inputType = newType;
+            }
+        }
     } else if (cls == EditorInfo::TYPE_CLASS_DATETIME) {
-        //final Locale locale = getCustomLocaleForKeyListenerOrNull();
+        const Locale customLocale = getCustomLocaleForKeyListenerOrNull();
+        const Locale* locale = (customLocale == Locale()) ? nullptr : &customLocale;
         switch (inputType & EditorInfo::TYPE_MASK_VARIATION) {
         case EditorInfo::TYPE_DATETIME_VARIATION_DATE:
-            input = DateKeyListener::getInstance(/*locale*/);
+            input = DateKeyListener::getInstance(locale);
             break;
         case EditorInfo::TYPE_DATETIME_VARIATION_TIME:
-            input = TimeKeyListener::getInstance(/*locale*/);
+            input = TimeKeyListener::getInstance(locale);
             break;
         default:
-            input = DateTimeKeyListener::getInstance(/*locale*/);
+            input = DateTimeKeyListener::getInstance(locale);
             break;
         }
         if (1/*mUseInternationalizedInput*/) {
@@ -5399,7 +6275,14 @@ void TextView::setInputType(int inputType) {
         input = TextKeyListener::getInstance();
     }
     setKeyListener(input);
-    mEditor->mInputType = inputType;   // setRawInputType
+    // AOSP setInputType(type, direct) (TextView.java:8005): the swap came
+    // from the input type, not from an explicit setKeyListener — the listener
+    // is still locale-swappable.
+    mListenerChanged = false;
+    // AOSP setRawInputType seam: writes only mInputType — when the real
+    // setRawInputType(int) is ported it must also ONLY write this field (no
+    // listener rebuild, no mListenerChanged latch reset).
+    mEditor->mInputType = inputType;
 
     const bool isPassword = isPasswordInputType(inputType);
     const bool isVisiblePassword = isVisiblePasswordInputType(inputType);
@@ -5416,9 +6299,11 @@ void TextView::setInputType(int inputType) {
 
     const bool singleLine = !isMultilineInputType(inputType);
     if (mSingleLine != singleLine) {
-        // Android: applySingleLine(singleLine, !isPassword, true, true). CDROID's
-        // overload is 3-arg (no maxLinesSpecified).
-        applySingleLine(singleLine, !isPassword, true,false);
+        // android-36 TextView.java:7827: changeMaxLength is TRUE — the
+        // single-line LengthFilter (5000 cap) must install/retire on the
+        // type change (the old false left programmatic single-line text
+        // unclamped).
+        applySingleLine(singleLine, !isPassword, true, true);
     }
 
     if (!isSuggestionsEnabled()) {
@@ -5448,12 +6333,216 @@ void TextView::setInputType(int inputType) {
     }
 }
 
+void TextView::setRawInputType(int inputType) {
+    if (inputType == EditorInfo::TYPE_NULL && mEditor == nullptr) return;
+    createEditorIfNeeded();
+    mEditor->mInputType = inputType;
+}
+
 int TextView::getInputType()const {
     return mEditor ? mEditor->mInputType : EditorInfo::TYPE_NULL;
 }
 
-void TextView::onEditorAction(int actionCode) {
-    // AOSP TextView.onEditorAction(actionCode): listener first, then the
+// android-36 TextView.java:3944-3952 / :3965-3970 — the @NonNull contract is
+// a Preconditions NPE and the resId face an IAE on 0; the port's faces throw
+// std::invalid_argument. Stored drawables are owned (compound-drawables
+// convention: clear callback, delete the replaced one). The editor reload
+// (mEditor.loadHandleDrawables) rides the unported render side.
+/* android-36 TextView.java:3983-3986 (and the Left/:4031, Right/:4085
+ * twins) — the @Nullable getters materialize lazily from the stored res id;
+ * the ctor's attr read parked the theme defaults there. */
+Drawable* TextView::getTextSelectHandle() const {
+    if (mTextSelectHandle == nullptr && mTextSelectHandleRes != 0) {
+        mTextSelectHandle = mContext->getDrawable(mTextSelectHandleRes);
+    }
+    return mTextSelectHandle;
+}
+
+Drawable* TextView::getTextSelectHandleLeft() const {
+    if (mTextSelectHandleLeft == nullptr && mTextSelectHandleLeftRes != 0) {
+        mTextSelectHandleLeft = mContext->getDrawable(mTextSelectHandleLeftRes);
+    }
+    return mTextSelectHandleLeft;
+}
+
+Drawable* TextView::getTextSelectHandleRight() const {
+    if (mTextSelectHandleRight == nullptr && mTextSelectHandleRightRes != 0) {
+        mTextSelectHandleRight = mContext->getDrawable(mTextSelectHandleRightRes);
+    }
+    return mTextSelectHandleRight;
+}
+
+void TextView::setTextSelectHandle(Drawable* textSelectHandle) {
+    if (textSelectHandle == nullptr) {
+        throw std::invalid_argument("The text select handle should not be null.");
+    }
+    if (mTextSelectHandle != nullptr) {
+        mTextSelectHandle->setCallback(nullptr);
+        delete mTextSelectHandle;
+    }
+    mTextSelectHandle = textSelectHandle;
+    mTextSelectHandleRes = 0;
+}
+
+void TextView::setTextSelectHandle(int textSelectHandleRes) {
+    if (textSelectHandleRes == 0) {
+        throw std::invalid_argument(
+                "The text select handle should be a valid drawable resource id.");
+    }
+    setTextSelectHandle(mContext->getDrawable(textSelectHandleRes));
+}
+
+void TextView::setTextSelectHandleLeft(Drawable* textSelectHandleLeft) {
+    if (textSelectHandleLeft == nullptr) {
+        throw std::invalid_argument("The left text select handle should not be null.");
+    }
+    if (mTextSelectHandleLeft != nullptr) {
+        mTextSelectHandleLeft->setCallback(nullptr);
+        delete mTextSelectHandleLeft;
+    }
+    mTextSelectHandleLeft = textSelectHandleLeft;
+    mTextSelectHandleLeftRes = 0;
+}
+
+void TextView::setTextSelectHandleLeft(int textSelectHandleLeftRes) {
+    if (textSelectHandleLeftRes == 0) {
+        throw std::invalid_argument(
+                "The text select left handle should be a valid drawable resource id.");
+    }
+    setTextSelectHandleLeft(mContext->getDrawable(textSelectHandleLeftRes));
+}
+
+void TextView::setTextSelectHandleRight(Drawable* textSelectHandleRight) {
+    if (textSelectHandleRight == nullptr) {
+        throw std::invalid_argument("The right text select handle should not be null.");
+    }
+    if (mTextSelectHandleRight != nullptr) {
+        mTextSelectHandleRight->setCallback(nullptr);
+        delete mTextSelectHandleRight;
+    }
+    mTextSelectHandleRight = textSelectHandleRight;
+    mTextSelectHandleRightRes = 0;
+}
+
+void TextView::setTextSelectHandleRight(int textSelectHandleRightRes) {
+    if (textSelectHandleRightRes == 0) {
+        throw std::invalid_argument(
+                "The text select right handle should be a valid drawable resource id.");
+    }
+    setTextSelectHandleRight(mContext->getDrawable(textSelectHandleRightRes));
+}
+
+PointerIcon* TextView::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
+    // android-36 TextView.java:9576-9593.
+    if (event.isFromSource(InputDevice::SOURCE_MOUSE)) {
+        if (mSpannable != nullptr && mLinksClickable) {
+            const float x = event.getX(pointerIndex);
+            const float y = event.getY(pointerIndex);
+            const int offset = getOffsetForPosition(x, y);
+            auto clickables = mSpannable->getSpans(offset, offset,
+                    make_span_filter<ClickableSpan>());
+            if (!clickables.empty()) {
+                return PointerIcon::getSystemIcon(mContext, PointerIcon::TYPE_HAND);
+            }
+        }
+        if (isTextSelectable() || isTextEditable()) {
+            return PointerIcon::getSystemIcon(mContext, PointerIcon::TYPE_TEXT);
+        }
+    }
+    return View::onResolvePointerIcon(event, pointerIndex);
+}
+
+void TextView::setInputExtras(int xmlResId) {
+    // android-36 TextView.java:8414-8422 — parse the <input-extras> XML into
+    // a fresh bundle. AOSP hands getXml's null parser straight to
+    // parseBundleExtras and NPEs; the port throws instead.
+    createEditorIfNeeded();
+    auto parser = getContext()->getResources().getXml(xmlResId);
+    if (parser == nullptr) {
+        throw std::invalid_argument("invalid input extras xml resource");
+    }
+    mEditor->createInputContentTypeIfNeeded();
+    delete mEditor->mInputContentType->extras;   // AOSP GCs the replaced bundle
+    mEditor->mInputContentType->extras = new Bundle();
+    getContext()->getResources().parseBundleExtras(*parser,
+            *mEditor->mInputContentType->extras);
+}
+
+Bundle* TextView::getInputExtras(bool create) {
+    // android-36 TextView.java:8431-8445.
+    if (mEditor == nullptr && !create) return nullptr;
+    createEditorIfNeeded();
+    if (mEditor->mInputContentType == nullptr) {
+        if (!create) return nullptr;
+        mEditor->createInputContentTypeIfNeeded();
+    }
+    if (mEditor->mInputContentType->extras == nullptr) {
+        if (!create) return nullptr;
+        mEditor->mInputContentType->extras = new Bundle();
+    }
+    return mEditor->mInputContentType->extras;
+}
+
+void TextView::setOnEditorActionListener(const OnEditorActionListener& l) {
+    // android-36 TextView.java:8288-8291.
+    createEditorIfNeeded();
+    mEditor->createInputContentTypeIfNeeded();
+    mEditor->mInputContentType->onEditorActionListener = l;
+}
+
+void TextView::setImeActionLabel(CharSequence* label, int actionId) {
+    // android-36 TextView.java:8153-8159 — the label is borrowed (AOSP
+    // aliases the caller's reference).
+    createEditorIfNeeded();
+    mEditor->createInputContentTypeIfNeeded();
+    mEditor->mInputContentType->imeActionLabel = label;
+    mEditor->mInputContentType->imeActionId = actionId;
+}
+
+CharSequence* TextView::getImeActionLabel() const {
+    if (mEditor == nullptr) return nullptr;
+    return mEditor->mInputContentType ? mEditor->mInputContentType->imeActionLabel : nullptr;
+}
+
+int TextView::getImeActionId() const {
+    if (mEditor == nullptr || mEditor->mInputContentType == nullptr) return 0;
+    return mEditor->mInputContentType->imeActionId;
+}
+
+void TextView::setPrivateImeOptions(const std::string& type) {
+    // android-36 TextView.java:8306-8309 — null clears (empty string here).
+    createEditorIfNeeded();
+    mEditor->createInputContentTypeIfNeeded();
+    mEditor->mInputContentType->privateImeOptions = type;
+}
+
+std::string TextView::getPrivateImeOptions() const {
+    if (mEditor == nullptr || mEditor->mInputContentType == nullptr) return std::string();
+    return mEditor->mInputContentType->privateImeOptions;
+}
+
+std::vector<URLSpan*> TextView::getUrls() const {
+    // android-36 TextView.java:5837-5840 — all URLSpans over the text; a
+    // plain (non-Spanned) buffer has none.
+    std::vector<URLSpan*> urls;
+    if (mText == nullptr) return urls;
+    Spanned* spanned = dynamic_cast<Spanned*>(mText);
+    if (spanned == nullptr) return urls;
+    for (const ParcelableSpan* s : spanned->getSpans(0, (int) mText->length(),
+            make_span_filter<URLSpan>())) {
+        // AOSP hands back the stored spans; the span object itself is not
+        // const (getSpans' const is container-side).
+        urls.push_back(const_cast<URLSpan*>(dynamic_cast<const URLSpan*>(s)));
+    }
+    return urls;
+}
+
+MovementMethod* TextView::getDefaultMovementMethod() const {
+    // android-36 TextView.java:9140-9142 — the base has none.
+    return nullptr;
+}
+
+void TextView::onEditorAction(int actionCode) {    // AOSP TextView.onEditorAction(actionCode): listener first, then the
     // default NEXT/PREVIOUS/DONE handling, else an ENTER key pair flagged
     // EDITOR_ACTION dispatched from the IME (the insert/advance logic lives in
     // onKeyUp). Event times are zero -- no handler consults them.
@@ -5515,18 +6604,151 @@ void TextView::setImeOptions(int imeOptions) {
 }
 
 // Android TextView.setImeHintLocales / getImeHintLocales (TextView.java:8460/8477).
-// AOSP additionally swaps the KeyListener's locale when mUseInternationalizedInput
-// (changeListenerLocaleTo) — the KeyListener locale machinery is not ported.
 void TextView::setImeHintLocales(const LocaleList& hintLocales) {
     createEditorIfNeeded();
     mEditor->createInputContentTypeIfNeeded();
     mEditor->mInputContentType->imeHintLocales = hintLocales;
+    // AOSP (TextView.java:8465): also swap the KeyListener's locale when
+    // input is internationalized (always on here — CDROID has a single,
+    // current API level).
+    if (hintLocales.isEmpty()) {
+        changeListenerLocaleTo(nullptr);
+    } else {
+        const Locale first = mEditor->mInputContentType->imeHintLocales.get(0);
+        changeListenerLocaleTo(&first);
+    }
 }
 
 LocaleList TextView::getImeHintLocales() const {
     if (mEditor == nullptr) return LocaleList::getEmptyLocaleList();
     if (mEditor->mInputContentType == nullptr) return LocaleList::getEmptyLocaleList();
     return mEditor->mInputContentType->imeHintLocales;
+}
+
+// AOSP TextView.changeListenerLocaleTo (TextView.java:4577).
+void TextView::changeListenerLocaleTo(const Locale* locale) {
+    if (mListenerChanged) {
+        // If a listener has been explicitly set, don't change it. We may break something.
+        return;
+    }
+    // The following null check is not absolutely necessary since all calling points of
+    // changeListenerLocaleTo() guarantee a non-null mEditor at the moment. But this is left
+    // here in case others would want to call this method in the future.
+    if (mEditor != nullptr) {
+        KeyListener* listener = mEditor->mKeyListener;
+        if (dynamic_cast<DigitsKeyListener*>(listener) != nullptr) {
+            listener = DigitsKeyListener::getInstance(locale, dynamic_cast<DigitsKeyListener*>(listener));
+        } else if (dynamic_cast<DateKeyListener*>(listener) != nullptr) {
+            listener = DateKeyListener::getInstance(locale);
+        } else if (dynamic_cast<TimeKeyListener*>(listener) != nullptr) {
+            listener = TimeKeyListener::getInstance(locale);
+        } else if (dynamic_cast<DateTimeKeyListener*>(listener) != nullptr) {
+            listener = DateTimeKeyListener::getInstance(locale);
+        } else {
+            return;
+        }
+        const bool wasPasswordType = isPasswordInputType(mEditor->mInputType);
+        setKeyListenerOnly(listener);
+        setInputTypeFromEditor();
+        if (wasPasswordType) {
+            const int newInputClass = mEditor->mInputType & EditorInfo::TYPE_MASK_CLASS;
+            if (newInputClass == EditorInfo::TYPE_CLASS_TEXT) {
+                mEditor->mInputType |= EditorInfo::TYPE_TEXT_VARIATION_PASSWORD;
+            } else if (newInputClass == EditorInfo::TYPE_CLASS_NUMBER) {
+                mEditor->mInputType |= EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD;
+            }
+        }
+    }
+}
+
+// AOSP TextView.getCustomLocaleForKeyListenerOrNull (TextView.java:7933).
+Locale TextView::getCustomLocaleForKeyListenerOrNull() {
+    // AOSP gates on mUseInternationalizedInput (targetSdk >= O); CDROID has a
+    // single current API level, so the gate is always on (as setInputType does).
+    const LocaleList locales = getImeHintLocales();
+    if (locales.isEmpty()) {
+        // If the application does not explicitly specify IME hint locale, also stick to the
+        // previous behavior. (Java null → the empty Locale.)
+        return Locale();
+    }
+    return mEditor->mInputContentType->imeHintLocales.get(0);
+}
+
+// AOSP TextView.getTextServicesLocale(boolean) (TextView.java:13690).
+Locale TextView::getTextServicesLocale(bool allowNullLocale) {
+    // Start fetching the text services locale asynchronously.
+    updateTextServicesLocaleAsync();
+    // If !allowNullLocale and there is no cached text services locale, just return the default
+    // locale.
+    if (!mHasSpellCheckerLocale && !allowNullLocale) {
+        return Locale::getDefault();
+    }
+    return mSpellCheckerLocaleCache;
+}
+
+// AOSP TextView.getTextServicesLocale() (TextView.java:13819).
+Locale TextView::getTextServicesLocale() {
+    return getTextServicesLocale(false /* allowNullLocale */);
+}
+
+// AOSP TextView.getSpellCheckerLocale() (TextView.java:13858).
+Locale TextView::getSpellCheckerLocale() {
+    return getTextServicesLocale(true /* allowNullLocale */);
+}
+
+// AOSP updateTextServicesLocaleAsync (TextView.java:13875) posts to
+// AsyncTask's serial executor; the work is a no-op without a
+// TextServicesManager (below), so it runs inline.
+void TextView::updateTextServicesLocaleAsync() {
+    updateTextServicesLocaleLocked();
+}
+
+// AOSP updateTextServicesLocaleLocked (TextView.java:13883) caches the spell
+// checker subtype's locale from TextServicesManager. CDROID has no
+// text-services subsystem, so the cache stays null — the value AOSP caches
+// with no spell checker subtype configured.
+void TextView::updateTextServicesLocaleLocked() {
+}
+
+// AOSP TextView.set/getMinimumFontMetrics (TextView.java:5057/5069,
+// FLAG_FIX_LINE_HEIGHT_FOR_LOCALE). Java stores the caller's reference; the
+// C++ port keeps an owned copy.
+void TextView::setMinimumFontMetrics(const Paint::FontMetrics* minimumFontMetrics) {
+    if (minimumFontMetrics != nullptr) {
+        mMinimumFontMetrics.reset(new Paint::FontMetrics(*minimumFontMetrics));
+    } else {
+        mMinimumFontMetrics.reset();
+    }
+}
+
+const Paint::FontMetrics* TextView::getMinimumFontMetrics() const {
+    return mMinimumFontMetrics.get();
+}
+
+// AOSP TextView.isLocalePreferredLineHeightForMinimumUsed (TextView.java:5090).
+bool TextView::isLocalePreferredLineHeightForMinimumUsed() const {
+    return mUseLocalePreferredLineHeightForMinimum;
+}
+
+// AOSP TextView.setLocalePreferredLineHeightForMinimumUsed (TextView.java:5110).
+void TextView::setLocalePreferredLineHeightForMinimumUsed(bool flag) {
+    mUseLocalePreferredLineHeightForMinimum = flag;
+}
+
+// AOSP TextView.getResolvedMinimumFontMetrics (TextView.java:10916).
+Paint::FontMetrics* TextView::getResolvedMinimumFontMetrics() {
+    if (mMinimumFontMetrics != nullptr) {
+        return mMinimumFontMetrics.get();
+    }
+    if (!mUseLocalePreferredLineHeightForMinimum) {
+        return nullptr;
+    }
+
+    if (mLocalePreferredFontMetrics == nullptr) {
+        mLocalePreferredFontMetrics.reset(new Paint::FontMetrics());
+    }
+    mTextPaint.getFontMetricsForLocale(*mLocalePreferredFontMetrics);
+    return mLocalePreferredFontMetrics.get();
 }
 
 // Android TextView.isAnyPasswordInputType (TextView.java:7862).
@@ -5556,7 +6778,7 @@ void TextView::stopTextActionMode() {
 }
 
 bool TextView::canCut()const {
-    // 对齐 Android TextView.canCut: 复制条件 + 文本可编辑 (可剪切)。
+    // Mirrors android.widget.TextView.canCut: copy conditions + editable text.
     return canCopy() && (dynamic_cast<Editable*>(mText) != nullptr);
 }
 
@@ -5585,7 +6807,15 @@ bool TextView::canPaste()const {
     return (dynamic_cast<Editable*>(mText)
             && (mEditor != nullptr) && (mEditor->mKeyListener != nullptr)
             && (getSelectionStart() >= 0) && (getSelectionEnd() >= 0)
-            /*&& getClipboardManagerForUser().hasPrimaryClip()*/);
+            && ClipboardManager::getInstance().hasPrimaryClip());
+}
+
+// AOSP TextView.canPasteAsPlainText (TextView.java:15698): canPaste() plus a
+// ClipDescription check (offers "paste as plain text" only for styled/HTML
+// clips). The port's clipboard has no styled-text marking yet, so the item
+// stays hidden.
+bool TextView::canPasteAsPlainText()const {
+    return false;
 }
 
 bool TextView::canSelectText() const {
@@ -5607,28 +6837,203 @@ bool TextView::selectAllText() {
     return length > 0;
 }
 
-// 对齐 AOSP TextView.onTextContextMenuItem (TextView.java:15200)。clipboard 本轮留空:
-// copy/cut/paste 为桩 (LOG + 关 ActionMode), selectAll 调 selectAllText 实操。
+// Mirrors AOSP TextView.onKeyShortcut (TextView.java:13504): Ctrl-only shortcuts.
+// X/C/V ride the clipboard; A (select all) is the native terminus of the
+// agent's clear chain (input keycombination 113 29).
+bool TextView::onKeyShortcut(int keyCode, KeyEvent& event) {
+    if (KeyEvent::metaStateHasModifiers(event.getMetaState(), KeyEvent::META_CTRL_ON)) {
+        switch (keyCode) {
+        case KeyEvent::KEYCODE_A:
+            if (canSelectText()) {
+                return onTextContextMenuItem(ID_SELECT_ALL);
+            }
+            break;
+        case KeyEvent::KEYCODE_X:
+            if (isFocused() && canCut()) {
+                return onTextContextMenuItem(ID_CUT);
+            }
+            break;
+        case KeyEvent::KEYCODE_C:
+            if (isFocused() && canCopy()) {
+                return onTextContextMenuItem(ID_COPY);
+            }
+            break;
+        case KeyEvent::KEYCODE_V:
+            if (isFocused() && canPaste()) {
+                return onTextContextMenuItem(ID_PASTE);
+            }
+            break;
+        default:
+            break;   // Z/Y: undo/redo not ported, fall to super
+        }
+    }
+    return View::onKeyShortcut(keyCode, event);
+}
+
+// Mirrors AOSP TextView.onTextContextMenuItem (TextView.java:15200). UNDO/
+// REDO/REPLACE/SHARE/AUTOFILL stay unported; copy/cut/paste ride the
+// ClipboardManager now.
 bool TextView::onTextContextMenuItem(int id) {
+    int min = 0;
+    int max = mText->length();
+
+    if (isFocused()) {
+        const int selStart = getSelectionStart();
+        const int selEnd = getSelectionEnd();
+        min = std::max(0, std::min(selStart, selEnd));
+        max = std::max(0, std::max(selStart, selEnd));
+    }
+
     switch (id) {
-    case ID_SELECT_ALL:
+    case ID_SELECT_ALL: {
+        const bool hadSelection = hasSelection();
         selectAllText();
-        if (mEditor) mEditor->invalidateTextActionMode(); // 刷新位置 (canSelectAllText 变 false)
+        if (mEditor && hadSelection) mEditor->invalidateTextActionMode();
         return true;
-    case ID_CUT:
-    case ID_COPY:
+    }
     case ID_PASTE:
-        // TODO(clipboard): ClipboardManager 未移植, copy/cut/paste 暂为桩。
-        LOGD("TextView::onTextContextMenuItem: clipboard not ported (id=0x%x)", id);
-        if (mEditor) mEditor->stopTextActionMode(); // 对齐 Android: copy/paste 后关 ActionMode
+        paste(true /* withFormatting */);
         return true;
+    case ID_PASTE_AS_PLAIN_TEXT:
+        paste(false /* plain */);
+        return true;
+    case ID_CUT: {
+        ClipData* cutData = ClipData::newPlainText(std::string(),
+                getTransformedText(min, max));
+        if (setPrimaryClip(cutData)) {
+            Editable* editable = dynamic_cast<Editable*>(mText);
+            if (editable) editable->Delete(min, max);
+        }
+        delete cutData;
+        if (mEditor) mEditor->stopTextActionMode();
+        return true;
+    }
+    case ID_COPY: {
+        const int selStart = getSelectionStart();
+        const int selEnd = getSelectionEnd();
+        min = std::max(0, std::min(selStart, selEnd));
+        max = std::max(0, std::max(selStart, selEnd));
+        ClipData* copyData = ClipData::newPlainText(std::string(),
+                getTransformedText(min, max));
+        if (setPrimaryClip(copyData)) {
+            if (mEditor) mEditor->stopTextActionMode();
+        }
+        delete copyData;
+        return true;
+    }
     default:
         return false;
     }
 }
 
-// 对齐 AOSP TextView.performLongClick: super(View.performLongClick) + 转发 Editor。
-// 文本选择的长按逻辑(选词/插入 ActionMode)归 Editor, 不放 TextView (AGENTS.md 分层)。
+// TextView.java:15288: the transformed selection (password masks etc.).
+CharSequence* TextView::getTransformedText(int start, int end) {
+    if (mTransformed == nullptr) return nullptr;
+    return mTransformed->subSequence(start, end);
+}
+
+// TextView.java:15764: set + remember the last cut/copy time (paste's
+// "don't re-paste what you just cut" gate reads it).
+bool TextView::setPrimaryClip(ClipData* clip) {
+    ClipboardManager::getInstance().setPrimaryClip(*clip);
+    return true;
+}
+
+// TextView.java:15737: paste applies the primary clip into the Editable at
+// the selection. The AOSP ContentInfo/performReceiveContent pipeline is not
+// ported, so the clip's text splices directly (withFormatting collapses to
+// plain text until the styled-clip face lands).
+/* android-36 TextView.java:10233 — the IME pushes what it is editing. A full
+ * push replaces the text; a partial one (partialStartOffset >= 0) replaces just
+ * the covered range, and when the range already matches the pushed text only the
+ * spans are relocated (TextUtils.copySpansFrom with the range's offset). The
+ * selection is clamped into range afterwards (Java: clients are not trusted).
+ * FLAG_SELECTING rides MetaKeyKeyListener.start/stopSelecting, which the port
+ * does not carry — the flag arm is recorded here instead of half-implemented. */
+void TextView::setExtractedText(ExtractedText* text) {
+    if (text == nullptr) return;
+    Editable* content = getEditableText();
+    if (text->text != nullptr) {
+        if (content == nullptr) {
+            /* setText takes ownership of the CharSequence, but the IME's text is
+             * borrowed (Java reference semantics) — hand it an owned copy, span
+             * preserving when the pushed text is Spanned. */
+            CharSequence* owned = nullptr;
+            if (dynamic_cast<const Spanned*>(text->text) != nullptr) {
+                owned = new SpannableString(text->text, /*ignoreNoCopySpan=*/true);
+            } else {
+                owned = text->text->toString();
+            }
+            setText(owned, BufferType::EDITABLE);
+        } else {
+            int start = 0;
+            int end = (int) content->length();
+            if (text->partialStartOffset >= 0) {
+                const int N = (int) content->length();
+                start = std::min(text->partialStartOffset, N);
+                end = std::min(text->partialEndOffset, N);
+            }
+            removeParcelableSpans(content, start, end);
+            CharSequence* covered = content->subSequence(start, end);
+            const bool same = (covered != nullptr) && TextUtils::equals(covered, text->text);
+            delete covered;
+            if (same) {
+                if (Spanned* spanSource = dynamic_cast<Spanned*>(text->text)) {
+                    TextUtils::copySpansFrom(spanSource, 0, end - start,
+                            make_span_filter<ParcelableSpan>(), content, start);
+                }
+            } else {
+                content->replace(start, end, *text->text);
+            }
+        }
+    }
+
+    Spannable* sp = dynamic_cast<Spannable*>(&getText());
+    if (sp != nullptr) {
+        const int N = (int) sp->length();
+        int start = std::max(0, std::min(text->selectionStart, N));
+        int end = std::max(0, std::min(text->selectionEnd, N));
+        Selection::setSelection(sp, start, end);
+    }
+    setHintInternal(text->hint);
+}
+
+void TextView::paste(bool withFormatting) {
+    const ClipData* clip = ClipboardManager::getInstance().getPrimaryClip();
+    if (clip == nullptr || clip->getItemCount() == 0) return;
+    Editable* editable = dynamic_cast<Editable*>(mText);
+    if (editable == nullptr) return;
+    /* withFormatting asks for the styled face (ClipData.coerceToStyledText,
+     * ClipData.java:568): the clip's CharSequence is spliced with its spans
+     * intact, so a URLSpan copied out round-trips. The plain face goes through
+     * coerceToText and loses them — that is the paste-as-plain-text contract
+     * the CTS withAndWithoutStyle case asserts. */
+    CharSequence* pasted = withFormatting
+            ? clip->getItemAt(0).coerceToStyledText(nullptr)
+            : clip->getItemAt(0).coerceToText(nullptr);
+    if (pasted == nullptr) return;
+    /* The plain face converts to a span-free String. AOSP rides
+     * performReceiveContent(FLAG_CONVERT_TO_PLAIN_TEXT), which strips the
+     * spans before the insert; coerceToText alone hands back the clip's
+     * Spanned, so paste-as-plain-text would keep a URLSpan (the CTS
+     * withAndWithoutStyle arm asserts it is gone). */
+    CharSequence* inserted = pasted;
+    if (!withFormatting) {
+        inserted = pasted->toString();
+        delete pasted;
+        if (inserted == nullptr) return;
+    }
+    const int min = std::max(0, getSelectionStart());
+    const int max = std::max(0, getSelectionEnd());
+    const int pastedLength = inserted->length();
+    editable->replace(min, max, *inserted);
+    delete inserted;
+    if (mSpannable) Selection::setSelection(mSpannable, min + pastedLength);
+}
+
+// Mirrors AOSP TextView.performLongClick: super(View.performLongClick) + forward to Editor.
+// Long-press text selection (word-select / insertion ActionMode) belongs to
+// Editor, not TextView (AGENTS.md layering).
 bool TextView::performLongClick() {
     bool handled = View::performLongClick();
     if (mEditor != nullptr) {
@@ -5696,7 +7101,10 @@ void TextView::updateCursorVisibleInternal()  {
 }
 
 bool TextView::isCursorVisible()const {
-    return mEditor ? mEditor->isCursorVisible() : false;
+    // AOSP TextView.java:12628-12631: true is the default value with no
+    // editor (the old port-side `: false` inverted the default and failed
+    // the CTS AccessCursorVisible first arm).
+    return mEditor ? mEditor->isCursorVisible() : true;
 }
 
 bool TextView::isCursorVisibleFromAttr() const {
@@ -5808,7 +7216,11 @@ int TextView::getSelectionEndTransformed() const {
 bool TextView::hasSelection()const {
     const int selectionStart = getSelectionStart();
     const int selectionEnd = getSelectionEnd();
-    return (selectionStart >= 0) && (selectionEnd > 0) && (selectionStart != selectionEnd);
+    /* android-36 TextView.java: hasSelection() is "start >= 0 && start != end".
+     * The old extra `selectionEnd > 0` guard hid every selection that ENDS at
+     * 0 — i.e. any reversed (right-to-left) selection — so canCopy()/canCut()
+     * refused them and the copy never reached the clipboard. */
+    return (selectionStart >= 0) && (selectionStart != selectionEnd);
 }
 
 bool TextView::hasOverlappingRendering()const {
@@ -5961,10 +7373,7 @@ void TextView::setFilters(const std::vector<InputFilter*>& filters) {
     // drop them before overwriting. Singleton filters and the
     // mSingleLineLengthFilter member alias are skipped (the member is freed in
     // ~TextView / applySingleLine's else branch).
-    for (InputFilter* f : mFilters) {
-        if (f == mSingleLineLengthFilter) continue;
-        if (dynamic_cast<InputFilter::LengthFilter*>(f)) delete f;
-    }
+    // Borrowed filters are never freed (AOSP GC; see ~TextView note).
     mFilters = filters;
 
     Editable* editable = dynamic_cast<Editable*>(mText);
@@ -6060,7 +7469,13 @@ CharSequence* TextView::removeSuggestionSpans(CharSequence* text) {
 }
 
 bool TextView::hasPasswordTransformationMethod()const {
-    return mTransformation;
+    /* android-36 TextView.java: `mTransformation instanceof
+     * PasswordTransformationMethod`. The old truthiness test said "yes" for ANY
+     * installed transformation - a single-line edit carries a
+     * SingleLineTransformationMethod - so canCopy/canCut/canSelectAllText all
+     * returned false, the floating selection menu was populated with ZERO items
+     * (menu size=0, nothing to draw) and the text popup appeared "closed". */
+    return dynamic_cast<const PasswordTransformationMethod*>(mTransformation) != nullptr;
 }
 
 float TextView::getLeftFadingEdgeStrength() {
@@ -6166,6 +7581,7 @@ void TextView::onSelectionChanged(int selStart, int selEnd) {
 
 bool TextView::setFrame(int l, int t, int w, int h) {
     const bool result = View::setFrame(l, t, w, h);
+    if (mEditor != nullptr) mEditor->setFrame();   // AOSP TextView.java:8546 — reposition the error popup
     restartMarqueeIfNeeded();
     return result;
 }
@@ -6567,10 +7983,12 @@ std::string TextView::getIterableTextForAccessibility() {
 TextSegmentIterator* TextView::getIteratorForGranularity(int granularity) {
     switch (granularity) {
         case AccessibilityNodeInfo::MOVEMENT_GRANULARITY_LINE: {
-            const std::string text = getIterableTextForAccessibility();
+            // Read mText's UTF-16 directly — the old path went through
+            // getIterableTextForAccessibility() (toUTF8) and re-encoded here.
+            const std::u16string text = mText ? mText->toUTF16() : std::u16string();
             if (!text.empty() && getLayout() != nullptr) {
                 LineTextSegmentIterator* iterator = LineTextSegmentIterator::getInstance();
-                iterator->initialize(TextUtils::utf8_utf16(text), getLayout());
+                iterator->initialize(text, getLayout());
                 return iterator;
             }
         } break;
@@ -6725,6 +8143,25 @@ bool TextView::performAccessibilityActionInternal(int action, Bundle* arguments)
     }
 }
 
+void TextView::onPopulateAccessibilityEventInternal(AccessibilityEvent& event) {
+    /* android-36 TextView.java:13909-13923, over getTextForAccessibility()
+     * (:15129): empty mText returns the hint, otherwise the TRANSFORMED text
+     * (trimToParcelableSize folds to identity — the port has no binder size
+     * cap). The data-sensitivity gate is not ported (no such surface). The
+     * one port adaptation: Java's mText is never null, so the port's
+     * not-yet-set mText rides the same empty-text hint arm. */
+    View::onPopulateAccessibilityEventInternal(event);
+    std::string text;
+    if (mText == nullptr || TextUtils::isEmpty(*mText)) {
+        if (mHint != nullptr) text = mHint->toUTF8();
+    } else if (mTransformed != nullptr) {
+        text = mTransformed->toUTF8();
+    }
+    if (!text.empty()) {
+        event.getText().push_back(text);
+    }
+}
+
 void TextView::onInitializeAccessibilityEventInternal(AccessibilityEvent& event) {
     View::onInitializeAccessibilityEventInternal(event);
 
@@ -6732,10 +8169,11 @@ void TextView::onInitializeAccessibilityEventInternal(AccessibilityEvent& event)
     event.setPassword(isPassword);
 
     if (event.getEventType() == AccessibilityEvent::TYPE_VIEW_TEXT_SELECTION_CHANGED) {
-        std::string text = getText();
         event.setFromIndex(Selection::getSelectionStart(mText));
         event.setToIndex(Selection::getSelectionEnd(mText));
-        event.setItemCount(text.length());
+        // AOSP: event.setItemCount(mText.length()) — UTF-16 units, no local copy;
+        // the null guard is the port's mText-may-be-unset adaptation.
+        event.setItemCount(mText ? (int)mText->length() : 0);
     }
 }
 
@@ -6743,37 +8181,80 @@ void TextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& 
     View::onInitializeAccessibilityNodeInfoInternal(info);
     const bool isPassword =  hasPasswordTransformationMethod();
     info.setPassword(isPassword);
-    info.setText(getText().toUTF8());  // AOSP: getTextForAccessibility()
+    // android-36 TextView.java:15129-15137: empty text => the hint IS
+    // the accessibility text (trimToParcelableSize folds to identity — the
+    // port has no binder size cap).
+    info.setText((TextUtils::isEmpty(*mText) && mHint != nullptr)
+            ? mHint->toUTF8() : mTransformed->toUTF8());
     if (mHint != nullptr) info.setHintText(mHint->toUTF8());
+    // android-36 TextView.java:14225: the showing-hint flag rides the
+    // accessibility init (empty text + hint => the hint IS the text).
+    info.setShowingHintText(isShowingHint());
+
+    // android-36 TextView.java:14314-14327: a LinkMovementMethod (or
+    // selectable non-editable text) must not expose clickability without a
+    // backing listener — strip both flags/actions when unbacked.
+    if ((info.isClickable() || info.isLongClickable())
+            && (dynamic_cast<LinkMovementMethod*>(mMovement) != nullptr
+                || (isTextSelectable() && !isTextEditable()))) {
+        if (!hasOnClickListeners()) {
+            info.setClickable(false);
+            info.removeAction(AccessibilityNodeInfo::ACTION_CLICK);
+        }
+        if (!hasOnLongClickListeners()) {
+            info.setLongClickable(false);
+            info.removeAction(AccessibilityNodeInfo::ACTION_LONG_CLICK);
+        }
+    }
     if (mBufferType == BufferType::EDITABLE) {
         info.setEditable(true);
         if (isEnabled()) {
             info.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_SET_TEXT);
         }
+        // AOSP TextView.onInitializeAccessibilityNodeInfoInternal
+        // (TextView.java:14241): an editable, enabled, focused TextView
+        // exposes the IME-enter action (isTextEditable() covers isEnabled).
+        // The label is the localized enter key name — CDROID has no per-field
+        // ime action label yet, so the resource string always provides it.
+        // Owned by the TextView: addAction only borrows.
+        if (isFocused() && isEnabled()) {
+            mImeEnterA11yAction.reset(new AccessibilityNodeInfo::AccessibilityAction(
+                    R::id::accessibilityActionImeEnter,
+                    getContext()->getString(internal::R::string::keyboardview_keycode_enter)));
+            info.addAction(mImeEnterA11yAction.get());
+        }
     }
-#if 0
-
+    // AOSP TextView.java:14226-14231 (the former #if 0 seam): the editable
+    // state exposes the input type, and a live error marks the node invalid.
+    // The rest of the AOSP tail (movement granularities, copy/paste/share
+    // actions, EXTRA_DATA text locations) is still below in the #if 0.
     if (mEditor != nullptr) {
         info.setInputType(mEditor->mInputType);
 
-        if (mEditor->mError != nullptr) {
+        if (mEditor->getError() != nullptr) {
             info.setContentInvalid(true);
-            info.setError(mEditor->mError);
+            info.setError(mEditor->getError()->toUTF8());
         }
     }
 
+    /* AOSP TextView.java:14256-14262: non-empty text exposes the movement-
+     * granularity actions and the four granularity bits (this is what
+     * AccessibilityActionNextGranularityLineOverText reads off the node).
+     * Opened from the former #if 0 tail; AOSP's
+     * setAvailableExtraData(EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY) line stays
+     * deferred - the node-info extra-data face is not ported. */
     if (!TextUtils::isEmpty(mText)) {
-        info.addAction(AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY);
-        info.addAction(AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY);
-        info.setMovementGranularities(AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER
-                                      | AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD
-                                      | AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE
-                                      | AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PARAGRAPH
-                                      | AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE);
-        info.addAction(AccessibilityNodeInfo.ACTION_SET_SELECTION);
-        info.setAvailableExtraData(
-            Arrays.asList(EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY));
+        info.addAction(AccessibilityNodeInfo::ACTION_NEXT_AT_MOVEMENT_GRANULARITY);
+        info.addAction(AccessibilityNodeInfo::ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY);
+        info.setMovementGranularities(AccessibilityNodeInfo::MOVEMENT_GRANULARITY_CHARACTER
+                                      | AccessibilityNodeInfo::MOVEMENT_GRANULARITY_WORD
+                                      | AccessibilityNodeInfo::MOVEMENT_GRANULARITY_LINE
+                                      | AccessibilityNodeInfo::MOVEMENT_GRANULARITY_PARAGRAPH
+                                      | AccessibilityNodeInfo::MOVEMENT_GRANULARITY_PAGE);
+        info.addAction(AccessibilityNodeInfo::ACTION_SET_SELECTION);
     }
+
+#if 0
 
     if (isFocused()) {
         if (canCopy()) {
@@ -6810,10 +8291,14 @@ void TextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& 
 }
 
 void TextView::sendAccessibilityEventInternal(int eventType) {
-    LOGD_IF(AccessibilityManager::getInstance(mContext).isEnabled(),"TODO");
-    /*if (eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED && mEditor != nullptr) {
-        mEditor->mProcessTextIntentActionsHandler.initializeAccessibilityActions();
-    }*/
+    /*AOSP specializes this only to let the Editor re-resolve PROCESS_TEXT
+      activities into accessibility actions on accessibility-focus gains
+      (Editor.ProcessTextIntentActionsHandler.initializeAccessibilityActions:
+      PackageManager.queryIntentActivities(ACTION_PROCESS_TEXT) -> one
+      AccessibilityAction per resolver). CDROID has no app model to query,
+      so the resolver set is empty by construction and the faithful result
+      — "no process-text actions" — is exactly this pass-through. DEFERRED
+      until an intent/package registry worth asking exists.*/
     View::sendAccessibilityEventInternal(eventType);
 }
 
@@ -7193,6 +8678,321 @@ void TextView::ChangeWatcher::onSpanAdded(Spannable& buf, const ParcelableSpan* 
 
 void TextView::ChangeWatcher::onSpanRemoved(Spannable& buf, const ParcelableSpan* what, int s, int e) {
     mTV->spanChange(buf, what, s, -1, e, -1);
+}
+
+/* TextView's registry entry (AOSP has no textSize Property object; the string
+ * form animates via reflection on TextView.setTextSize — this is the
+ * no-reflection binding, registered by the owner TU). */
+static ClassLoader<Property>& textviewProperties() {
+    static ClassLoader<Property> table;   // TextView's own registry (per-owner-class tables)
+    return table;
+}
+
+namespace {
+class __TEXT_SIZE:public Property{
+public:
+    __TEXT_SIZE():Property("textSize",FLOAT_TYPE){}
+    AnimateValue get(void* object)const override{
+        TextView*tv=(TextView*)object;
+        if (tv == nullptr) {
+            return 0;
+        }
+        return tv->getTextSize();
+    }
+    void set(void* object,const AnimateValue& value)const override{
+        TextView*tv=(TextView*)object;
+        if (tv == nullptr) return;
+        tv->setTextSize(GET_VARIANT(value,float));
+    }
+
+};
+const __TEXT_SIZE TEXT_SIZE;
+}
+REGISTER_PROPERTY_IN(textviewProperties, "textSize", (Property*)&TEXT_SIZE);
+
+/* Derived-first inheritance walk (Class.getMethod semantics): probe
+ * TextView's registry, then the View chain. */
+const Property* TextView::ofProperty(const std::string& propertyName) const {
+    const auto* f = propertyName.empty() ? nullptr : textviewProperties().find(propertyName);
+    return f ? (*f)() : View::ofProperty(propertyName);
+}
+
+// AOSP TextView.java:7197/7210.
+void TextView::setFreezesText(bool freezesText) {
+    mFreezesText = freezesText;
+}
+bool TextView::getFreezesText()const {
+    return mFreezesText;
+}
+
+// ---- TextView error API (AOSP TextView.java:8490-8524, :9932, :9945) ------
+
+// AOSP TextView.java:8490 — borrowed: the Editor owns the live error.
+CharSequence* TextView::getError() {
+    return mEditor != nullptr ? mEditor->getError() : nullptr;
+}
+
+// AOSP TextView.java:8503 — the one-arg doors install the themed error icon
+// (the std::string forms are the port's I/O-boundary convenience).
+void TextView::setError(const std::string& error) {
+    setError(new String(error));
+}
+
+void TextView::setError(const std::string& error, Drawable* icon) {
+    setError(new String(error), icon);
+}
+
+void TextView::setError(CharSequence* error) {
+    if (error == nullptr) {
+        setError((CharSequence*)nullptr, nullptr);
+        return;
+    }
+    Drawable* dr = getContext()->getDrawable(internal::R::drawable::indicator_input_error);
+    dr->setBounds(0, 0, dr->getIntrinsicWidth(), dr->getIntrinsicHeight());
+    setError(error, dr);
+}
+
+// AOSP TextView.java:8524 — the CharSequence TRANSFERS (the Editor copies
+// through TextUtils::stringOrSpannedString and deletes the input — the
+// no-GC translation of Java's borrow).
+void TextView::setError(CharSequence* error, Drawable* icon) {
+    createEditorIfNeeded();
+    mEditor->setError(error, icon);
+    notifyViewAccessibilityStateChangedIfNeeded(
+            AccessibilityEvent::CONTENT_CHANGE_TYPE_ERROR
+            | AccessibilityEvent::CONTENT_CHANGE_TYPE_CONTENT_INVALID);
+}
+
+// AOSP TextView.java:9932 (@hide) — called on every text change dispatch
+// (handleTextChanged); a later setError re-records itself until then.
+void TextView::resetErrorChangedFlag() {
+    if (mEditor != nullptr) mEditor->mErrorWasChanged = false;
+}
+
+// AOSP TextView.java:9945 (@hide) — key handling calls this after the key
+// listener ran: an error nobody re-set during the edit comes down.
+void TextView::hideErrorIfUnchanged() {
+    if (mEditor != nullptr && mEditor->getError() != nullptr
+            && !mEditor->mErrorWasChanged) {
+        setError((CharSequence*)nullptr, nullptr);
+    }
+}
+
+// ---- TextView.SavedState (AOSP TextView.java:16215) -----------------------
+
+TextView::SavedState::SavedState(Parcel& in) : View::BaseSavedState(in) {
+    selStart = in.readInt();
+    selEnd = in.readInt();
+    frozenWithFocus = (in.readInt() != 0);
+    if (in.readInt() != 0) {
+        // AOSP TextUtils.CHAR_SEQUENCE_CREATOR — the port's channel is the
+        // UTF-8 string (String's I/O-boundary form).
+        text = new String(in.readCharSequence());
+    }
+    if (in.readInt() != 0) {
+        // AOSP TextUtils.CHAR_SEQUENCE_CREATOR for the error field.
+        error = new String(in.readCharSequence());
+    }
+    if (in.readInt() != 0) {   // editorState: Editor.saveInstanceState not ported (undo deferred)
+    }
+}
+
+TextView::SavedState::~SavedState() {
+    delete text;
+    delete error;
+    delete editorState;
+}
+
+void TextView::SavedState::writeToParcel(Parcel& out, int flags) {
+    View::BaseSavedState::writeToParcel(out, flags);
+    out.writeInt(selStart);
+    out.writeInt(selEnd);
+    out.writeInt(frozenWithFocus ? 1 : 0);
+    // AOSP TextUtils.writeToParcel(text, out, flags): a null tag then the
+    // payload. The port's CharSequence channel is the UTF-8 string.
+    if (text == nullptr) {
+        out.writeInt(0);
+    } else {
+        out.writeInt(1);
+        out.writeCharSequence(text->toUTF8());
+    }
+    // AOSP: the error rides the same tagged CharSequence shape.
+    if (error == nullptr) {
+        out.writeInt(0);
+    } else {
+        out.writeInt(1);
+        out.writeCharSequence(error->toUTF8());
+    }
+    out.writeInt(0);   // editorState == null (Editor.saveInstanceState not ported)
+}
+
+// AOSP TextView.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(TextView::SavedState, TextViewSavedState,
+        "android.widget.TextView$SavedState")
+
+// AOSP TextView.java:7055 — save text while freezesText, selection when set.
+// android-36 TextView.java:5405-5411: snapshot the layout-affecting state.
+PrecomputedText::Params TextView::getTextMetricsParams() {
+    // textDir via the resolved heuristic (AOSP :5409 — getTextDirection
+    // Heuristic()); the raw member can be null before any resolution and
+    // MeasuredParagraph's bidi analyze derefs it.
+    return PrecomputedText::Params(mTextPaint,
+            LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle),
+            getTextDirectionHeuristic(), mBreakStrategy, mHyphenationFrequency);
+}
+
+// android-36 TextView.java:5418-5434: re-apply.
+void TextView::setTextMetricsParams(const PrecomputedText::Params& params) {
+    mTextPaint.set(params.getTextPaint());
+    mUserSetTextScaleX = true;
+    mTextDir = params.getTextDirection();
+    mBreakStrategy = params.getBreakStrategy();
+    mHyphenationFrequency = params.getHyphenationFrequency();
+    const LineBreakConfig& lineBreakConfig = params.getLineBreakConfig();
+    mLineBreakStyle = LineBreakConfig::getResolvedLineBreakStyle(&lineBreakConfig);
+    mLineBreakWordStyle = LineBreakConfig::getResolvedLineBreakWordStyle(&lineBreakConfig);
+    if (mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
+}
+
+Parcelable* TextView::onSaveInstanceState() {
+    Parcelable* superState = View::onSaveInstanceState();
+
+    // Save state if we are forced to
+    const bool freezesText = getFreezesText();
+    bool hasSelection = false;
+    int start = -1;
+    int end = -1;
+
+    if (mText != nullptr) {
+        start = getSelectionStart();
+        end = getSelectionEnd();
+        if (start >= 0 || end >= 0) {
+            // Or save state if there is a selection
+            hasSelection = true;
+        }
+    }
+
+    if (freezesText || hasSelection) {
+        SavedState* ss = new SavedState(superState);
+        ss->setParcelName("android.widget.TextView$SavedState");
+
+        if (freezesText) {
+            if (dynamic_cast<Spanned*>(mText) != nullptr) {
+                // AOSP copies through SpannableStringBuilder and drops the
+                // misspelled/suggestion spans; the port's Editor has no
+                // suggestion machinery, so the copy keeps every OWNED span.
+                // The BORROWED records (NoCopySpan: text watchers, selection
+                // markers) are view property — they die with THIS view, and a
+                // fragment-view recreation between save and restore leaves
+                // them dangling inside the saved copy (getSpans at restore
+                // dynamic_casts freed memory — printerdemo --auto-test).
+                // The state must be self-contained; the selection rides the
+                // selStart/selEnd fields instead, so dropping the borrowed
+                // records keeps the observable round trip the AOSP one.
+                // Snapshot-then-remove: getSpans returns a by-value vector
+                // and removeSpan on a borrowed record drops the bookkeeping
+                // only (NoCopySpan is never freed by the container).
+                auto* sp = new SpannableStringBuilder(mText);
+                for (const ParcelableSpan* span :
+                        sp->getSpans(0, (int)sp->length(), SpanFilter())) {
+                    if (dynamic_cast<const NoCopySpan*>(span) != nullptr) {
+                        sp->removeSpan(span);
+                    }
+                }
+                ss->text = sp;
+            } else {
+                // AOSP: ss.text = mText.toString() — a fresh String copy
+                // (CharSequence::toString returns a caller-owned String).
+                ss->text = mText->toString();
+            }
+        }
+
+        if (hasSelection) {
+            // XXX Should also save the current scroll position!
+            ss->selStart = start;
+            ss->selEnd = end;
+        }
+
+        if (isFocused() && start >= 0 && end >= 0) {
+            ss->frozenWithFocus = true;
+        }
+
+        // AOSP TextView.java:7110 — ss.error = getError() (a deep copy here;
+        // the state owns its error). ss.editorState = mEditor.saveState():
+        // the undo subsystem is deferred, so editorState stays null.
+        ss->error = TextUtils::stringOrSpannedString(getError());
+        return ss;
+    }
+
+    // AOSP's fall-through hands superState to the caller; the port's caller
+    // owns (deletes) the result, so the static EMPTY_STATE sentinel must
+    // never escape — wrap() boxes it in a fresh deletable shell.
+    return AbsSavedState::wrap(superState);
+}
+
+// AOSP TextView.java:7125.
+void TextView::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP instanceof arm)
+        View::onRestoreInstanceState(state);
+        return;
+    }
+
+    View::onRestoreInstanceState(*ss->getSuperState());
+
+    // XXX restore buffer type too, as well as lots of other stuff
+    if (ss->text != nullptr) {
+        // AOSP hands the state's reference to setText (GC absorbs the
+        // aliasing); the port transfers single-use ownership instead — the
+        // state object is consumed, matching every restore's call shape.
+        CharSequence* toSet = ss->text;
+        ss->text = nullptr;
+        setText(toSet);
+    }
+
+    if (ss->selStart >= 0 && ss->selEnd >= 0) {
+        if (mSpannable != nullptr) {
+            const int len = (int)mText->length();
+
+            if (ss->selStart > len || ss->selEnd > len) {
+                // AOSP logs the out-of-range cursor and drops the restore
+                // (TextView.java:7143-7151); keep the observable result.
+            } else {
+                Selection::setSelection(mSpannable, ss->selStart, ss->selEnd);
+
+                if (ss->frozenWithFocus) {
+                    createEditorIfNeeded();
+                    mEditor->mFrozenWithFocus = true;
+                }
+            }
+        }
+    }
+
+    if (ss->error != nullptr) {
+        // AOSP TextView.java:7163-7172 — display the error after the first
+        // layout pass; an error set anew meanwhile wins (mErrorWasChanged).
+        CharSequence* error = ss->error;   // the post takes the state's copy
+        ss->error = nullptr;
+        post(Runnable([this, error, alive = getAliveFlag()]() {
+            const auto flag = alive.lock();
+            if (!flag || !*flag) {   // the view died before the post fired
+                delete error;
+                return;
+            }
+            if (mEditor == nullptr || !mEditor->mErrorWasChanged) {
+                setError(error, nullptr);   // transfers into the Editor
+            } else {
+                delete error;   // superseded by a newer setError
+            }
+        }));
+    }
+
+    // ss->editorState (mEditor->restoreInstanceState): the undo subsystem is
+    // deferred — the null sentinel on the wire is the terminal shape.
 }
 
 }/*endof namespace*/

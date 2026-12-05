@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <view/abssavedstate.h>
 #include <porting/cdlog.h>
+#include <stdexcept>
 
 namespace cdroid{
     AbsSavedState AbsSavedState::EMPTY_STATE;
@@ -26,12 +27,27 @@ namespace cdroid{
     }
 
     AbsSavedState::AbsSavedState(Parcelable* superState) {
-        LOGE_IF(superState == nullptr,"superState must not be null");
+        // AOSP AbsSavedState.java:46-48 throws IllegalArgumentException.
+        // Port idiom for IllegalArgumentException is std::invalid_argument.
+        if (superState == nullptr) {
+            LOGE("superState must not be null");
+            throw std::invalid_argument("superState must not be null");
+        }
         mSuperState = superState != &EMPTY_STATE ? superState : nullptr;
     }
 
+    AbsSavedState::~AbsSavedState() {
+        // The Parcel ctor may hold the static EMPTY_STATE sentinel — never
+        // free that (or a null).
+        if (mSuperState != nullptr && mSuperState != &EMPTY_STATE) {
+            delete mSuperState;
+        }
+    }
+
     AbsSavedState::AbsSavedState(Parcel& source) {
-        //this(source, null);
+        // AOSP: mSuperState = superState != null ? superState : EMPTY_STATE.
+        Parcelable* superState = source.readParcelable();
+        mSuperState = superState != nullptr ? superState : &EMPTY_STATE;
     }
 
     /*AbsSavedState(Parcel& source, ClassLoader loader) {
@@ -43,6 +59,8 @@ namespace cdroid{
         return mSuperState;
     }
     void AbsSavedState::writeToParcel(Parcel& dest, int flags) {
-        //dest.writeParcelable(mSuperState, flags);
+        // AOSP AbsSavedState.java:75 — the super chain rides writeParcelable
+        // (the name dispatches the read side through the creator registry).
+        dest.writeParcelable(mSuperState, flags);
     }
 }

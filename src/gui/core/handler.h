@@ -17,9 +17,11 @@
  *********************************************************************************/
 #ifndef __CORE_HANDLER_H__
 #define __CORE_HANDLER_H__
+#include <core/cdroidefs.h>
 #include <core/looper.h>
 #include <core/message.h>      // cdroid::Message (reference semantics, aligning with android.os.Message)
 #include <core/callbackbase.h>
+#include <atomic>              // mQueue: Looper::onLooperDestroyed nulls it cross-thread
 namespace cdroid{
 
 /**
@@ -34,14 +36,36 @@ namespace cdroid{
  *    (Message*) is called from the MessageQueue drain path (Looper::drainMessageQueue). Both end up in handleMessage(Message&).
  *  - mQueue comes from Looper::getQueue() (CDROID extension; the Looper owns the Java MessageQueue).
  */
-class Handler:public MessageHandler{
+class CDROID_PUBLIC_API Handler:public MessageHandler{
 public:
     using Callback = std::function<bool(Message&)>;  // android.os.Handler.Callback
 private:
     Looper*mLooper;
-    MessageQueue* mQueue;   // :1000 (from mLooper->getQueue())
+    /* Java's mQueue is final — never nulled, so posters race nothing. The
+     * port's onLooperDestroyed nulls it from the dying looper's thread while
+     * background posters read it (View::postUpdate is documented racy), so
+     * the pointer itself is atomic; each use still snapshots locally. */
+    std::atomic<MessageQueue*> mQueue;   // :1000 (from mLooper->getQueue())
     Callback mCallback;
     bool mAsynchronous;     // :1003
+public:
+    /* std::atomic deletes the implicit copy — Handler IS meaningfully
+     * copyable (all fields are sharable state: same looper, same queue);
+     * deskclock's PeriodicRunnable holds one by value. Copy loads the
+     * atomic once; the result shares the source's queue view. */
+    Handler(const Handler& other)
+        : mLooper(other.mLooper), mQueue(other.mQueue.load()),
+          mCallback(other.mCallback), mAsynchronous(other.mAsynchronous) {}
+    Handler& operator=(const Handler& other) {
+        if (this != &other) {
+            mLooper = other.mLooper;
+            mQueue = other.mQueue.load();
+            mCallback = other.mCallback;
+            mAsynchronous = other.mAsynchronous;
+        }
+        return *this;
+    }
+private:
 private:
     static void handleCallback(Message* message);                 // :994
     static Message* getPostMessage(const Runnable& r);            // :980

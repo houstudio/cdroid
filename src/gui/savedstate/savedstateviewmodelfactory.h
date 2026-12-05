@@ -1,5 +1,6 @@
 #ifndef __SAVEDSTATEVIEWMODELFACTORY_H__
 #define __SAVEDSTATEVIEWMODELFACTORY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.SavedStateViewModelFactory. CDROID has no reflection, so
  * instead of reflectively instantiating VMs it holds a user-registered factory map:
@@ -17,7 +18,7 @@
 namespace cdroid{
 namespace savedstate{
 
-class SavedStateViewModelFactory : public lifecycle::ViewModelProvider::Factory{
+class CDROID_PUBLIC_API SavedStateViewModelFactory : public lifecycle::ViewModelProvider::Factory{
 public:
     using VmFactory = std::function<lifecycle::ViewModel*(SavedStateHandle*)>;
 

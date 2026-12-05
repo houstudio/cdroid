@@ -160,7 +160,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Chain Styles"
+            android:text="@string/sec_chain"
             android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -257,7 +257,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="chips wrap into rows"
+            android:text="@string/flow_hint"
             android:textColor="@color/text_secondary"
             android:textSize="13sp"
             android:layout_marginBottom="8dp" />
@@ -304,7 +304,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="the yellow bar tracks the lower of A/B"
+            android:text="@string/barrier_hint"
             android:textColor="@color/text_secondary"
             android:textSize="13sp"
             android:layout_marginBottom="8dp" />
@@ -344,7 +344,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Guideline modes"
+            android:text="@string/sec_guideline"
             android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />

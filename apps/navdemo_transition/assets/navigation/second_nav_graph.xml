@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SecondWindow's own nav graph (a started Activity is itself a nav host). -->
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/second_nav_graph"
+    app:startDestination="second_a">
+    <fragment android:id="@+id/second_a" android:name="SecondAFragment" android:label="Second A" app:route="second_a">
+        <action android:id="@+id/action_second_a_to_b" app:destination="@id/second_b" />
+    </fragment>
+    <fragment android:id="@+id/second_b" android:name="SecondBFragment" android:label="Second B" app:route="second_b">
+        <action android:id="@+id/action_second_b_to_c" app:destination="@id/second_c" />
+    </fragment>
+    <fragment android:id="@+id/second_c" android:name="SecondCFragment" android:label="Second C" app:route="second_c" />
+    <fragment android:id="@+id/second_home" android:name="SecondHomeFragment" android:label="SW Home" app:route="home" />
+    <fragment android:id="@+id/second_detail" android:name="SecondDetailFragment" android:label="SW Detail" app:route="detail" />
+</navigation>

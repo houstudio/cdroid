@@ -6,6 +6,7 @@
  *********************************************************************************/
 #ifndef __FLOATING_TOOLBAR_POPUP_H__
 #define __FLOATING_TOOLBAR_POPUP_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <vector>
 #include <core/rect.h>
@@ -16,7 +17,7 @@ class View;
 
 /** Popup window used by {@link FloatingToolbar} to render menu items.
  *  Mirrors AOSP FloatingToolbarPopup (interface). */
-class FloatingToolbarPopup {
+class CDROID_PUBLIC_API FloatingToolbarPopup {
 public:
     virtual ~FloatingToolbarPopup() = default;
 

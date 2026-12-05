@@ -24,14 +24,16 @@
 #include <preference/preferenceviewholder.h>
 #include <preference/androidresources.h>
 #include <content/sharedpreferences.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
 #include <widget/textview.h>
 #include <widget/imageview.h>
 #include <drawable/drawable.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <porting/cdlog.h>
 
 #include <preference/preferenceinflater.h>
@@ -54,7 +56,7 @@ Preference::Preference(Context& context, const AttributeSet& attrs, int defStyle
 
     mIconResId = (int)a->getResourceId(ns::Preference_icon, 0);
     mKey = a->getString(ns::Preference_key);
-    mTitle = a->getString(ns::Preference_title);
+    mTitle = a->getText(ns::Preference_title);   // u16 door
     mSummary = a->getString(ns::Preference_summary);
     mOrder = a->getInt(ns::Preference_order, DEFAULT_ORDER);
     mFragment = a->getString(ns::Preference_fragment);
@@ -96,7 +98,12 @@ Preference::Preference(Context& context)
     : Preference(context, AttributeSet()) {
 }
 
-Preference::~Preference() = default;
+Preference::~Preference() {
+    /* HOST-OWNED (the project convention, DialogPreference/
+     * setThumbDrawable precedent): the installed icon belongs to the
+     * preference regardless of which setter form installed it. */
+    delete mIcon;
+}
 
 any Preference::onGetDefaultValue(const TypedArray& /*a*/, int /*index*/) {
     return any();
@@ -183,9 +190,9 @@ void Preference::onBindViewHolder(PreferenceViewHolder& holder) {
 
     auto titleView = static_cast<TextView*>(holder.findViewById((int)internal::R::id::title));
     if (titleView) {
-        const std::string title = getTitle();
+        const std::u16string& title = getTitleU16();
         if (!title.empty()) {
-            titleView->setText(title);
+            titleView->setText(title);   // exact u16 match
             titleView->setVisibility(View::VISIBLE);
             if (mHasSingleLineTitleAttr) {
                 titleView->setSingleLine(mSingleLineTitle);
@@ -207,7 +214,19 @@ void Preference::onBindViewHolder(PreferenceViewHolder& holder) {
                 mIcon = mContext.getDrawable(mIconResId);
             }
             if (mIcon != nullptr) {
-                imageView->setImageDrawable(mIcon);
+                // The row ImageView owns the drawable it displays (its dtor
+                // deletes it); hand it a copy so the preference's mIcon stays
+                // single-owned (androidx shares one instance — no GC here).
+                // No ConstantState (not a resource drawable): hand the single
+                // instance over and drop our member — a later bind lazily
+                // reloads from mIconResId instead of showing nothing.
+                auto cs = mIcon->getConstantState();
+                if (cs) {
+                    imageView->setImageDrawable(cs->newDrawable());
+                } else {
+                    imageView->setImageDrawable(mIcon);
+                    mIcon = nullptr;
+                }
             }
         }
         if (mIcon != nullptr) {
@@ -274,23 +293,32 @@ void Preference::setViewId(int viewId) {
     mViewId = viewId;
 }
 
-void Preference::setTitle(const std::string& title) {
+void Preference::setTitle(const std::u16string& title) {
     if (title != mTitle) {
         mTitle = title;
         notifyChanged();
     }
 }
 
+void Preference::setTitle(const std::string& title) {
+    setTitle(TextUtils::utf8_utf16(title));   // boundary conversion
+}
+
 void Preference::setTitle(int titleResId) {
-    setTitle(mContext.getString(titleResId));
+    setTitle(mContext.getText(titleResId));   // u16 door
+}
+
+const std::u16string& Preference::getTitleU16() const {
+    return mTitle;
 }
 
 std::string Preference::getTitle() const {
-    return mTitle;
+    return TextUtils::utf16_utf8(mTitle);   // boundary conversion
 }
 
 void Preference::setIcon(Drawable* icon) {
     if (mIcon != icon) {
+        delete mIcon;   // host-owned: the replaced icon dies here
         mIcon = icon;
         mIconResId = 0;
         notifyChanged();
@@ -298,7 +326,8 @@ void Preference::setIcon(Drawable* icon) {
 }
 
 void Preference::setIcon(int iconResId) {
-    setIcon(mContext.getDrawable(iconResId));
+    delete mIcon;
+    mIcon = mContext.getDrawable(iconResId);
     mIconResId = iconResId;
 }
 
@@ -537,6 +566,20 @@ SharedPreferences* Preference::getSharedPreferences() const {
     return mPreferenceManager->getSharedPreferences();
 }
 
+SharedPreferences::Editor* Preference::getEditor() const {
+    if (mPreferenceManager == nullptr || getPreferenceDataStore() != nullptr) {
+        return nullptr;
+    }
+    return mPreferenceManager->getEditor();
+}
+
+bool Preference::shouldCommit() const {
+    if (mPreferenceManager == nullptr) {
+        return false;
+    }
+    return mPreferenceManager->shouldCommit();
+}
+
 int Preference::compareTo(const Preference& another) const {
     if (mOrder != another.mOrder) {
         // Do order comparison
@@ -550,20 +593,18 @@ int Preference::compareTo(const Preference& another) const {
         return -1;
     } else {
         // Do name comparison (case-insensitive, mirroring compareToIgnoreCase)
-        std::string a = mTitle;
-        std::string b = another.mTitle;
-        std::transform(a.begin(), a.end(), a.begin(), ::tolower);
-        std::transform(b.begin(), b.end(), b.begin(), ::tolower);
+        // Case-insensitive compare in the UTF-16 domain (ASCII tolower on
+        // UTF-8 bytes could flip a trailing continuation byte).
+        std::u16string a = mTitle;
+        std::u16string b = another.mTitle;
+        for (auto& c : a) c = (c < 0x80) ? (char16_t)std::tolower((int)c) : c;
+        for (auto& c : b) c = (c < 0x80) ? (char16_t)std::tolower((int)c) : c;
         return a.compare(b);
     }
 }
 
 void Preference::setOnPreferenceChangeInternalListener(const OnPreferenceChangeInternalListener& listener) {
     mListener = listener;
-}
-
-void Preference::setOnPreferenceChangeInternalListener(std::nullptr_t) {
-    mListener = OnPreferenceChangeInternalListener();
 }
 
 void Preference::notifyChanged() {
@@ -635,7 +676,8 @@ void Preference::registerDependency() {
         preference->registerDependent(this);
     } else {
         throw std::logic_error("Dependency \"" + mDependencyKey
-                + "\" not found for preference \"" + mKey + "\" (title: \"" + mTitle + "\"");
+                + "\" not found for preference \"" + mKey + "\" (title: \""
+                + TextUtils::utf16_utf8(mTitle) + "\"");   // log utf8 face
     }
 }
 

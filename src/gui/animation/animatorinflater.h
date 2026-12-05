@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATOR_INFLATER_H__
 #define __ANIMATOR_INFLATER_H__
+#include <core/cdroidefs.h>
 #include <animation/objectanimator.h>
 #include <animation/statelistanimator.h>
 #include <content/resources.h>
@@ -26,7 +27,7 @@ class TypedValue;
 class Keyframe;
 }
 namespace cdroid{
-class AnimatorInflater{
+class CDROID_PUBLIC_API AnimatorInflater{
 private:
     static constexpr int VALUE_TYPE_FLOAT     = 0;
     static constexpr int VALUE_TYPE_INT       = 1;

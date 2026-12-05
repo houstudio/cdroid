@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include<content/simpledateformat.h>
+#include<core/timezone.h>
 #include<widget/achart/chart/timechart.h>
 #include<widget/achart/chart/combinedtimechart.h>
 
@@ -21,6 +23,7 @@ namespace cdroid{
 CombinedTimeChart::CombinedTimeChart(const std::shared_ptr<XYMultipleSeriesDataset>& dataset,
         const std::shared_ptr<XYMultipleSeriesRenderer>& renderer, const std::vector<std::string>& types)
     :CombinedXYChart(dataset, renderer, types){
+    mStartPoint = 0.0/0.0/*NAN*/;
 }
 
 void CombinedTimeChart::drawXLabels(const std::vector<double>& xLabels,const std::vector<double>& xTextLabelLocations,
@@ -29,7 +32,7 @@ void CombinedTimeChart::drawXLabels(const std::vector<double>& xLabels,const std
     if (length > 0) {
         const bool showLabels = mRenderer->isShowLabels();
         const bool showGridY = mRenderer->isShowGridY();
-        TimeChart::DateFormat format(getDateFormat(xLabels.at(0), xLabels.at(length - 1)));
+        std::unique_ptr<SimpleDateFormat> format = getDateFormat(xLabels.at(0), xLabels.at(length - 1));
         for (int i = 0; i < length; i++) {
             int64_t label = std::round(xLabels.at(i));
             float xLabel = (float) (left + xPixelsPerUnit * (label - minX));
@@ -37,13 +40,14 @@ void CombinedTimeChart::drawXLabels(const std::vector<double>& xLabels,const std
                 canvas.set_color(mRenderer->getXLabelsColor());
                 drawLine(canvas,xLabel, bottom, xLabel, bottom + mRenderer->getLabelsTextSize()/3);
                 canvas.stroke();
-                drawText(canvas, format.format(label), xLabel,
+                drawText(canvas, format->format(label), xLabel,
                          bottom + mRenderer->getLabelsTextSize() * 4 / 3 + mRenderer->getXLabelsPadding(),
                          paint, mRenderer->getXLabelsAngle());
             }
             if (showGridY) {
                 canvas.set_color(mRenderer->getGridColor());
                 drawLine(canvas, xLabel, bottom, xLabel, top);
+                canvas.stroke();
             }
         }
     }
@@ -51,7 +55,7 @@ void CombinedTimeChart::drawXLabels(const std::vector<double>& xLabels,const std
                     minX, maxX);
 }
 
-std::vector<double> CombinedTimeChart::getXLabels(double min, double max, int count) {
+std::vector<double> CombinedTimeChart::getXLabels(double min, double max, int count) const {
     std::vector<double> result;
     if (!mRenderer->isXRoundedLabels()) {
         if (mDataset->getSeriesCount() > 0) {
@@ -89,8 +93,11 @@ std::vector<double> CombinedTimeChart::getXLabels(double min, double max, int co
         }
     }
     if (std::isnan(mStartPoint)) {
-        //mStartPoint = min - (min % DAY) + DAY + new Date(std::round(min)).getTimezoneOffset() * 60* 1000;
-        mStartPoint = min - std::fmod(min, static_cast<double>(CombinedTimeChart::DAY)) + CombinedTimeChart::DAY;
+        // Original: min - (min % DAY) + DAY + new Date(Math.round(min)).getTimezoneOffset() * 60 * 1000.
+        // getTimezoneOffset() counts minutes west of UTC (i.e. -offset), so
+        // the label grid anchors to local midnight in the default zone.
+        mStartPoint = min - std::fmod(min, static_cast<double>(CombinedTimeChart::DAY)) + CombinedTimeChart::DAY
+                - TimeZone::getDefault()->getOffset(static_cast<int64_t>(std::round(min)));
     }
     if (count > 25) {
         count = 25;
@@ -122,14 +129,14 @@ std::vector<double> CombinedTimeChart::getXLabels(double min, double max, int co
     return result;
 }
 
-std::string CombinedTimeChart::getDateFormat(double start, double end) const{
-    double diff = end - start;
+std::unique_ptr<SimpleDateFormat> CombinedTimeChart::getDateFormat(double start, double end) const{
+    const double diff = end - start;
 
+    // Fixed patterns from the original (it does not consult mDateFormat).
     if (diff > DAY * 2) {
-        return "d MMM";
-    } else {
-        return "d MMM, HH:mm";
+        return std::make_unique<SimpleDateFormat>("d MMM");
     }
+    return std::make_unique<SimpleDateFormat>("d MMM, HH:mm");
 }
 
 std::string CombinedTimeChart::getDateFormat() const{

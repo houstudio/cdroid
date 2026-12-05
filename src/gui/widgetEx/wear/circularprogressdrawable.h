@@ -17,10 +17,11 @@
 */
 #ifndef __CIRCULAR_PROGRESS_DRAWABLE_H__
 #define __CIRCULAR_PROGRESS_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <animation/animator.h>
 namespace cdroid{
-class CircularProgressDrawable:public Drawable ,public Animatable {
+class CDROID_PUBLIC_API CircularProgressDrawable:public Drawable ,public Animatable {
 private:
     static constexpr float CENTER_RADIUS_LARGE = 11.f;
     static constexpr float STROKE_WIDTH_LARGE = 3.f;
@@ -138,7 +139,7 @@ public:
     void applyTransformation(float interpolatedTime, Ring* ring, bool lastFrame);
 };
 
-class CircularProgressDrawable::Ring {
+class CDROID_PUBLIC_API CircularProgressDrawable::Ring {
     
     RectF mTempBounds;
     int mRingCap;

@@ -1,0 +1,11 @@
+#following KEY/VALUE is needed for android(x86_64 emulator flavor) compile.
+ANDROID_NDK=$ANDROID_NDK_HOME
+CMAKE_SYSTEM_NAME=Android
+CMAKE_SYSTEM_VERSION=27
+VCPKG_TARGET_TRIPLET=x64-android
+CMAKE_ANDROID_ARCH_ABI=x86_64
+Python_EXECUTABLE=/usr/bin/python3.10
+# Product apps: only the ANDROID_APPS whitelist in apps/CMakeLists.txt builds
+# on Android (deskclock as payload .so); samples build through BUILD_EXAMPLES.
+BUILD_APPS=ON
+#customize key value

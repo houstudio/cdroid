@@ -1,5 +1,6 @@
 #ifndef __DYNAMIC_LAYOUT_H__
 #define __DYNAMIC_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <set>
 #include <core/pools.h>
 #include <text/staticlayout.h>
@@ -11,7 +12,11 @@
 #include <text/method/offsetmapping.h>
 namespace cdroid{
 class Editable;
-class DynamicLayout :public Layout {
+class CDROID_PUBLIC_API DynamicLayout :public Layout {
+    /* TextView::stripFragileWatcherRecords names the private ChangeWatcher
+     * to strip its records from wrapped buffer copies — the span-record UAF
+     * family's GC-compensation (see TextView's factory comment). */
+    friend class TextView;
 private:
     static constexpr int PRIORITY = 128;
     static constexpr int BLOCK_MINIMUM_CHARACTER_LENGTH = 400;
@@ -90,7 +95,7 @@ public:
             float spacingmult, float spacingadd, bool includepad);
     ~DynamicLayout()override;
     void reflow(CharSequence* s, int where, int before, int after);
-    std::set<int> getBlocksAlwaysNeedToBeRedrawn() const;
+    std::vector<int> getBlocksAlwaysNeedToBeRedrawn() const;
 
     void updateBlocks(int startLine, int endLine, int newLineCount);
 
@@ -176,7 +181,10 @@ private:
     // INVALID_BLOCK_INDEX if this block has been invalidated during an edition
     std::vector<int> mBlockIndices;
     // Set of blocks that always need to be redrawn.
-    std::set<int> mBlocksAlwaysNeedToBeRedrawn;
+    // AOSP ArraySet shape: a flat SORTED vector (binary-search contains,
+    // in-place reindex on block-count changes — the old std::set paid an
+    // RB-tree node per insert plus a full deep copy per reflow).
+    std::vector<int> mBlocksAlwaysNeedToBeRedrawn;
     // Number of items actually currently being used in the above 2 arrays
     // (=0 in-class: Java field-default zeroing — the ctor's first reflow runs
     // updateBlocks before createBlocks ever assigns it, and the firstBlock/
@@ -187,7 +195,8 @@ private:
     // (=0 likewise: updateBlocks min()'s against it before any assignment.)
     int mIndexFirstChangedBlock = 0;
 
-    int mTopPadding, mBottomPadding;
+    // Java field-default 0 applies when includePad leaves them unset.
+    int mTopPadding = 0, mBottomPadding = 0;
 
     bool mUseBoundsForWidth;
     bool mShiftDrawingOffsetForStartOverhang;

@@ -23,6 +23,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_SCHLICK_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_SCHLICK_H
+#include <core/cdroidefs.h>
 
 #include <string>
 
@@ -30,7 +31,7 @@
 
 namespace cdroid {
 
-class Schlick : public Easing {
+class CDROID_PUBLIC_API Schlick : public Easing {
   public:
     explicit Schlick(const std::string& configString);
     double get(double x) const override;

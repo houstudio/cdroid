@@ -182,6 +182,11 @@ void ViewOverlay::OverlayViewGroup::onDescendantInvalidated(View* child,View* ta
 }
 
 void ViewOverlay::OverlayViewGroup::remove(View*view){
+    // android-36 (ViewOverlay.java:215-217): removing null is a hard
+    // IllegalArgumentException, not a silent no-op.
+    if (view == nullptr) {
+        throw std::invalid_argument("view must be non-null");
+    }
     ViewGroup::removeView(view);
 }
 

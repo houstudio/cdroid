@@ -2,11 +2,17 @@
 #include <vector>
 #include <unordered_map>
 #include <cstdio>
+#include <cstdlib>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <gtest/gtest.h>
 #include <guienvironment.h>
 #include <porting/cdlog.h>
 #include <core/windowmanager.h>
 #include <core/callbackbase.h>     // Runnable
+#include <transition/transitionmanager.h>
+#include <transition/transition.h>
 #include <widget/cdwindow.h>
 #include <widget/textview.h>
 #include <widget/linearlayout.h>
@@ -27,6 +33,7 @@ namespace cdroid{ class Window; }
 
 GUIEnvironment* GUIEnvironment::mInst=nullptr;
 Window*         GUIEnvironment::mStage=nullptr;
+Window*         GUIEnvironment::mPane=nullptr;
 LinearLayout*   GUIEnvironment::mPanel=nullptr;
 ViewGroup*      GUIEnvironment::mContent=nullptr;
 
@@ -148,6 +155,37 @@ int indexOfSuite(const std::string&sn){
     return -1;
 }
 
+/* ---- per-case hang watchdog -----------------------------------------------
+   A case that deadlocks (looper spin, registry re-entry, ...) would otherwise
+   block RUN_ALL_TESTS forever and cost the whole batch's results + any vg
+   artifacts measured at a timeout kill. One watchdog thread for the whole run:
+   each OnTestStart arms a deadline, OnTestEnd disarms; on expiry we name the
+   case (its [ RUN ] line is already on stdout) and abort() so runners fail
+   loudly with an immediate diagnosis. Budget: GUI_TEST_TIMEOUT_MS env
+   (default 60s — the slowest suite averages <1s/case; 0 disables). */
+std::atomic<int64_t> gHangDeadlineUptimeMs{0};  // 0 = disarmed (between cases)
+std::atomic<int64_t> gTestBudgetMs{60000};
+std::atomic<bool>    gWatchdogStop{false};
+std::thread          gWatchdogThread;
+
+void watchdogLoop(){
+    while(!gWatchdogStop.load(std::memory_order_relaxed)){
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        const int64_t deadline = gHangDeadlineUptimeMs.load(std::memory_order_relaxed);
+        if(deadline == 0) continue;
+        if((int64_t)cdroid::SystemClock::uptimeMillis() > deadline){
+            const testing::TestInfo* info = testing::UnitTest::GetInstance()->current_test_info();
+            fprintf(stderr, "\n*** gui_test WATCHDOG: per-case budget %lld ms exceeded%s%s ***\n",
+                    (long long)gTestBudgetMs.load(),
+                    info ? " — hung case: " : "",
+                    info ? info->test_suite_name() : "");
+            if(info) fprintf(stderr, "***   %s.%s ***\n", info->test_suite_name(), info->name());
+            fflush(stderr);
+            abort();
+        }
+    }
+}
+
 void buildDrawer(){
     if(gBuilt) return; gBuilt=true;
     LinearLayout*panel=GUIEnvironment::panel();
@@ -215,9 +253,10 @@ void ensureReady(const testing::UnitTest*unit){
     /* CDROID's AttachInfo defaults mInTouchMode=true (Android defaults false).
        With no input in this harness the ListView stays in touch mode, which
        makes setSelectionFromTop() skip setting the selected position and so it
-       never scrolls. Force the whole tree out of touch mode so the suite list
-       auto-scrolls to the running case. */
+       never scrolls. Force BOTH windows out of touch mode so the suite list
+       auto-scrolls to the running case (the list lives in the pane window). */
     if(Window*s=GUIEnvironment::stage()) s->ensureTouchMode(false);
+    if(Window*p=GUIEnvironment::paneWindow()) p->ensureTouchMode(false);
     if(unit){
         for(int i=0;i<unit->total_test_suite_count();i++){
             const testing::TestSuite*ts=unit->GetTestSuite(i);
@@ -239,8 +278,17 @@ public:
     void OnTestProgramStart(const testing::UnitTest&unit)override{
         ensureReady(&unit);
     }
+    void OnTestProgramEnd(const testing::UnitTest&)override{
+        gWatchdogStop.store(true, std::memory_order_relaxed);
+        if(gWatchdogThread.joinable()) gWatchdogThread.join();
+    }
     void OnTestStart(const testing::TestInfo&)override{
         ensureReady(testing::UnitTest::GetInstance());
+        if(gTestBudgetMs.load() > 0){
+            gHangDeadlineUptimeMs.store(
+                (int64_t)cdroid::SystemClock::uptimeMillis() + gTestBudgetMs.load(),
+                std::memory_order_relaxed);
+        }
         const testing::TestInfo&info = *testing::UnitTest::GetInstance()->current_test_info();
         const std::string suite=info.test_suite_name();
         const std::string name =info.name();
@@ -258,9 +306,27 @@ public:
            per case across 1500+ cases. */
     }
     void OnTestEnd(const testing::TestInfo&info)override{
+        gHangDeadlineUptimeMs.store(0, std::memory_order_relaxed); // disarm first
         const std::string suite=info.test_suite_name();
         const bool failed=info.result()->Failed();
         const int  st=failed?ST_FAIL:ST_PASS;
+
+        if(failed){
+            /* Failure isolation: a case may die mid-flight (exception, hung
+               transition) leaving the global transition registries armed over
+               half-dead trees — the next case inherits that state (one bad
+               dispatch once hung the case right after). Cancel every running
+               transition (its end listener scrubs dead views and releases the
+               displaced registry — the drain-time GC moment), drop pending
+               roots, then drain the looper. All via the public statics. */
+            auto& running = TransitionManager::getRunningTransitions();
+            for(size_t i = 0; i < running.size(); i++){
+                std::vector<Transition*> snapshot = running.valueAt(i); // cancel mutates the map
+                for(Transition* t : snapshot) t->cancel();
+            }
+            TransitionManager::getPendingTransitions().clear();
+            pumpUntilIdle(300);
+        }
         auto sit=g.suites.find(suite);
         if(sit!=g.suites.end()){
             for(auto it=sit->second.cases.rbegin(); it!=sit->second.cases.rend(); ++it){
@@ -273,17 +339,53 @@ public:
         refreshSummary();
         if(g.selected==suite) rebuildDetail();
 
-        // reset the test screen for the next case (the results pane is a sibling → untouched)
+        // reset the test screen for the next case (the results pane is a sibling → untouched).
+        // removeAllViews DETACHES WITHOUT DELETING (viewgroup.cc:2291) — like
+        // the case-8 family's bare removeWindow below, the detached views
+        // (and their SLA clones / listeners / LayoutParams) were orphaned
+        // whole: every case stranded its content subtree in vg. The test
+        // harness owns the stage content; free it on detach.
         ViewGroup*content=GUIEnvironment::content();
-        if(content) content->removeAllViews();
-        // drop stray windows (dialogs / edge windows) the case may have created
+        if(content){
+            const int n=content->getChildCount();
+            for(int i=0;i<n;i++){
+                View*child=content->getChildAt(i);
+                content->removeViewInLayout(child); // detach without delete
+                delete child;                       // the harness owns it
+            }
+        }
+        // drop stray windows (dialogs / edge windows) the case may have
+        // created — Window::close() is the whole story: removeWindow +
+        // onDestroy + posted delete, transition-aware (finishClose). The old
+        // bare removeWindow never freed them: every case leaked its window
+        // object plus the WindowManager addWindow token record (case-8 family).
+        /* Identity gate via the paneWindow() accessor (r2-critic GAP 3): in
+           -ci paneWindow() is nullptr, so the predicate collapses to today's
+           `w != stage` sweep EXACTLY — toasts, accent popups and stray IME
+           windows keep being closed there. A window-type gate would exempt
+           them in every mode and change -ci behavior (R1 violation). The
+           accessor form stays current if the pane is ever rebuilt, and the
+           pane itself is the only other exemption in bare mode. */
         std::vector<Window*>wins;
         WindowManager&wm=WindowManager::getInstance();
         Window*stage=GUIEnvironment::stage();
+        Window*pane=GUIEnvironment::paneWindow();
         if(wm.getWindows(wins)>0){
-            for(auto* w: wins) if(w!=stage) wm.removeWindow(w);
+            for(auto* w: wins)
+                if(w!=stage && w!=pane) w->close();
         }
         pumpFor(5);
+        /* Fresh-Activity parity (plan A): recycle the stage itself in pure
+           mode - the shared observer, stage queue and focus/touch-mode state
+           die with the old window; the next case starts on a virgin stage.
+           The structural end of the cross-suite pollution family.
+           Results-pane mode keeps the long-lived stage (recycleStage early-
+           returns on mBuildResultsUI), so its stale focus/touch-mode state
+           gets the light reset instead. */
+        if(GUIEnvironment::isResultsUIMode())
+            GUIEnvironment::resetCaseLight();   // long-lived stage: light reset
+        else
+            GUIEnvironment::recycleStage();      // fresh window per case (plan A)
     }
 };
 
@@ -294,17 +396,86 @@ public:
    Suite names must stay unique vs the pure suites (they are used verbatim in
    the gtest filter). */
 const char*const VISUAL_SUITES[]={
-    "LAYOUT","EDITTEXT","EDGEEFFECT","WIDGET","APP","DIALOG","CDCONTEXT",
-    "FOCUS","ANIMATOR","ANIMATORINFLATOR","DRAWABLE_CDT","SCENE","IMAGE",
+    "LAYOUT","EDITTEXT","EDGEEFFECT","VIEWPAGER","WIDGET","APP","DIALOG","CDCONTEXT",
+    "FOCUS","ANIMATORINFLATOR","DRAWABLE_CDT","SCENE",
     "BaseKeyListenerTest","MultiTapKeyListenerTest",
+    /* Retired members (ANIMATOR hand-written cases -> AnimatorCts family,
+       IMAGE = hand-written image_unittests -> ImageViewCts) were dropped after
+       the banner had warned "unknown suite" on every run — the replacements
+       live in the pure (default) set. */
 };
 
-std::string visualFilter(){
-    std::string f;
+/* A-class cases: they live inside a visual suite yet never paint anything
+   (animator cache/keyframe sampling, app logic, key-listener input, never-shown
+   dialogs, empty-view stubs). They belong to the pure regression gate, so the
+   visual set is enumerated per case and this table removes the exceptions.
+   Suite wildcards cannot express "S.* minus S.case" — gtest filters have no
+   subtraction — hence the enumeration. Keep the names verbatim: a typo here
+   silently lets the case stay visual. */
+const char*const PURE_CASES[]={
+    /* ANIMATORINFLATOR: offscreen cache/keyframes assertions, never addView */
+    "ANIMATORINFLATOR.statelistanimator_scale_runs","ANIMATORINFLATOR.animator_cache_double_load",
+    "ANIMATORINFLATOR.sla_cache_double_load","ANIMATORINFLATOR.constantstate_newinstance_independent",
+    "ANIMATORINFLATOR.slide_in_left","ANIMATORINFLATOR.interpolator_cache_id_keyed",
+    "ANIMATORINFLATOR.keyframes_uniform_interpolation","ANIMATORINFLATOR.keyframes_nonuniform_fractions",
+    "ANIMATORINFLATOR.keyframes_single_value_hasvalue","ANIMATORINFLATOR.keyframes_clone_independent",
+    "ANIMATORINFLATOR.keyframes_xml","ANIMATORINFLATOR.pathkeyframes_sampling",
+    "ANIMATORINFLATOR.pathxy_xml","ANIMATORINFLATOR.pathdata_animator_start",
+    /* APP: pure argument/exec/velocity logic, no view built */
+    "APP.EmptyArgs","APP.exec","APP.getStringVariadic","APP.add","APP.velocity",
+    /* key listeners: Editable assertions, no UI */
+    "BaseKeyListenerTest.Backspace","BaseKeyListenerTest.Backspace_withShift",
+    "BaseKeyListenerTest.Backspace_withAlt","BaseKeyListenerTest.Backspace_withSendKeys",
+    "BaseKeyListenerTest.Backspace_withCtrl","BaseKeyListenerTest.ForwardDelete_withCtrl",
+    "BaseKeyListenerTest.PressKey","BaseKeyListenerTest.OnKeyOther",
+    "MultiTapKeyListenerTest.Constructor","MultiTapKeyListenerTest.OnSpanChanged",
+    "MultiTapKeyListenerTest.OnKeyDown_capitalizeNone","MultiTapKeyListenerTest.OnKeyDown_capitalizeCharacters",
+    "MultiTapKeyListenerTest.OnKeyDown_capitalizeSentences","MultiTapKeyListenerTest.OnKeyDown_capitalizeWords",
+    "MultiTapKeyListenerTest.GetInstance","MultiTapKeyListenerTest.OnSpanRemoved",
+    "MultiTapKeyListenerTest.GetInputType",
+    /* CDCONTEXT logic group: empty clips, package name / dirs / prefs */
+    "CDCONTEXT.Clip2","CDCONTEXT.Clip3","CDCONTEXT.PackageNameIsStableManifestId",
+    "CDCONTEXT.DataDirsFollowAospShape","CDCONTEXT.PrefsReadLegacyFlatStore",
+    /* DIALOG never-shown / lifecycle family: the popup must never be visible */
+    "DIALOG.PopupMenuNeverShownDelete","DIALOG.PopupMenuLegacyDeleteAfterDismiss",
+    "DIALOG.WindowDoubleClose","DIALOG.DismissAfterExternalWindowClose",
+    "DIALOG.ShowAfterExternalWindowClose",
+    /* stragglers: text/keys/view stubs with nothing to look at */
+    "EDITTEXT.setTextDoorsAreEditable","WIDGET.View","WIDGET.TextView",
+    "SCENE.NoPairFallsBackToWindowEnter"
+};
+
+static bool isPureCase(const std::string&full){
+    for(const char*c:PURE_CASES) if(full==c) return true;
+    return false;
+}
+
+/* Enumerate every case of every VISUAL_SUITES member, minus PURE_CASES. The
+   case-level granularity is what lets the A-class cases join the pure run
+   while the rest of their suite stays visual. `excluded` receives the pattern
+   count; `warn` prints the unknown-suite banner warning. */
+std::string visualFilter(int*excluded=nullptr,bool warn=false){
+    const testing::UnitTest*unit=testing::UnitTest::GetInstance();
+    std::string f; int n=0;
     for(const char*s:VISUAL_SUITES){
-        if(!f.empty()) f+=':';
-        f+=std::string(s)+".*";
+        const testing::TestSuite*ts=nullptr;
+        for(int i=0;i<unit->total_test_suite_count();i++){
+            const testing::TestSuite*t=unit->GetTestSuite(i);
+            if(t&&!strcmp(t->name(),s)){ ts=t; break; }
+        }
+        if(ts==nullptr){
+            if(warn) printf("*** WARNING: VISUAL_SUITES lists unknown suite '%s' (typo?) ***\n",s);
+            continue;
+        }
+        for(int j=0;j<ts->total_test_count();j++){
+            const testing::TestInfo*ti=ts->GetTestInfo(j);
+            const std::string full=std::string(s)+"."+ti->name();
+            if(isPureCase(full)) continue;
+            if(!f.empty()) f+=':';
+            f+=full; n++;
+        }
     }
+    if(excluded) *excluded=n;
     return f;
 }
 
@@ -312,16 +483,19 @@ std::string visualFilter(){
      (default)  pure-logic regression — visual suites excluded
      -visual    only the on-screen suites
      -all       everything (pre-split behavior)
+     -ci        lean runner: skip the on-screen results pane (no per-case UI
+                rebind; for batch/shard/vg runs where nobody is watching)
    An explicit --gtest_filter on the command line always wins. */
 int main(int argc,char*argv[])
 {
-    bool visual=false, all=false;
+    bool visual=false, all=false, ci=false;
     /* Strip our own mode flags first so neither LogParseModules, gtest, nor
        App ever sees them (unknown flags are not tolerated everywhere). */
     int kept=0;
     for(int i=0;i<argc;i++){
         if(!strcmp(argv[i],"-visual")){ visual=true; continue; }
         if(!strcmp(argv[i],"-all"))   { all=true;    continue; }
+        if(!strcmp(argv[i],"-ci"))    { ci=true;     continue; }
         argv[kept++]=argv[i];
     }
     argc=kept;
@@ -330,13 +504,48 @@ int main(int argc,char*argv[])
     for(int i=0;i<argc;i++)
         if(!strncmp(argv[i],"--gtest_filter",14)){ explicitFilter=true; break; }
 
+    if(const char* budget=getenv("GUI_TEST_TIMEOUT_MS")){
+        gTestBudgetMs.store(atoll(budget));
+    }
+
     LogParseModules(argc,(const char**)argv);
     testing::InitGoogleTest(&argc,argv);
     if(!explicitFilter){
-        if(visual)      testing::GTEST_FLAG(filter)=visualFilter();
-        else if(!all)   testing::GTEST_FLAG(filter)="-"+visualFilter();
+        const std::string vf=visualFilter();
+        if(visual)                    testing::GTEST_FLAG(filter)=vf;
+        else if(!all&&!vf.empty())    testing::GTEST_FLAG(filter)="-"+vf;
     }
-    ::testing::AddGlobalTestEnvironment(new GUIEnvironment(argc,(const char**)argv));
+
+    /* Loud mode banner: a "full" run must never silently skip suites. Print
+       the effective selection and — in the default pure mode — exactly which
+       visual suites (and how many cases) are excluded, plus the switches. */
+    {
+        const testing::UnitTest* unit = testing::UnitTest::GetInstance();
+        const int total   = unit->total_test_count();
+        const char* mode  = visual ? "visual-only" : (all ? "all" : "pure (default)");
+        /* No "running N of M" here: gtest applies the filter lazily (at
+           RunAllTests), so the to-run count is not available yet. */
+        printf("*** gui_test mode: %s%s — %d cases registered ***\n",
+               mode, explicitFilter ? ", explicit --gtest_filter" : "", total);
+        if(!visual && !all && !explicitFilter){
+            int excluded = 0;
+            visualFilter(&excluded,true);
+            std::string names;
+            for(const char* s:VISUAL_SUITES){
+                if(!names.empty()) names += ", ";
+                names += s;
+            }
+            printf("*** %d visual suites / %d cases excluded (case-level): %s\n",
+                   (int)(sizeof(VISUAL_SUITES)/sizeof(VISUAL_SUITES[0])), excluded, names.c_str());
+            printf("*** %d A-class cases ride the pure run (PURE_CASES) ***\n",
+                   (int)(sizeof(PURE_CASES)/sizeof(PURE_CASES[0])));
+            printf("*** use -all (everything) or -visual (excluded set only) ***\n");
+        }
+        fflush(stdout);
+    }
+
+    gWatchdogThread = std::thread(watchdogLoop);
+    ::testing::AddGlobalTestEnvironment(new GUIEnvironment(argc,(const char**)argv, !ci));
     ::testing::UnitTest::GetInstance()->listeners().Append(new GuiTestListener);
     return RUN_ALL_TESTS();
 }

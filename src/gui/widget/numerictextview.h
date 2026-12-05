@@ -1,13 +1,17 @@
 #ifndef __NUMERIC_TEXT_VIEW_H__
 #define __NUMERIC_TEXT_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 namespace cdroid{
-class NumericTextView:public TextView {
+class CDROID_PUBLIC_API NumericTextView:public TextView {
 public:
     DECLARE_UIEVENT(void,OnValueChangedListener,NumericTextView&,int/*value*/, bool/*isValid*/, bool/*isFinished*/);
 private:
     static constexpr int RADIX = 10;
-    static constexpr double LOG_RADIX = std::log(RADIX);
+    /* log(RADIX) precomputed — std::log is not a constant expression
+       (libstdc++'s constant-folding acceptance is a GCC extension that
+       libc++/NDK rejects) */
+    static constexpr double LOG_RADIX = 2.302585092994046;
 
     int mMinValue = 0;
     int mMaxValue = 99;

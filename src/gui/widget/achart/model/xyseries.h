@@ -1,9 +1,10 @@
 #ifndef __XY_SERRIES_H__
 #define __XY_SERRIES_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/util/mathhelper.h>
 #include <widget/achart/util/indexxymap.h>
 namespace cdroid{
-class XYSeries{
+class CDROID_PUBLIC_API XYSeries{
 private:
     /** The series title. */
     std::string mTitle;

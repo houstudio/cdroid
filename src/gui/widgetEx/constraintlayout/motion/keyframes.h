@@ -30,6 +30,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_KEY_FRAMES_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_KEY_FRAMES_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <unordered_map>
@@ -42,7 +43,7 @@ namespace cdroid {
 class Context;
 class XmlPullParser;
 
-class KeyFrames {
+class CDROID_PUBLIC_API KeyFrames {
   public:
     KeyFrames() = default;
     // Parse <KeyFrameSet>; `parser` is at the <KeyFrameSet> START_TAG and is consumed through its

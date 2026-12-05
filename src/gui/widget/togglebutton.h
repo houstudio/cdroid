@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __TOGGLE_BUTTON_H__
 #define __TOGGLE_BUTTON_H__
+#include <core/cdroidefs.h>
 #include <widget/compoundbutton.h>
 namespace cdroid{
-class ToggleButton:public CompoundButton{
+class CDROID_PUBLIC_API ToggleButton:public CompoundButton{
 private:
     float mDisabledAlpha;
-    std::string mTextOn;
-    std::string mTextOff;
+    std::u16string mTextOn;   // u16: pool-native, per-flip zero transcode
+    std::u16string mTextOff;
     Drawable*mIndicatorDrawable;
     void syncTextState();
     void updateReferenceToIndicatorDrawable(Drawable* backgroundDrawable);
@@ -33,9 +34,14 @@ public:
     ToggleButton(Context*ctx);
     ToggleButton(Context*ctx,const AttributeSet* attrs);
     ToggleButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
-    const std::string getTextOn()const;
+    ToggleButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
+    const std::u16string& getTextOnU16()const;   // internal UTF-16 face
+    const std::string getTextOn()const;   // boundary conversion
+    void setTextOn(const std::u16string& textOn);
     void setTextOn(const std::string& textOn);
-    const std::string getTextOff()const;
+    const std::u16string& getTextOffU16()const;   // internal UTF-16 face
+    const std::string getTextOff()const;   // boundary conversion
+    void setTextOff(const std::u16string& textOff);
     void setTextOff(const std::string& textOff);
     float getDisabledAlpha() const;
     void setChecked(bool checked)override;

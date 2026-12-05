@@ -3,58 +3,57 @@
      preference classes only, fragment navigation flattened). -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="network_and_internet_screen"
-    android:title="Network &amp; internet">
+    android:title="@string/network_dashboard_title">
 
     <Preference
         android:key="ip_address"
-        android:title="IP 地址"
-        android:summary="点按查看网络详情" />
+        android:title="@string/prefdemo_ip"
+        android:summary="@string/prefdemo_" />
 
     <SwitchPreference
         android:key="wifi_enabled"
-        android:title="Wi&#8209;Fi"
+        android:title="@string/prefdemo_wi_8209_fi"
         android:summaryOn="On"
         android:summaryOff="Off"
         android:defaultValue="true" />
 
     <Preference
         android:key="wifi_status"
-        android:title="Wi&#8209;Fi status"
-        android:summary="…"
+        android:title="@string/prefdemo_wi_8209_fi_status"
+        android:summary="@string/prefdemo_"
         android:dependency="wifi_enabled"
         android:selectable="false" />
 
     <Preference
         android:key="wifi_pick"
-        android:title="选择网络"
-        android:summary="扫描可用网络并连接"
+        android:title="@string/prefdemo_select_network"
         android:dependency="wifi_enabled" />
 
     <ListPreference
         android:key="wifi_sleep_policy"
-        android:title="Wi&#8209;Fi during sleep"
+        android:title="@string/prefdemo_wi_8209_fi_during_sleep"
         android:entries="@array/prefdemo_wifi_sleep_entries"
         android:entryValues="@array/prefdemo_wifi_sleep_values"
         android:defaultValue="2" />
 
     <SwitchPreference
         android:key="wifi_network_available"
-        android:title="Network notification"
-        android:summary="Notify me whenever a network is available"
+        android:title="@string/prefdemo_network_notification"
+        android:summary="@string/prefdemo_notify_me_whenever_a_network_is_availabl"
         android:dependency="wifi_enabled"
         android:defaultValue="true" />
 
-    <PreferenceCategory android:title="Hotspot &amp; tethering">
+    <PreferenceCategory android:title="@string/tether_settings_title_all">
 
         <SwitchPreference
             android:key="wifi_hotspot"
-            android:title="Wi&#8209;Fi hotspot"
+            android:title="@string/prefdemo_wi_8209_fi_hotspot"
             android:summaryOff="Off"
             android:defaultValue="false" />
 
         <Preference
             android:key="usb_tethering"
-            android:title="USB tethering"
+            android:title="@string/tether_settings_title_usb"
             android:dependency="wifi_hotspot" />
 
         <!-- AOSP: a SwitchPreference (BluetoothTetherPreferenceController);
@@ -66,21 +65,21 @@
              data plane comes from scripts/bt-bench.sh (AOSP: Tethering/netd). -->
         <SwitchPreference
             android:key="bluetooth_tethering"
-            android:title="Bluetooth tethering"
+            android:title="@string/tether_settings_title_bluetooth"
             android:summaryOff="Off" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Mobile network">
+    <PreferenceCategory android:title="@string/network_settings_title">
 
         <SwitchPreference
             android:key="airplane_mode"
-            android:title="Airplane mode"
+            android:title="@string/airplane_mode"
             android:defaultValue="false" />
 
         <Preference
             android:key="mobile_data"
-            android:title="Mobile data"
+            android:title="@string/data_usage_cellular_data"
             android:dependency="airplane_mode" />
 
     </PreferenceCategory>

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_MULTISELECT_LIST_PREFERENCE_H__
 #define __CDROID_MULTISELECT_LIST_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <set>
@@ -31,7 +32,7 @@ class Parcel;
  * displays a list of entries as a dialog. This preference saves a set of
  * strings.
  */
-class MultiSelectListPreference : public DialogPreference {
+class CDROID_PUBLIC_API MultiSelectListPreference : public DialogPreference {
 public:
     MultiSelectListPreference(Context& context);
     MultiSelectListPreference(Context& context, const AttributeSet& attrs);

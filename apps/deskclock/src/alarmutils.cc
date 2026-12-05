@@ -28,10 +28,10 @@ std::string AlarmUtils::getFormattedTime(Context& context, Calendar& time) {
     const std::string weekday = SHORT_WEEKDAYS[(dayOfWeek + 5) % 7];
     char buf[64];
     if (is24) {
-        snprintf(buf, sizeof(buf), "%s %02d:%02d", weekday, hour, minute);
+        snprintf(buf, sizeof(buf), "%s %02d:%02d", weekday.c_str(), hour, minute);
     } else {
         const int hour12 = hour % 12;
-        snprintf(buf, sizeof(buf), "%s %d:%02d %s", weekday, hour12 == 0 ? 12 : hour12, minute,
+        snprintf(buf, sizeof(buf), "%s %d:%02d %s", weekday.c_str(), hour12 == 0 ? 12 : hour12, minute,
                  hour < 12 ? "AM" : "PM");
     }
     return buf;

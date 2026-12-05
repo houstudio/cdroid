@@ -21,13 +21,13 @@ namespace cdroid {
 namespace deskclock {
 namespace alarms {
 
-Animator* ExpandedAlarmViewHolder::onAnimateChange(std::vector<Object*>* payloads,
+Animator* ExpandedAlarmViewHolder::onAnimateChange(std::vector<void*>* payloads,
         int fromLeft, int fromTop, int fromRight, int fromBottom, int64_t duration) {
     if (payloads == nullptr || payloads->empty()) {
         return nullptr;
     }
     bool hasRepeatDaysPayload = false;
-    for (Object* payload : *payloads) {
+    for (void* payload : *payloads) {
         if (payload == AlarmItemHolder::ANIMATE_REPEAT_DAYS()) {
             hasRepeatDaysPayload = true;
             break;
@@ -319,30 +319,30 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
 
     // Collapse handler.
     itemView->setOnClickListener([this](View&) {
-        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
         if (holder != nullptr) holder->collapse();
     });
     arrow->setOnClickListener([this](View&) {
-        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
         if (holder != nullptr) holder->collapse();
     });
     // Edit time handler.
     clock->setOnClickListener([this](View&) {
-        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onClockClicked(holder->item);
         }
     });
     // Edit label handler.
     editLabel->setOnClickListener([this](View&) {
-        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onEditLabelClicked(holder->item);
         }
     });
     // Vibrator checkbox handler.
     vibrateCheckBox->setOnClickListener([this](View& view) {
-        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->setAlarmVibrationEnabled(holder->item,
                     ((CheckBox*) &view)->isChecked());
@@ -350,7 +350,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     });
     // Ringtone editor handler.
     ringtone->setOnClickListener([this](View&) {
-        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onRingtoneClicked(*this->itemView->getContext(),
                     holder->item);
@@ -358,7 +358,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     });
     // Delete alarm handler.
     deleteView->setOnClickListener([this](View& view) {
-        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onDeleteClicked(holder);
             view.announceForAccessibility(
@@ -367,7 +367,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     });
     // Repeat checkbox handler.
     repeat->setOnClickListener([this](View& view) {
-        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+        AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
         const bool checked = ((CheckBox*) &view)->isChecked();
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->setAlarmRepeatEnabled(holder->item, checked);
@@ -377,7 +377,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     // Day buttons handler.
     for (int i = 0; i < 7; i++) {
         dayButtons[i]->setOnClickListener([this, i](View& view) {
-            AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
+            AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(boundItemHolder());
             const bool isChecked = ((CompoundButton*) &view)->isChecked();
             if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
                 holder->alarmTimeClickHandler->setDayOfWeekEnabled(holder->item, isChecked, i);
@@ -417,14 +417,13 @@ void ExpandedAlarmViewHolder::bindDaysOfWeekButtons(const data::Alarm& alarm, Co
         CompoundButton* dayButton = dayButtons[i];
         if (alarm.getWeekdays().isBitOn(weekdays[i])) {
             dayButton->setChecked(true);
-            // windowBackground color for the checked day (ThemeUtils resolveColor).
-            int windowBackground = 0xFF212121;
-            TypedValue value;
-            if (context.getTheme().resolveAttribute(0x01010001 /* windowBackground */,
-                    &value, true)) {
-                windowBackground = value.data;
-            }
-            dayButton->setTextColor(windowBackground);
+            /* AOSP reads the theme's windowBackground for the checked-day text
+             * color (dark text on the light circle). A themed-attribute read
+             * is fragile here: a failed or mis-resolved lookup leaves the
+             * text white-on-white (invisible) — an official demo must not
+             * depend on it. Use the app's own themed background color, which
+             * is the same value by construction. */
+            dayButton->setTextColor(context.getColor(R::color::default_background));
         } else {
             dayButton->setChecked(false);
             dayButton->setTextColor(0xFFFFFFFF);

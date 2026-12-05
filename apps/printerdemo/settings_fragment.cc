@@ -40,6 +40,15 @@ public:
                                cdroid::Bundle*) override{
         return inflater->inflate(printerdemo::R::layout::fragment_settings, container, false);
     }
+    ~SettingsFragment() override {
+        /* Purge-safe ownership close-out (see WifiFragment's dtor).
+         * dismiss FIRST: only dismiss()->close() frees the Window stack
+         * (WindowManager::removeWindow unlists but does not free); deleting
+         * a still-showing dialog would leak the whole window tree. */
+        if (mDetailsDialog != nullptr) mDetailsDialog->dismiss();
+        delete mDetailsDialog;
+    }
+
     void onViewCreated(cdroid::View* view, cdroid::Bundle*) override{
         cdroid::Fragment::onViewCreated(view, nullptr);
         cdroid::SeekBar* seek = (cdroid::SeekBar*)view->findViewById(printerdemo::R::id::seek_brightness);
@@ -102,6 +111,10 @@ public:
     }
 
 private:
+    /** The network-details dialog (caller-owns contract — see
+     *  showNetworkDetails). */
+    cdroid::AlertDialog* mDetailsDialog = nullptr;
+
     // WifiInfo's int is little-endian packed (AOSP): first octet = low byte.
     static std::string ipToString(uint32_t ip) {
         if (!ip) return std::string();
@@ -113,13 +126,13 @@ private:
         if (mIpValue == nullptr) return;
         cdroid::NetworkInfo ni =
             cdroid::ConnectivityManager::getInstance().getActiveNetworkInfo();
-        if (!ni.isConnected()) { mIpValue->setText("未连接"); return; }
+        if (!ni.isConnected()) { mIpValue->setText(getContext()->getString(printerdemo::R::string::net_not_connected)); return; }
         if (ni.getType() == cdroid::ConnectivityManager::TYPE_WIFI) {
             const std::string ip = ipToString((uint32_t)cdroid::WifiManager::getInstance()
                                                   .getConnectionInfo().getIpAddress());
-            mIpValue->setText("Wi-Fi · " + (ip.empty() ? "未获取" : ip));
+            mIpValue->setText("Wi-Fi · " + (ip.empty() ? getContext()->getString(printerdemo::R::string::net_no_ip) : ip));
         } else if (ni.getType() == cdroid::ConnectivityManager::TYPE_ETHERNET) {
-            mIpValue->setText("以太网" + ethernetSummary());
+            mIpValue->setText(getContext()->getString(printerdemo::R::string::net_ethernet) + ethernetSummary());
         } else {
             mIpValue->setText(ni.getTypeName());
         }
@@ -145,10 +158,17 @@ private:
         body->setPadding(48, 36, 48, 8);
         auto* scroll = new cdroid::ScrollView(ctx);
         scroll->addView(body);
-        cdroid::AlertDialog::Builder(ctx)
-            .setTitle("网络详情")
+        /* Caller-owns Dialog contract (see WifiFragment::connectTo): hold
+         * the dialog — dropping Builder::show()'s return leaked one
+         * AlertController per details open (vg pd15fix). Retiring a
+         * still-showing dialog needs dismiss() first (frees the window
+         * stack; a bare delete would leak it). */
+        if (mDetailsDialog != nullptr) mDetailsDialog->dismiss();
+        delete mDetailsDialog;
+        mDetailsDialog = cdroid::AlertDialog::Builder(ctx)
+            .setTitle(getContext()->getString(printerdemo::R::string::net_details_title))
             .setView(scroll)
-            .setPositiveButton("确定", [](cdroid::DialogInterface&, int){})
+            .setPositiveButton(getContext()->getString(printerdemo::R::string::common_ok), [](cdroid::DialogInterface&, int){})
             .show();
     }
 
@@ -156,21 +176,22 @@ private:
         cdroid::ConnectivityManager& cm = cdroid::ConnectivityManager::getInstance();
         std::string text;
         cdroid::NetworkInfo ni = cm.getActiveNetworkInfo();
-        text += "活动网络: " + (ni.isConnected() ? ni.getTypeName() + " 已连接"
-                                                 : ni.getTypeName() + " 未连接");
+        text += ni.isConnected()
+                ? getContext()->getString(printerdemo::R::string::net_active_on, {ni.getTypeName()})
+                : getContext()->getString(printerdemo::R::string::net_active_off, {ni.getTypeName()});
         if (!ni.getExtraInfo().empty()) text += "  (" + ni.getExtraInfo() + ")";
         text += "\n";
 
         // Wi-Fi block (supplicant state; IP comes from the platform address
         // push, so static assignments show too).
         cdroid::WifiManager& wifi = cdroid::WifiManager::getInstance();
-        text += std::string("\nWi-Fi  ") + (wifi.isWifiEnabled() ? "开" : "关");
+        text += std::string("\nWi-Fi  ") + (wifi.isWifiEnabled() ? getContext()->getString(printerdemo::R::string::common_on) : getContext()->getString(printerdemo::R::string::common_off));
         if (wifi.isWifiEnabled()) {
             cdroid::WifiInfo info = wifi.getConnectionInfo();
             const std::string ssid = info.getSSID();
             const std::string ip = ipToString((uint32_t)info.getIpAddress());
-            text += std::string("\n  IP ") + (ip.empty() ? "未获取" : ip)
-                  + "   信号 " + std::to_string(info.getRssi()) + " dBm"
+            text += std::string("\n  IP ") + (ip.empty() ? getContext()->getString(printerdemo::R::string::net_no_ip) : ip)
+                  + "   " + getContext()->getString(printerdemo::R::string::wifi_signal) + std::to_string(info.getRssi()) + " dBm"
                   + "\n  BSSID " + info.getBSSID()
                   + "   MAC " + info.getMacAddress();
             if (!ssid.empty()) text += "\n  SSID " + ssid;
@@ -179,21 +200,21 @@ private:
         // Ethernet blocks: full DhcpInfo dump per available iface.
         cdroid::EthernetManager& em = cdroid::EthernetManager::getInstance();
         const std::vector<std::string> ifaces = em.getAvailableInterfaces();
-        text += "\n以太网";
+        text += std::string("\n") + getContext()->getString(printerdemo::R::string::net_ethernet);
         if (ifaces.empty()) {
-            text += "\n  (无可用接口)";
+            text += std::string("\n  ") + getContext()->getString(printerdemo::R::string::net_no_iface);
         } else {
             for (const std::string& iface : ifaces) {
                 const cdroid::DhcpInfo d = em.getDhcpInfo(iface);
                 const std::string ip = cdroid::DhcpInfo::intToStr(d.ipAddress);
                 text += "\n  " + iface + (em.isAvailable(iface) ? "  up" : "  down")
-                      + "\n    IP " + (ip.empty() || ip == "0.0.0.0" ? "未获取" : ip)
-                      + "  掩码 " + cdroid::DhcpInfo::intToStr(d.netmask)
-                      + "  网关 " + cdroid::DhcpInfo::intToStr(d.gateway)
+                      + "\n    IP " + (ip.empty() || ip == "0.0.0.0" ? getContext()->getString(printerdemo::R::string::net_no_ip) : ip)
+                      + "  " + getContext()->getString(printerdemo::R::string::net_mask) + cdroid::DhcpInfo::intToStr(d.netmask)
+                      + "  " + getContext()->getString(printerdemo::R::string::net_gateway) + cdroid::DhcpInfo::intToStr(d.gateway)
                       + "\n    DNS " + cdroid::DhcpInfo::intToStr(d.dns1)
                       + (d.dns2 ? (" / " + cdroid::DhcpInfo::intToStr(d.dns2)) : std::string())
-                      + "  服务器 " + cdroid::DhcpInfo::intToStr(d.serverAddress)
-                      + "  租约 " + std::to_string(d.leaseDuration) + "s";
+                      + "  " + getContext()->getString(printerdemo::R::string::net_dns) + cdroid::DhcpInfo::intToStr(d.serverAddress)
+                      + "  " + getContext()->getString(printerdemo::R::string::net_lease) + std::to_string(d.leaseDuration) + "s";
             }
         }
         return text;

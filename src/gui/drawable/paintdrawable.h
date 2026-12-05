@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __PAINT_DRAWABLE_H__
 #define __PAINT_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/shapedrawable.h>
 
 namespace cdroid{
 
-class PaintDrawable:public ShapeDrawable{
+class CDROID_PUBLIC_API PaintDrawable:public ShapeDrawable{
 public:
     PaintDrawable();
     PaintDrawable(int color);

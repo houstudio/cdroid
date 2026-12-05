@@ -22,7 +22,7 @@
 #include <widget/edgeeffect.h>
 namespace cdroid{
 class HapticScrollFeedbackProvider;
-class ScrollView:public FrameLayout{
+class CDROID_PUBLIC_API ScrollView:public FrameLayout{
 private:
     class SavedState;
     static constexpr int INVALID_POINTER=-1;
@@ -44,8 +44,10 @@ private:
 
     OverScroller* mScroller;
     VelocityTracker*mVelocityTracker;
+protected:
     EdgeEffect* mEdgeGlowTop;
     EdgeEffect* mEdgeGlowBottom;
+private:
     float mVerticalScrollFactor;
     int mActivePointerId = INVALID_POINTER;
     int mScrollOffset[2] ;
@@ -64,7 +66,6 @@ private:
     bool isOffScreen(const View* descendant);
     bool isWithinDeltaOfScreen(const View* descendant, int delta, int height);
     void doScrollY(int delta);
-    void smoothScrollBy(int dx, int dy);
     int consumeFlingInStretch(int unconsumed);
     bool scrollToChildRect(const Rect& rect, bool immediate);
     bool shouldDisplayEdgeEffects()const;
@@ -79,11 +80,7 @@ protected:
     static constexpr float FLING_DESTRETCH_FACTOR = 4.f;
     float getTopFadingEdgeStrength()override;
     float getBottomFadingEdgeStrength()override;
-    void setEdgeEffectColor(int color);
-    void setBottomEdgeEffectColor(int color);
-    void setTopEdgeEffectColor(int color);
-    int  getTopEdgeEffectColor()const;
-    int getBottomEdgeEffectColor()const;
+
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
     void onOverScrolled(int scrollX, int scrollY, bool clampedX, bool clampedY)override;
     void onSizeChanged(int w, int h, int oldw, int oldh)override;
@@ -102,6 +99,9 @@ protected:
     bool requestChildRectangleOnScreen(View* child,Rect& rectangle, bool immediate)override;
     void onLayout(bool changed, int l, int t, int w, int h)override;
     void draw(Canvas& canvas)override;
+    /* AOSP 31+ TYPE_STRETCH: content offset during overscroll (see .cc). */
+    float getOverscrollStretchOffset();
+    void dispatchDraw(Canvas& canvas)override;
     void onRestoreInstanceState(Parcelable& state)override;
     Parcelable*onSaveInstanceState()override;
 public:
@@ -132,7 +132,6 @@ public:
     bool pageScroll(int direction);
     bool fullScroll(int direction);
     bool arrowScroll(int direction);
-    void smoothScrollTo(int x, int y);
     void computeScroll()override;
     void requestChildFocus(View* child, View* focused)override;
     void requestLayout()override;
@@ -146,8 +145,17 @@ public:
             int dxUnconsumed, int dyUnconsumed)override;
     bool onNestedFling(View* target, float velocityX, float velocityY, bool consumed)override;
     void fling(int velocityY);
+    // AOSP public smooth-scroll API.
+    void smoothScrollBy(int dx, int dy);
+    void smoothScrollTo(int x, int y);
+    // AOSP public edge-effect color API (API 29).
+    void setEdgeEffectColor(int color);
+    void setBottomEdgeEffectColor(int color);
+    void setTopEdgeEffectColor(int color);
+    int  getTopEdgeEffectColor()const;
+    int getBottomEdgeEffectColor()const;
 };
-class ScrollView::SavedState:public BaseSavedState{
+class CDROID_PUBLIC_API ScrollView::SavedState:public BaseSavedState{
 public:
     int scrollPosition;
 public:

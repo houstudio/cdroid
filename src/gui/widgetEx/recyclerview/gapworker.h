@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __GAP_WORKER_H__
 #define __GAP_WORKER_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 class RecyclerView;
-class GapWorker{
+class CDROID_PUBLIC_API GapWorker{
 protected:
     class Task {
     public:
@@ -68,8 +69,8 @@ protected:
      * Prefetch information associated with a specific RecyclerView.
      */
     class LayoutPrefetchRegistryImpl:public RecyclerView::LayoutManager::LayoutPrefetchRegistry {
-        int mPrefetchDx=5;
-        int mPrefetchDy=5;
+        int mPrefetchDx=0;
+        int mPrefetchDy=0;
         int mCount;
         std::vector<int> mPrefetchArray;
     protected:
@@ -85,6 +86,7 @@ protected:
     };
 public:
     GapWorker();
+    ~GapWorker();
     void add(RecyclerView* recyclerView);
     void remove(RecyclerView* recyclerView);
     void prefetch(int64_t deadlineNs);

@@ -16,57 +16,51 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <content/dateformat.h>
+#include <core/timezone.h>
 #include <cctype>
 #include <content/simpledateformat.h>
 #include <content/Locale.h>
 #include <cstring>
 #include <stdexcept>
 
-#ifdef ENABLE_I18N
 // Locale-dependent hour cycle and hour+minute pattern pools come from the
 // i18n engine; these includes stay inside the library.
 #include <content/i18nbridge.h>
 #include <content/i18n/data_resource.h>
 #include <content/i18n/str_util.h>
-#endif
 
 namespace cdroid {
 
 // ---- android.text.format.DateFormat statics ----
 
-#ifdef ENABLE_I18N
 // The locale's default hour cycle, straight from the DEFAULT_HOUR pool
 // ('H' = 24-hour, 'h' = 12-hour).
 static bool localePrefers24Hour(const Locale& locale) {
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return false;
-    char* defaultHour = resource.GetString(i18n::DataResourceType::DEFAULT_HOUR);
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return false;
+    char* defaultHour = localeResource->resource.GetString(i18n::DataResourceType::DEFAULT_HOUR);
     return defaultHour && std::strlen(defaultHour) >= 1 && defaultHour[0] == 'H';
 }
 
 // Hour+minute pattern from the i18n time-pattern pool: index 0 = 12-hour
 // ("h:mm a"), index 1 = 24-hour ("H:mm"); both already localized.
 static std::string localeHourMinutePattern(const Locale& locale, bool hour12) {
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return std::string();
-    char* timePatterns = resource.GetString(i18n::DataResourceType::GREGORIAN_TIME_PATTERNS);
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return std::string();
+    char* timePatterns = localeResource->resource.GetString(i18n::DataResourceType::GREGORIAN_TIME_PATTERNS);
     if (timePatterns == nullptr || std::strlen(timePatterns) == 0) return std::string();
     return i18n::Parse(timePatterns, hour12 ? 0 : 1);
 }
-#endif
 
 bool DateFormat::is24HourFormat(Context* context) {
     // AOSP consults Settings.System.TIME_12_24 first; CDROID has no settings
     // store, so the locale's natural hour cycle is the answer (the context's
     // resources locale once per-Context config lookups grow, default for now).
     (void)context;
-#ifdef ENABLE_I18N
     return localePrefers24Hour(Locale::getDefault());
-#else
     return false; // en default hour cycle is 12-hour
-#endif
 }
 
 bool DateFormat::hasSeconds(const std::string& inFormat) {
@@ -173,61 +167,149 @@ std::string DateFormat::format(const std::string& inFormat, Calendar& inCalendar
     return formatter.format(inCalendar.getTimeInMillis());
 }
 
+// ---- DTPG-lite pattern surgery helpers (quoted-literal aware) ----
+
+// Locate the first unquoted run of `field` letters. Returns false when the
+// pattern never uses the field.
+static bool findFieldRun(const std::string& pattern, char field,
+                         size_t& start, size_t& end) {
+    bool quoted = false;
+    for (size_t i = 0; i < pattern.size(); ++i) {
+        const char c = pattern[i];
+        if (c == '\'') { quoted = !quoted; continue; }
+        if (quoted || c != field) continue;
+        start = i;
+        end = i;
+        while (end < pattern.size() && pattern[end] == field) ++end;
+        return true;
+    }
+    return false;
+}
+
+// Remove the field's run plus the separator binding it to the right neighbor
+// (", " joins and CJK markers like 年/日 alike — a suffix marker travels with
+// its field), then trim ASCII join separators left dangling at the ends
+// (multi-byte markers such as a surviving 月 are NOT joins — keep them).
+// "EEEE, MMMM d, y" -y-> "EEEE, MMMM d"; "y年M月d日" -y-> "M月d日";
+// "y年M月d日" -d-> "y年M月"; "d MMMM y" -d -> "MMMM y".
+static void stripFieldToken(std::string& pattern, char field) {
+    size_t rs, re;
+    if (!findFieldRun(pattern, field, rs, re)) return;
+    // Extend over the right separator run (non-ASCII bytes are all >= 0x80,
+    // so multibyte markers count as separators).
+    size_t rend = re;
+    while (rend < pattern.size() && !std::isalpha((unsigned char)pattern[rend])) ++rend;
+    pattern.erase(rs, rend - rs);
+    // Trim dangling ASCII joins only (commas, spaces, slashes), stopping at
+    // field letters, quoted literals and any multi-byte character.
+    const auto asciiJoin = [](char c) {
+        const unsigned char u = (unsigned char)c;
+        return u < 0x80 && !std::isalpha(u) && c != '\'';
+    };
+    size_t b = 0, e = pattern.size();
+    while (b < e && asciiJoin(pattern[b])) ++b;
+    while (e > b && asciiJoin(pattern[e - 1])) --e;
+    if (b > 0 || e < pattern.size()) pattern = pattern.substr(b, e - b);
+}
+
+// The pattern's own run for the field ("yyyy" / "y"), for year-only
+// skeletons like DatePicker's "y".
+static std::string extractFieldRun(const std::string& pattern, char field) {
+    size_t rs, re;
+    if (findFieldRun(pattern, field, rs, re)) return pattern.substr(rs, re - rs);
+    return std::string(1, field);
+}
+
+// Match a name field's width to the skeleton (name forms only: 3 = short,
+// 4 = wide, 5 = narrow; a numeric month stays numeric — zh "M月d日" IS the
+// abbreviated month — so widening only happens between name forms).
+static void setFieldRunWidth(std::string& pattern, char field, int width) {
+    if (width < 3) return;
+    size_t rs, re;
+    if (!findFieldRun(pattern, field, rs, re)) return;
+    if (re - rs < 3) return;   // numeric form: keep the locale's choice
+    pattern.replace(rs, re - rs, width, field);
+}
+
 std::string DateFormat::getBestDateTimePattern(const Locale& locale, const std::string& skeleton) {
-#ifdef ENABLE_I18N
     // DTPG-lite: map the skeleton's field requests onto the engine pools —
     // GREGORIAN_FULL_MEDIUM_SHORT_PATTERN holds the locale-ordered combined
-    // date patterns [full(with weekday), medium, short], and the hour-minute
-    // pool carries the localized time pattern. ICU's real DTPG would
-    // per-field best-match; this subset covers the DateUtils skeletons.
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return skeleton;
+    // patterns [full(with weekday), medium, short]; GREGORIAN_DATE_PATTERNS
+    // carries the ICU available-formats subset ([0]="EMMMd" through
+    // [7]="MMMM d, y"); the hour-minute pool carries the localized time
+    // pattern. ICU's real DTPG would per-field best-match; this subset covers
+    // the DateUtils skeletons plus the picker skeletons ("y", "EMMMd",
+    // "MMMMy", "hm"/"Hm").
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return skeleton;
+    const i18n::DataResource& resource = localeResource->resource;
     char* fms = resource.GetString(i18n::DataResourceType::GREGORIAN_FULL_MEDIUM_SHORT_PATTERN);
     if (fms == nullptr || std::strlen(fms) == 0) return skeleton;
-
-    // Field census of the skeleton.
-    auto has = [&](char c) { return skeleton.find(c) != std::string::npos; };
-    const bool wantWeekday = has('E');
-    const bool wantYear    = has('y');
-    const bool wantTime    = has('h') || has('H') || has('j') || has('K') || has('k');
-    const bool numeric     = has('M') && skeleton.find("MMM") == std::string::npos;
-
-    // Date part: full (weekday) / medium (y+M+d) / short (numeric), all in
-    // the locale's own field order.
-    std::string datePart;
-    // Month+day-only year stripping (shared by the wide-month and
-    // abbreviated-month slots): remove the year token and one adjacent
-    // separator ("," / "年" style joins degrade to the space).
-    const auto stripYear = [&datePart]() {
-        size_t ypos = datePart.find('y');
-        if (ypos != std::string::npos) {
-            size_t b = ypos, e = ypos;
-            while (b > 0 && !std::isalpha((unsigned char)datePart[b-1])) b--;
-            while (e < datePart.size() && !std::isalpha((unsigned char)datePart[e])) e++;
-            while (e < datePart.size() && std::isalpha((unsigned char)datePart[e])) e++;
-            datePart = datePart.substr(0, b) + datePart.substr(e);
-        }
+    char* datePatterns = resource.GetString(i18n::DataResourceType::GREGORIAN_DATE_PATTERNS);
+    const auto slot = [&](int index, const std::string& fallback) -> std::string {
+        return (datePatterns != nullptr && std::strlen(datePatterns) > 0)
+                ? i18n::Parse(datePatterns, index) : fallback;
     };
-    const bool fullMonth = skeleton.find("MMMM") != std::string::npos;
-    if (wantWeekday) {
-        datePart = i18n::Parse(fms, 0);
-    } else if (fullMonth) {
-        // Wide month without weekday: the "MMMM d, y" slot of the date
-        // patterns pool (date-patterns.json[7]), e.g. "January 5" / "January
-        // 5, 2010" — the full/medium/short pool only carries abbreviated
-        // months below its weekday-full slot.
-        char* datePatterns =
-                resource.GetString(i18n::DataResourceType::GREGORIAN_DATE_PATTERNS);
-        datePart = (datePatterns != nullptr && std::strlen(datePatterns) > 0)
-                ? i18n::Parse(datePatterns, 7) : i18n::Parse(fms, 1);
-        if (!wantYear) stripYear();
+
+    // Field census of the skeleton (longest run per letter; skeletons carry
+    // no quoted literals).
+    const auto runLen = [&](char c) {
+        int best = 0, cur = 0;
+        for (const char ch : skeleton) {
+            cur = (ch == c) ? cur + 1 : 0;
+            if (cur > best) best = cur;
+        }
+        return best;
+    };
+    const auto has = [&](char c) { return skeleton.find(c) != std::string::npos; };
+    const int ew = runLen('E');
+    const int mw = std::max(runLen('M'), runLen('L'));
+    const bool wantWeekday = ew > 0;
+    const bool wantYear    = has('y');
+    const bool wantDay     = has('d');
+    const bool wantTime    = has('h') || has('H') || has('j') || has('K') || has('k');
+    const bool abbrevMonth = mw == 3;
+    const bool wideMonth   = mw >= 4;
+    const bool numeric     = mw > 0 && mw <= 2;
+
+    // Date part: the closest available format in the locale's own field
+    // order, stripped down to the requested fields.
+    std::string datePart;
+    if (!wantWeekday && mw == 0 && !wantDay) {
+        // Year-only skeleton ("y"): the locale's year run out of medium.
+        datePart = extractFieldRun(i18n::Parse(fms, 1), 'y');
+    } else if (wantWeekday && !wantYear && abbrevMonth && wantDay) {
+        datePart = slot(0, i18n::Parse(fms, 0));   // "EMMMd" available format
+    } else if (wantWeekday && wantYear && abbrevMonth) {
+        datePart = slot(2, i18n::Parse(fms, 0));   // "EEE, MMM d, y"
+    } else if (wantWeekday) {
+        datePart = i18n::Parse(fms, 0);            // full: weekday + wide month + y
+        if (!wantYear) stripFieldToken(datePart, 'y');
+    } else if (abbrevMonth && wantDay && !wantYear) {
+        datePart = slot(1, i18n::Parse(fms, 1));   // "MMMd" available format
+        // (medium can be numeric in some locales, e.g. de "dd.MM.y", so the
+        // named-month slot is preferred when the year is not requested)
+    } else if (wideMonth) {
+        // "MMMM d, y" slot (date-patterns[7]) — the full/medium/short pool
+        // only carries abbreviated months below its weekday-full slot.
+        datePart = slot(7, i18n::Parse(fms, 1));
+        if (!wantYear) stripFieldToken(datePart, 'y');
+        if (!wantDay) stripFieldToken(datePart, 'd');
     } else if (numeric) {
         datePart = i18n::Parse(fms, 2);
+        if (!wantYear) stripFieldToken(datePart, 'y');
+        if (!wantDay) stripFieldToken(datePart, 'd');
     } else {
         datePart = i18n::Parse(fms, 1);
-        if (!wantYear) stripYear();
+        if (!wantYear) stripFieldToken(datePart, 'y');
+        if (!wantDay) stripFieldToken(datePart, 'd');
     }
+
+    // Name-field widths follow the skeleton ("EEEEE"/"MMMMM" stay narrow
+    // name forms; a 1-3 E skeleton normalizes to the short form's 3).
+    if (wantWeekday) setFieldRunWidth(datePart, 'E', std::max(ew, 3));
+    if (mw >= 3) setFieldRunWidth(datePart, 'M', mw);
 
     if (!wantTime) return datePart;
 
@@ -249,10 +331,6 @@ std::string DateFormat::getBestDateTimePattern(const Locale& locale, const std::
     // pool has no glue slot, so the common ", " join stands in (a DTPG-gap
     // simplification, fine for the subset).
     return datePart + ", " + timePart;
-#else
-    (void)locale;
-    return skeleton;
-#endif
 }
 
 } // namespace cdroid
@@ -280,11 +358,13 @@ void DateFormat::setCalendar(std::unique_ptr<Calendar> newCalendar) {
 
 void DateFormat::setLenient(bool lenient) { calendar->setLenient(lenient); }
 bool DateFormat::isLenient() const { return calendar->isLenient(); }
-void DateFormat::setTimeZone(int offsetSeconds) { calendar->setTimeZone(offsetSeconds); }
-int DateFormat::getTimeZone() const { return calendar->getTimeZone(); }
+void DateFormat::setTimeZone(const TimeZone& zone) { calendar->setTimeZone(zone); }
+const TimeZone& DateFormat::getTimeZone() const { return calendar->getTimeZone(); }
 
 bool DateFormat::operator==(const DateFormat& that) const {
-    return getTimeZone() == that.getTimeZone() && isLenient() == that.isLenient();
+    /* AOSP compares zones via TimeZone.equals (id-based). */
+    return getTimeZone().getID() == that.getTimeZone().getID()
+           && isLenient() == that.isLenient();
 }
 
 // AOSP private get(timeStyle, dateStyle, flags, loc): flags bit0 = time

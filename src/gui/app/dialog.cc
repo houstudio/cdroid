@@ -21,6 +21,7 @@
 #include <core/messagequeue.h>
 #include <view/gravity.h>
 #include <content/contextthemewrapper.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -66,7 +67,12 @@ Dialog::Dialog(Context* context,int themeResId,bool createContextThemeWrapper){
 
 Dialog::~Dialog(){
     if(mWindow){
-        WindowManager::getInstance().removeWindow(mWindow);
+        /* Full close (not bare removeWindow): the old path only unlisted the
+         * window — the posted delete lambda never ran, leaking the whole
+         * Window object with its view tree (weardemos case 9 residual: the
+         * two AlertDialog windows per round that removeWindow'd but never
+         * destructed). close() does removeWindow + lifecycle + posted delete. */
+        mWindow->close();
     } else if (mDismissedWindow && Looper::getMainLooper()->getQueue()->isQuitting()) {
         // Dismissed earlier: the window's teardown was handed to close()'s exit
         // animation + posted deletes. At quit those posts are dropped by the
@@ -100,48 +106,73 @@ void Dialog::show(){
         if (mWindow != nullptr) mWindow->setVisibility(View::VISIBLE);
         return;
     }
+    /* The window was torn down by an external path (Dialog::
+       onDetachedFromWindow dropped mWindow — zombie sweep, WM sweep).
+       CDROID deletes the Window object on close, so there is no decor to
+       re-add: AOSP's Dialog.show-after-dismiss re-adds the decor through
+       the WindowManager, but here the object is gone and the two
+       mWindow->getChildAt(0) reads below would dereference nullptr.
+       Cannot re-show; the caller must create a new Dialog. */
+    if (mWindow == nullptr) {
+        LOGE("Dialog::show: window already torn down; dialog cannot be re-shown");
+        return;
+    }
     mCanceled = false;
     if(!mCreated) dispatchOnCreate(nullptr);
     onStart();
-
-    // Theme backdrop (AOSP DecorView role): the dialog window surface is
-    // opaque black; when the content supplied no background, paint the live
-    // theme's colorBackground on the frame so unpainted areas follow the
-    // theme (Light shows light — dialogTheme's ThemeOverlay resolves
-    // colorBackground per host theme) instead of raw black.
-    {
-        ViewGroup* frame = (ViewGroup*)mWindow->getChildAt(0);
-        if (frame != nullptr && frame->getBackground() == nullptr) {
-            // Theme.resolveAttribute flattens a color *reference* to its pool
-            // value (TypedValue.data with resourceId=0) — as an ARGB int that
-            // is effectively transparent, so the frame never wipes the dialog
-            // surface between frames and animating content (e.g. the radial
-            // time picker's crossfade) accumulates on the retained surface.
-            // Resolve through obtainStyledAttributes instead — the same
-            // engine path widgets use, which chases the reference.
-            const uint32_t attrs[] = { (uint32_t) internal::R::attr::colorBackground, 0 };
-            auto ta = mContext->obtainStyledAttributes(attrs);
-            if (ta != nullptr) {
-                const int bgColor = (int) ta->getColor(0, 0xFF000000u);
-                frame->setBackground(new ColorDrawable(bgColor));
-            }
-        }
-    }
 
     ViewGroup*frm=(ViewGroup*)mWindow->getChildAt(0);
     MarginLayoutParams*lp=(MarginLayoutParams*)frm->getLayoutParams();
     const int horzMargin = lp->leftMargin+ lp->rightMargin;
     const int vertMargin = lp->topMargin + lp->bottomMargin;
     Point pt;
-    WindowManager::getInstance().getDefaultDisplay().getSize(pt);
+    /* AOSP ViewRootImpl.measureHierarchy measures against the window's
+     * containing frame (display minus system decor) — never the raw display.
+     * Unregistered content frame = full display = the historical behavior. */
+    const Rect cf = WindowManager::getInstance().getContentFrame();
+    pt.set(cf.width, cf.height);
     LOGD("size=%dx%d margin=%d,%d",pt.x,pt.y,horzMargin,vertMargin);
-    int widthSpec  = MeasureSpec::makeMeasureSpec(pt.x-horzMargin,MeasureSpec::EXACTLY);
+    /* AOSP floating dialogs measure WRAP_CONTENT on BOTH axes
+     * (PhoneWindow.generateLayout: windowIsFloating -> setLayout(
+     * WRAP_CONTENT, WRAP_CONTENT)); the full-screen EXACTLY width here
+     * stretched every dialog into an edge-to-edge slab - title, list and
+     * buttons all rendered on one screen-filling panel with no card
+     * boundary (the "everything is the same grey" look). Wrap the width
+     * like the height; the min-width clamp below keeps AOSP's
+     * windowMinWidthMajor/Minor policy. */
     int heightSpec = MeasureSpec::makeMeasureSpec(pt.y-vertMargin,MeasureSpec::AT_MOST);
-
-    widthSpec  = frm->getChildMeasureSpec(widthSpec ,0,lp->width);
     heightSpec = frm->getChildMeasureSpec(heightSpec,0,lp->height);
-    frm->measure(widthSpec,heightSpec);
-    LOGD("spec=%x/%x measured=%dx%d",widthSpec,heightSpec,frm->getMeasuredWidth(),frm->getMeasuredHeight());
+    /* AOSP ViewRootImpl.measureHierarchy: a WRAP_CONTENT window never gets
+     * measured at the full screen width first. The decor is first tried at
+     * a narrow base size (config_prefDialogWidth, 320dp) so large screens
+     * do not stretch a one-line dialog edge to edge; while the decor reports
+     * MEASURED_STATE_TOO_SMALL the size is bumped to the midpoint of base
+     * and desired, and only a still-too-small result falls back to the full
+     * desired width. This is what keeps AOSP dialogs as narrow cards even
+     * for long lists (rows wrap inside the card instead of sizing it). */
+    const int desiredWidth = pt.x - horzMargin;
+    const int baseSize = (int) mContext->getResources()
+        .getDimensionPixelSize(internal::R::dimen::config_prefDialogWidth);
+    bool goodMeasure = false;
+    int measuredWidth = 0;
+    const auto tryWidth = [&](int available) {
+        const int ws = frm->getChildMeasureSpec(
+            MeasureSpec::makeMeasureSpec(available, MeasureSpec::AT_MOST), 0, lp->width);
+        frm->measure(ws, heightSpec);
+        measuredWidth = frm->getMeasuredWidth();
+    };
+    if (baseSize != 0 && desiredWidth > baseSize) {
+        tryWidth(baseSize);
+        if ((frm->getMeasuredWidthAndState() & View::MEASURED_STATE_TOO_SMALL) == 0) {
+            goodMeasure = true;
+        } else {
+            tryWidth((baseSize + desiredWidth) / 2);
+            if ((frm->getMeasuredWidthAndState() & View::MEASURED_STATE_TOO_SMALL) == 0) {
+                goodMeasure = true;
+            }
+        }
+    }
+    if (!goodMeasure) tryWidth(desiredWidth);
 
     // AOSP: Dialog never places its own window. ViewRootImpl hands WMS the
     // measured wrap-content size via WindowManager.LayoutParams and WMS's
@@ -157,6 +188,25 @@ void Dialog::show(){
      * to ~1.x rows). AOSP ViewRootImpl sizes a wrap-content window INCLUDING
      * the decor background padding; the manual measure here must do the
      * same or the window is short by 2x the padding. */
+    /* AOSP WindowLayout: a wrap-content window's width is floored by the
+     * themed minimum (windowMinWidthMajor when width runs along the screen's
+     * major axis, windowMinWidthMinor otherwise; the fraction base is the
+     * screen's short side). Without it a list dialog collapses to its widest
+     * row; with it, phone-portrait dialogs stay ~95% and wide screens get
+     * the centered 65%-of-short-side card. */
+    {
+        static const uint32_t attrs[] = { R::attr::windowMinWidthMajor,
+                                          R::attr::windowMinWidthMinor, 0 };
+        auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
+        const int shortSide = std::min(pt.x, pt.y);
+        const float frac = ta ? ta->getFraction(pt.x >= pt.y ? 0u : 1u,
+                                                shortSide, shortSide, 0.f) : 0.f;
+        const int minWidth = (int)frac - horzMargin;
+        if (frm->getMeasuredWidth() < minWidth) {
+            const int ws = MeasureSpec::makeMeasureSpec(minWidth, MeasureSpec::EXACTLY);
+            frm->measure(ws, heightSpec);
+        }
+    }
     int bgPadH = 0, bgPadV = 0;
     Rect bgPad;
     if (mWindow->getBackground() != nullptr && mWindow->getBackground()->getPadding(bgPad)) {
@@ -197,6 +247,21 @@ void Dialog::dismiss(){
     // -> dismiss). dismissDialog() sets mShowing=false before firing onDismiss.
     if (!mShowing) return;
     dismissDialog();
+}
+
+void Dialog::onDetachedFromWindow(){
+    /* Called from Window::dispatchDetachedFromWindow (the DecorView ->
+     * getCallback().onDetachedFromWindow() seam) while the window object is
+     * still alive, right before its posted delete frees it. The teardown was
+     * initiated elsewhere (App::performLaunch zombie cleanup, WindowManager
+     * sweep); take the same detach dismissDialog() takes so no later Dialog
+     * path dereferences the dying Window. The weardemos 7.8h SIGSEGV (RIP=0,
+     * virtual call through a tcache-poisoned vptr) was exactly this: the
+     * zombie cleanup freed the AlertDialog's Window, and the page teardown's
+     * ~Dialog -> mWindow->close() ran finishClose on the corpse, posting one
+     * more delete lambda that jumped through the freed vtable. */
+    mDismissedWindow = mWindow; // keep the arbitration handle (see dialog.h)
+    mWindow = nullptr;          // idempotent: same contract as dismissDialog()
 }
 
 void Dialog::dismissDialog(){
@@ -319,13 +384,17 @@ void Dialog::addContentView(View* view,ViewGroup::LayoutParams* params){
     mWindow->addView(view);
 }
 
-void Dialog::setTitle(const std::string&title){
+void Dialog::setTitle(const std::u16string&title){
     mWindow->setText(title);
+}
+
+void Dialog::setTitle(const std::string&title){
+    mWindow->setText(title);   // boundary conversion inside Window
 }
 
 /* Dialog.java:635-637 -- setTitle(@StringRes int) */
 void Dialog::setTitle(int titleId){
-    setTitle(mContext->getString(titleId));
+    setTitle(mContext->getText(titleId));   // u16 door
 }
 
 bool Dialog::onKeyDown(int keyCode,KeyEvent& event){

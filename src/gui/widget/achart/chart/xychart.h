@@ -15,6 +15,7 @@
  */
 #ifndef __XY_CHART_H__
 #define __XY_CHART_H__
+#include <core/cdroidefs.h>
 #include <map>
 #include <vector>
 #include <core/canvas.h>
@@ -28,7 +29,7 @@ class ScatterChart;
 /**
  * The XY chart rendering class.
  */
-class XYChart :public AbstractChart {
+class CDROID_PUBLIC_API XYChart :public AbstractChart {
 private:
     friend class CombinedXYChart;
     /** The current scale value. */

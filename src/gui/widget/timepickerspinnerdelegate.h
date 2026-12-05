@@ -1,12 +1,13 @@
 #ifndef __TIMEPICKER_SPINNER_DELEGATE_H__
 #define __TIMEPICKER_SPINNER_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <core/calendar.h>
 #include <widget/button.h>
 #include <widget/edittext.h>
 #include <widget/timepicker.h>
 #include <widget/numberpicker.h>
 namespace cdroid{
-class TimePickerSpinnerDelegate:public TimePicker::AbstractTimePickerDelegate {
+class CDROID_PUBLIC_API TimePickerSpinnerDelegate:public TimePicker::AbstractTimePickerDelegate {
 private:
     static constexpr bool DEFAULT_ENABLED_STATE = true;
     static constexpr int HOURS_IN_HALF_DAY = 12;

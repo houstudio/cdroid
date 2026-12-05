@@ -25,13 +25,14 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_BARRIER_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_BARRIER_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/helpers/constrainthelper.h>
 #include <widgetEx/constraintlayout/core/widgets/barrier.h>
 
 namespace cdroid {
 
-class Barrier : public ConstraintHelper {
+class CDROID_PUBLIC_API Barrier : public ConstraintHelper {
   public:
     // Direction constants (mirrors clcore::Barrier + START/END for RTL resolution).
     static constexpr int LEFT   = clcore::Barrier::LEFT;

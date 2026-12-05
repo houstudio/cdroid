@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __CHECKABLE_H__
 #define __CHECKABLE_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 //we cant use virtual class as Checkeable,
 //it will cause listview's setItemCheck crashed in  ListView::setupChild
-class Checkable{
+class CDROID_PUBLIC_API Checkable{
 public:
     virtual ~Checkable()=default;
     virtual void setChecked(bool checked) = 0;

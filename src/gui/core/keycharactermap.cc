@@ -1,16 +1,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include <core/inputdevice.h>
+#include <view/keyevent.h>
 #include <private/inputeventlabels.h>
 #include <private/keycharactermap.h>
 #include <core/tokenizer.h>
-#include <cdtypes.h>
-#include <cdlog.h>
+#include <porting/cdtypes.h>
+#include <porting/cdlog.h>
 #include <fstream>
 #include <chrono>
 #include <mutex>
 #include <core/iostreams.h>   // AssetInputStream
 #include <core/app.h>
+#include <text/character.h>
+#include <unicode/unorm2.h>
 // Enables debug output for the parser.
 #define DEBUG_PARSER 0
 
@@ -29,44 +32,24 @@ struct Modifier {
     const char* label;
     int32_t metaState;
 };
-enum{
-  AMETA_NONE = 0,
-  AMETA_ALT_ON = 0x02,
-  AMETA_ALT_LEFT_ON = 0x10,
-  AMETA_ALT_RIGHT_ON = 0x20,
-  AMETA_SHIFT_ON = 0x01,
-  AMETA_SHIFT_LEFT_ON = 0x40,
-  AMETA_SHIFT_RIGHT_ON = 0x80,
-  AMETA_SYM_ON = 0x04,
-  AMETA_FUNCTION_ON = 0x08,
-  AMETA_CTRL_ON = 0x1000,
-  AMETA_CTRL_LEFT_ON = 0x2000,
-  AMETA_CTRL_RIGHT_ON = 0x4000,
-  AMETA_META_ON = 0x10000,
-  AMETA_META_LEFT_ON = 0x20000,
-  AMETA_META_RIGHT_ON = 0x40000,
-  AMETA_CAPS_LOCK_ON = 0x100000,
-  AMETA_NUM_LOCK_ON = 0x200000,
-  AMETA_SCROLL_LOCK_ON = 0x400000
-};
 static const Modifier modifiers[] = {
-        { "shift", AMETA_SHIFT_ON },
-        { "lshift", AMETA_SHIFT_LEFT_ON },
-        { "rshift", AMETA_SHIFT_RIGHT_ON },
-        { "alt", AMETA_ALT_ON },
-        { "lalt", AMETA_ALT_LEFT_ON },
-        { "ralt", AMETA_ALT_RIGHT_ON },
-        { "ctrl", AMETA_CTRL_ON },
-        { "lctrl", AMETA_CTRL_LEFT_ON },
-        { "rctrl", AMETA_CTRL_RIGHT_ON },
-        { "meta", AMETA_META_ON },
-        { "lmeta", AMETA_META_LEFT_ON },
-        { "rmeta", AMETA_META_RIGHT_ON },
-        { "sym", AMETA_SYM_ON },
-        { "fn", AMETA_FUNCTION_ON },
-        { "capslock", AMETA_CAPS_LOCK_ON },
-        { "numlock", AMETA_NUM_LOCK_ON },
-        { "scrolllock", AMETA_SCROLL_LOCK_ON },
+        { "shift", KeyEvent::META_SHIFT_ON },
+        { "lshift", KeyEvent::META_SHIFT_LEFT_ON },
+        { "rshift", KeyEvent::META_SHIFT_RIGHT_ON },
+        { "alt", KeyEvent::META_ALT_ON },
+        { "lalt", KeyEvent::META_ALT_LEFT_ON },
+        { "ralt", KeyEvent::META_ALT_RIGHT_ON },
+        { "ctrl", KeyEvent::META_CTRL_ON },
+        { "lctrl", KeyEvent::META_CTRL_LEFT_ON },
+        { "rctrl", KeyEvent::META_CTRL_RIGHT_ON },
+        { "meta", KeyEvent::META_META_ON },
+        { "lmeta", KeyEvent::META_META_LEFT_ON },
+        { "rmeta", KeyEvent::META_META_RIGHT_ON },
+        { "sym", KeyEvent::META_SYM_ON },
+        { "fn", KeyEvent::META_FUNCTION_ON },
+        { "capslock", KeyEvent::META_CAPS_LOCK_ON },
+        { "numlock", KeyEvent::META_NUM_LOCK_ON },
+        { "scrolllock", KeyEvent::META_SCROLL_LOCK_ON },
 };
 
 #if DEBUG_MAPPING
@@ -203,10 +186,19 @@ KeyCharacterMap* KeyCharacterMap::getDefault() {
             std::ifstream fs(filename);
             if (fs.good()) {
                 KeyCharacterMap::load(filename, fs, FORMAT_ANY, map);
+                // Fingerprint: the 1201 key-family gate reds (45 across
+                // KeyEvent/KCM/KeyListener suites) all traced to the default
+                // map coming up empty-ish in SOME runs — nondeterministic,
+                // never reproduced solo. Log the load outcome so the next
+                // occurrence leaves a trace instead of a silent empty map.
+                LOGW_IF(map == nullptr, "getDefault: load returned null: %s",
+                        filename.c_str());
             } else {
                 if (Asset* asset = App::getInstance().openAsset(filename)) {
                     std::shared_ptr<std::istream> in = std::make_shared<AssetInputStream>(asset);
                     KeyCharacterMap::load(filename, *in, FORMAT_ANY, map);
+                    LOGW_IF(map == nullptr, "getDefault: asset load returned null: %s",
+                            filename.c_str());
                 }
             }
             return map;
@@ -233,7 +225,16 @@ KeyCharacterMap* KeyCharacterMap::getDefault() {
         }
         if (sDefault == nullptr) sDefault = tryLoad("Generic.kcm");
         if (sDefault == nullptr) sDefault = tryLoad("qwerty.kcm");
-        if (sDefault == nullptr) sDefault = KeyCharacterMap::empty();   // last resort
+        if (sDefault == nullptr) {
+            // The flake's silent face: every key test sees the EMPTY map
+            // (getEvents false / display labels 0 / keyboardType UNKNOWN).
+            // Make the fallback LOUD — a red family with this line in the log
+            // is a load failure, not a framework regression.
+            LOGE("getDefault: no .kcm found (exe-walk, CWD, assets) — the "
+                 "EMPTY map stands in; every key test will fail. Was the "
+                 "build tree's Generic.kcm/qwerty.kcm moved mid-run?");
+            sDefault = KeyCharacterMap::empty();   // last resort
+        }
     });
     return sDefault;
 }
@@ -305,6 +306,7 @@ bool KeyCharacterMap::getFallbackAction(int32_t keyCode, int32_t metaState,
 
 char16_t KeyCharacterMap::getMatch(int32_t keyCode, const char16_t* chars, size_t numChars,
         int32_t metaState) const {
+    if (chars == nullptr) throw std::invalid_argument("chars must not be null.");
     char16_t result = 0;
     const Key* key;
     if (getKey(keyCode, &key)) {
@@ -335,6 +337,7 @@ char16_t KeyCharacterMap::getMatch(int32_t keyCode, const char16_t* chars, size_
 
 bool KeyCharacterMap::getEvents(int32_t deviceId, const char16_t* chars, size_t numChars,
         std::vector<KeyEvent>& outEvents) const {
+    if (chars == nullptr) throw std::invalid_argument("chars must not be null.");
     nsecs_t now = std::chrono::steady_clock::now().time_since_epoch().count();// systemTime(SYSTEM_TIME_MONOTONIC);
      
     for (size_t i = 0; i < numChars; i++) {
@@ -473,24 +476,24 @@ bool KeyCharacterMap::matchesMetaState(int32_t eventMetaState, int32_t behaviorM
     // one, both or either of a left/right modifier pair.
     if ((eventMetaState & behaviorMetaState) == behaviorMetaState) {
         const int32_t EXACT_META_STATES =
-                AMETA_CTRL_ON | AMETA_CTRL_LEFT_ON | AMETA_CTRL_RIGHT_ON
-                | AMETA_ALT_ON | AMETA_ALT_LEFT_ON | AMETA_ALT_RIGHT_ON
-                | AMETA_META_ON | AMETA_META_LEFT_ON | AMETA_META_RIGHT_ON;
+                KeyEvent::META_CTRL_ON | KeyEvent::META_CTRL_LEFT_ON | KeyEvent::META_CTRL_RIGHT_ON
+                | KeyEvent::META_ALT_ON | KeyEvent::META_ALT_LEFT_ON | KeyEvent::META_ALT_RIGHT_ON
+                | KeyEvent::META_META_ON | KeyEvent::META_META_LEFT_ON | KeyEvent::META_META_RIGHT_ON;
         int32_t unmatchedMetaState = eventMetaState & ~behaviorMetaState & EXACT_META_STATES;
-        if (behaviorMetaState & AMETA_CTRL_ON) {
-            unmatchedMetaState &= ~(AMETA_CTRL_LEFT_ON | AMETA_CTRL_RIGHT_ON);
-        } else if (behaviorMetaState & (AMETA_CTRL_LEFT_ON | AMETA_CTRL_RIGHT_ON)) {
-            unmatchedMetaState &= ~AMETA_CTRL_ON;
+        if (behaviorMetaState & KeyEvent::META_CTRL_ON) {
+            unmatchedMetaState &= ~(KeyEvent::META_CTRL_LEFT_ON | KeyEvent::META_CTRL_RIGHT_ON);
+        } else if (behaviorMetaState & (KeyEvent::META_CTRL_LEFT_ON | KeyEvent::META_CTRL_RIGHT_ON)) {
+            unmatchedMetaState &= ~KeyEvent::META_CTRL_ON;
         }
-        if (behaviorMetaState & AMETA_ALT_ON) {
-            unmatchedMetaState &= ~(AMETA_ALT_LEFT_ON | AMETA_ALT_RIGHT_ON);
-        } else if (behaviorMetaState & (AMETA_ALT_LEFT_ON | AMETA_ALT_RIGHT_ON)) {
-            unmatchedMetaState &= ~AMETA_ALT_ON;
+        if (behaviorMetaState & KeyEvent::META_ALT_ON) {
+            unmatchedMetaState &= ~(KeyEvent::META_ALT_LEFT_ON | KeyEvent::META_ALT_RIGHT_ON);
+        } else if (behaviorMetaState & (KeyEvent::META_ALT_LEFT_ON | KeyEvent::META_ALT_RIGHT_ON)) {
+            unmatchedMetaState &= ~KeyEvent::META_ALT_ON;
         }
-        if (behaviorMetaState & AMETA_META_ON) {
-            unmatchedMetaState &= ~(AMETA_META_LEFT_ON | AMETA_META_RIGHT_ON);
-        } else if (behaviorMetaState & (AMETA_META_LEFT_ON | AMETA_META_RIGHT_ON)) {
-            unmatchedMetaState &= ~AMETA_META_ON;
+        if (behaviorMetaState & KeyEvent::META_META_ON) {
+            unmatchedMetaState &= ~(KeyEvent::META_META_LEFT_ON | KeyEvent::META_META_RIGHT_ON);
+        } else if (behaviorMetaState & (KeyEvent::META_META_LEFT_ON | KeyEvent::META_META_RIGHT_ON)) {
+            unmatchedMetaState &= ~KeyEvent::META_META_ON;
         }
         return !unmatchedMetaState;
     }
@@ -535,67 +538,65 @@ void KeyCharacterMap::addMetaKeys(std::vector<KeyEvent>& outEvents,
         int32_t deviceId, int32_t metaState, bool down, nsecs_t time,
         int32_t* currentMetaState) {
     // Add and remove meta keys symmetrically.
-#if 0
     if (down) {
         addLockedMetaKey(outEvents, deviceId, metaState, time,
-                AKEYCODE_CAPS_LOCK, AMETA_CAPS_LOCK_ON, currentMetaState);
+                KeyEvent::KEYCODE_CAPS_LOCK, KeyEvent::META_CAPS_LOCK_ON, currentMetaState);
         addLockedMetaKey(outEvents, deviceId, metaState, time,
-                AKEYCODE_NUM_LOCK, AMETA_NUM_LOCK_ON, currentMetaState);
+                KeyEvent::KEYCODE_NUM_LOCK, KeyEvent::META_NUM_LOCK_ON, currentMetaState);
         addLockedMetaKey(outEvents, deviceId, metaState, time,
-                AKEYCODE_SCROLL_LOCK, AMETA_SCROLL_LOCK_ON, currentMetaState);
+                KeyEvent::KEYCODE_SCROLL_LOCK, KeyEvent::META_SCROLL_LOCK_ON, currentMetaState);
 
         addDoubleEphemeralMetaKey(outEvents, deviceId, metaState, true, time,
-                AKEYCODE_SHIFT_LEFT, AMETA_SHIFT_LEFT_ON,
-                AKEYCODE_SHIFT_RIGHT, AMETA_SHIFT_RIGHT_ON,
-                AMETA_SHIFT_ON, currentMetaState);
+                KeyEvent::KEYCODE_SHIFT_LEFT, KeyEvent::META_SHIFT_LEFT_ON,
+                KeyEvent::KEYCODE_SHIFT_RIGHT, KeyEvent::META_SHIFT_RIGHT_ON,
+                KeyEvent::META_SHIFT_ON, currentMetaState);
         addDoubleEphemeralMetaKey(outEvents, deviceId, metaState, true, time,
-                AKEYCODE_ALT_LEFT, AMETA_ALT_LEFT_ON,
-                AKEYCODE_ALT_RIGHT, AMETA_ALT_RIGHT_ON,
-                AMETA_ALT_ON, currentMetaState);
+                KeyEvent::KEYCODE_ALT_LEFT, KeyEvent::META_ALT_LEFT_ON,
+                KeyEvent::KEYCODE_ALT_RIGHT, KeyEvent::META_ALT_RIGHT_ON,
+                KeyEvent::META_ALT_ON, currentMetaState);
         addDoubleEphemeralMetaKey(outEvents, deviceId, metaState, true, time,
-                AKEYCODE_CTRL_LEFT, AMETA_CTRL_LEFT_ON,
-                AKEYCODE_CTRL_RIGHT, AMETA_CTRL_RIGHT_ON,
-                AMETA_CTRL_ON, currentMetaState);
+                KeyEvent::KEYCODE_CTRL_LEFT, KeyEvent::META_CTRL_LEFT_ON,
+                KeyEvent::KEYCODE_CTRL_RIGHT, KeyEvent::META_CTRL_RIGHT_ON,
+                KeyEvent::META_CTRL_ON, currentMetaState);
         addDoubleEphemeralMetaKey(outEvents, deviceId, metaState, true, time,
-                AKEYCODE_META_LEFT, AMETA_META_LEFT_ON,
-                AKEYCODE_META_RIGHT, AMETA_META_RIGHT_ON,
-                AMETA_META_ON, currentMetaState);
+                KeyEvent::KEYCODE_META_LEFT, KeyEvent::META_META_LEFT_ON,
+                KeyEvent::KEYCODE_META_RIGHT, KeyEvent::META_META_RIGHT_ON,
+                KeyEvent::META_META_ON, currentMetaState);
 
         addSingleEphemeralMetaKey(outEvents, deviceId, metaState, true, time,
-                AKEYCODE_SYM, AMETA_SYM_ON, currentMetaState);
+                KeyEvent::KEYCODE_SYM, KeyEvent::META_SYM_ON, currentMetaState);
         addSingleEphemeralMetaKey(outEvents, deviceId, metaState, true, time,
-                AKEYCODE_FUNCTION, AMETA_FUNCTION_ON, currentMetaState);
+                KeyEvent::KEYCODE_FUNCTION, KeyEvent::META_FUNCTION_ON, currentMetaState);
     } else {
         addSingleEphemeralMetaKey(outEvents, deviceId, metaState, false, time,
-                AKEYCODE_FUNCTION, AMETA_FUNCTION_ON, currentMetaState);
+                KeyEvent::KEYCODE_FUNCTION, KeyEvent::META_FUNCTION_ON, currentMetaState);
         addSingleEphemeralMetaKey(outEvents, deviceId, metaState, false, time,
-                AKEYCODE_SYM, AMETA_SYM_ON, currentMetaState);
+                KeyEvent::KEYCODE_SYM, KeyEvent::META_SYM_ON, currentMetaState);
 
         addDoubleEphemeralMetaKey(outEvents, deviceId, metaState, false, time,
-                AKEYCODE_META_LEFT, AMETA_META_LEFT_ON,
-                AKEYCODE_META_RIGHT, AMETA_META_RIGHT_ON,
-                AMETA_META_ON, currentMetaState);
+                KeyEvent::KEYCODE_META_LEFT, KeyEvent::META_META_LEFT_ON,
+                KeyEvent::KEYCODE_META_RIGHT, KeyEvent::META_META_RIGHT_ON,
+                KeyEvent::META_META_ON, currentMetaState);
         addDoubleEphemeralMetaKey(outEvents, deviceId, metaState, false, time,
-                AKEYCODE_CTRL_LEFT, AMETA_CTRL_LEFT_ON,
-                AKEYCODE_CTRL_RIGHT, AMETA_CTRL_RIGHT_ON,
-                AMETA_CTRL_ON, currentMetaState);
+                KeyEvent::KEYCODE_CTRL_LEFT, KeyEvent::META_CTRL_LEFT_ON,
+                KeyEvent::KEYCODE_CTRL_RIGHT, KeyEvent::META_CTRL_RIGHT_ON,
+                KeyEvent::META_CTRL_ON, currentMetaState);
         addDoubleEphemeralMetaKey(outEvents, deviceId, metaState, false, time,
-                AKEYCODE_ALT_LEFT, AMETA_ALT_LEFT_ON,
-                AKEYCODE_ALT_RIGHT, AMETA_ALT_RIGHT_ON,
-                AMETA_ALT_ON, currentMetaState);
+                KeyEvent::KEYCODE_ALT_LEFT, KeyEvent::META_ALT_LEFT_ON,
+                KeyEvent::KEYCODE_ALT_RIGHT, KeyEvent::META_ALT_RIGHT_ON,
+                KeyEvent::META_ALT_ON, currentMetaState);
         addDoubleEphemeralMetaKey(outEvents, deviceId, metaState, false, time,
-                AKEYCODE_SHIFT_LEFT, AMETA_SHIFT_LEFT_ON,
-                AKEYCODE_SHIFT_RIGHT, AMETA_SHIFT_RIGHT_ON,
-                AMETA_SHIFT_ON, currentMetaState);
+                KeyEvent::KEYCODE_SHIFT_LEFT, KeyEvent::META_SHIFT_LEFT_ON,
+                KeyEvent::KEYCODE_SHIFT_RIGHT, KeyEvent::META_SHIFT_RIGHT_ON,
+                KeyEvent::META_SHIFT_ON, currentMetaState);
 
         addLockedMetaKey(outEvents, deviceId, metaState, time,
-                AKEYCODE_SCROLL_LOCK, AMETA_SCROLL_LOCK_ON, currentMetaState);
+                KeyEvent::KEYCODE_SCROLL_LOCK, KeyEvent::META_SCROLL_LOCK_ON, currentMetaState);
         addLockedMetaKey(outEvents, deviceId, metaState, time,
-                AKEYCODE_NUM_LOCK, AMETA_NUM_LOCK_ON, currentMetaState);
+                KeyEvent::KEYCODE_NUM_LOCK, KeyEvent::META_NUM_LOCK_ON, currentMetaState);
         addLockedMetaKey(outEvents, deviceId, metaState, time,
-                AKEYCODE_CAPS_LOCK, AMETA_CAPS_LOCK_ON, currentMetaState);
+                KeyEvent::KEYCODE_CAPS_LOCK, KeyEvent::META_CAPS_LOCK_ON, currentMetaState);
     }
-#endif
 }
 static uint32_t updateMetaState(int32_t keycode,bool down,int state){
   return 0;//add by zhhou for dummy
@@ -1202,6 +1203,161 @@ Error:
     }
     LOGE("%s: Malformed character literal.", mTokenizer->getLocation().c_str());
     return BAD_VALUE;
+}
+
+
+
+/* android-36 KeyCharacterMap.java:703: printing == the display label's
+ * Character.getType is not a separator/control/format category. */
+bool KeyCharacterMap::isPrintingKey(int32_t keyCode) const {
+    const int type = Character::getType((int) getDisplayLabel(keyCode));
+    switch (type) {
+        case Character::SPACE_SEPARATOR:
+        case Character::LINE_SEPARATOR:
+        case Character::PARAGRAPH_SEPARATOR:
+        case Character::CONTROL:
+        case Character::FORMAT:
+            return false;
+        default:
+            return true;
+    }
+}
+
+
+/* android-36 KeyCharacterMap.java:647-666: fills display label, number and the
+ * [none, shift, alt, shift+alt] characters. java:648-651's meta-length check has
+ * no C++ expression (KeyData.meta is a fixed char[4]). */
+bool KeyCharacterMap::getKeyData(int32_t keyCode, KeyData& results) const {
+    const char16_t displayLabel = getDisplayLabel(keyCode);
+    if (displayLabel == 0) return false;
+    results.displayLabel = displayLabel;
+    results.number = getNumber(keyCode);
+    results.meta[0] = getCharacter(keyCode, 0);
+    results.meta[1] = getCharacter(keyCode, KeyEvent::META_SHIFT_ON);
+    results.meta[2] = getCharacter(keyCode, KeyEvent::META_ALT_ON);
+    results.meta[3] = getCharacter(keyCode, KeyEvent::META_ALT_ON | KeyEvent::META_SHIFT_ON);
+    return true;
+}
+
+/* android-36 KeyCharacterMap.java:783-798, answered from the default map: the
+ * port has no InputManager device table to consult. */
+bool KeyCharacterMap::deviceHasKey(int32_t keyCode) {
+    KeyCharacterMap* map = getDefault();
+    return (map != nullptr) && (map->getDisplayLabel(keyCode) != 0);
+}
+
+std::vector<bool> KeyCharacterMap::deviceHasKeys(const std::vector<int>& keyCodes) {
+    std::vector<bool> result;
+    result.reserve(keyCodes.size());
+    for (int code : keyCodes) result.push_back(deviceHasKey(code));
+    return result;
+}
+
+
+namespace {
+
+/* android-36 KeyCharacterMap.java:160-191: the display-form accents and the
+ * combining characters they stand for. sAccentToCombining/sCombiningToAccent
+ * are kept as two tables, mirroring AOSP's addCombining() pair. */
+struct AccentMapping { int accent; int combining; };
+const AccentMapping kAccentMappings[] = {
+    {0x00B4, 0x0301}, {0x02D8, 0x0306}, {0x02C7, 0x030C}, {0x00B8, 0x0327},
+    {0x02C6, 0x0302}, {0x1FBD, 0x0313}, {0x02BC, 0x0315}, {0x02D9, 0x0307},
+    {0x002E, 0x0323}, {0x02DD, 0x030B}, {0x02CB, 0x0300}, {0x02C0, 0x0309},
+    {0x0027, 0x031B}, {0x00AF, 0x0304}, {0x02CD, 0x0331}, {0x02DB, 0x0328},
+    {0x02BD, 0x0314}, {0x02DA, 0x030A}, {0x002D, 0x0335}, {0x02DC, 0x0303},
+    {0x02BB, 0x0312}, {0x00A8, 0x0308}, {0x02CC, 0x0329},
+    /* java:240-246: the legacy spellings and the two preferred accents. */
+    {0x0060, 0x0300}, {0x005E, 0x0302}, {0x007E, 0x0303},
+    {0x0027, 0x0301}, {0x0022, 0x0308},
+};
+
+/* java:233-237: one-way combining -> display-accent mappings. */
+const AccentMapping kCombiningOnly[] = {
+    {0x0340, 0x02CB}, {0x0341, 0x00B4}, {0x0343, 0x1FBD},
+    {0x030D, 0x0027}, {0x030E, 0x0022},
+};
+
+/* java:261-278: the stroke modifier's Latin letters are not NFC compositions,
+ * so AOSP seeds the dead-key cache by hand. */
+struct NonStandardDeadKey { int accent; char16_t base; char16_t result; };
+const NonStandardDeadKey kNonStandardDeadKeys[] = {
+    {'-', u'D', 0x0110}, {'-', u'G', 0x01E4}, {'-', u'H', 0x0126},
+    {'-', u'I', 0x0197}, {'-', u'L', 0x0141}, {'-', u'O', 0x00D8},
+    {'-', u'T', 0x0166}, {'-', u'd', 0x0111}, {'-', u'g', 0x01E5},
+    {'-', u'h', 0x0127}, {'-', u'i', 0x0268}, {'-', u'l', 0x0142},
+    {'-', u'o', 0x00F8}, {'-', u't', 0x0167},
+};
+
+/* AOSP fills the tables with SparseIntArray.append(), so a later append for the
+ * same key wins (java:240-246 re-spells ' as the acute accent). Scan backwards. */
+int combiningOf(int accent) {
+    for (int i = (int) (sizeof(kAccentMappings) / sizeof(kAccentMappings[0])) - 1; i >= 0; --i) {
+        if (kAccentMappings[i].accent == accent) return kAccentMappings[i].combining;
+    }
+    return 0;
+}
+
+int accentOf(int combining) {
+    for (const AccentMapping& m : kCombiningOnly) {
+        if (m.combining == combining) return m.accent;
+    }
+    for (int i = (int) (sizeof(kAccentMappings) / sizeof(kAccentMappings[0])) - 1; i >= 0; --i) {
+        if (kAccentMappings[i].combining == combining) return kAccentMappings[i].accent;
+    }
+    return 0;
+}
+
+/* java:575-586: compose (base, combining) through NFC and keep the result only
+ * when it collapses to a single code point. */
+int composeNfc(int base, int combining) {
+    UErrorCode status = U_ZERO_ERROR;
+    const UNormalizer2* nfc = unorm2_getNFCInstance(&status);
+    if (U_FAILURE(status) || nfc == nullptr) return 0;
+    const UChar src[2] = {(UChar) base, (UChar) combining};
+    UChar dest[8] = {0};
+    status = U_ZERO_ERROR;
+    const int32_t length = unorm2_normalize(nfc, src, 2, dest, 8, &status);
+    if (U_FAILURE(status) || length <= 0) return 0;
+    if (U16_LENGTH(dest[0]) != length) return 0;   /* not one code point */
+    return (int) dest[0];
+}
+
+} // namespace
+
+/* android-36 KeyCharacterMap.java:431-441. */
+int KeyCharacterMap::get(int32_t keyCode, int32_t metaState) const {
+    metaState = KeyEvent::normalizeMetaState(metaState);
+    const char16_t ch = getCharacter(keyCode, metaState);
+    const int accent = accentOf(ch);
+    return accent != 0 ? (accent | COMBINING_ACCENT) : (int) ch;
+}
+
+/* android-36 KeyCharacterMap.java:599-601. */
+int KeyCharacterMap::getCombiningChar(int accent) {
+    return combiningOf(accent);
+}
+
+/* android-36 KeyCharacterMap.java:562. */
+int KeyCharacterMap::getDeadChar(int accent, int c) {
+    if (c == accent || 0x20 == c) return accent;    /* java:563-568 */
+    for (const NonStandardDeadKey& d : kNonStandardDeadKeys) {
+        if (d.accent == accent && d.base == c) return d.result;   /* java:264-277 */
+    }
+    const int combining = combiningOf(accent);
+    if (combining == 0) return 0;                   /* java:570-573 */
+    return composeNfc(c, combining);
+}
+
+/* android-36 KeyCharacterMap.java:766-774. */
+int KeyCharacterMap::getModifierBehavior() const {
+    switch (getKeyboardType()) {
+        case KEYBOARD_TYPE_FULL:
+        case KEYBOARD_TYPE_SPECIAL_FUNCTION:
+            return 0;   /* MODIFIER_BEHAVIOR_CHORDED */
+        default:
+            return 1;   /* MODIFIER_BEHAVIOR_CHORDED_OR_TOGGLED */
+    }
 }
 
 } // namespace cdroid

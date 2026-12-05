@@ -23,7 +23,7 @@ namespace cdroid {
 template<typename T> class wp;
 
 // ---------------------------------------------------------------------------
-#define sp_report_race()
+#define sp_report_race() do{}while(0)
 
 #define COMPARE(_op_)                                           \
 inline bool operator _op_ (const sp<T>& o) const {              \
@@ -46,6 +46,16 @@ inline bool operator _op_ (const wp<T>& o) const {              \
 template<typename U>                                            \
 inline bool operator _op_ (const wp<U>& o) const {              \
     return m_ptr _op_ o.m_ptr;                                  \
+}                                                               \
+/* The AOSP macro's final clause (system/core/libutils            \
+ * StrongPointer.h): the free operator for the reversed operand   \
+ * order — raw T* (or nullptr, via the null-pointer-constant      \
+ * conversion) on the LEFT. Without it `raw == sp` and gtest's    \
+ * EXPECT_EQ(nullptr, sp) do not resolve: member candidates      \
+ * only consider the LEFT operand's class. */                     \
+friend inline                                                     \
+bool operator _op_ (const T* o, const sp<T>& t) {               \
+    return o _op_ t.m_ptr;                                      \
 }
 
 // ---------------------------------------------------------------------------

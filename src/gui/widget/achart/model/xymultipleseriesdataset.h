@@ -15,12 +15,13 @@
  */
 #ifndef __XY_MULTIPLE_SERIES_DATASET_H__
 #define __XY_MULTIPLE_SERIES_DATASET_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/model/xyseries.h>
 namespace cdroid{
 /**
  * A series that includes 0 to many XYSeries.
  */
-class XYMultipleSeriesDataset{
+class CDROID_PUBLIC_API XYMultipleSeriesDataset{
 private:
     /** The included series. */
     std::vector<std::shared_ptr<XYSeries>> mSeries;

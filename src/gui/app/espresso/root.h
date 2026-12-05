@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ROOT_H
 #define CDROID_ESPRESSO_ROOT_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.Root — represents a root view in the
@@ -28,7 +29,7 @@ class View;
 
 namespace espresso {
 
-class Root {
+class CDROID_PUBLIC_API Root {
 public:
     class Builder;
 
@@ -52,7 +53,7 @@ private:
     Window* mWindow = nullptr;
 };
 
-class Root::Builder {
+class CDROID_PUBLIC_API Root::Builder {
 public:
     Builder& withDecorView(View* view) { mDecorView = view; return *this; }
     Builder& withWindowLayoutParams(const WindowManager::LayoutParams* windowLayoutParams) {

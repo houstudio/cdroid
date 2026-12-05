@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __ANIMATION_HANDLER__
 #define __ANIMATION_HANDLER__
+#include <core/cdroidefs.h>
 #include <unordered_map>
 #include <core/looper.h>
 #include <view/choreographer.h>
 
 namespace cdroid{
 class ObjectAnimator;
-class AnimationHandler{
+class CDROID_PUBLIC_API AnimationHandler{
 public:
     class AnimationFrameCallback{
     public:

@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __INPUTEVENT_CONSISTENCYVERIFIER_H__
 #define __INPUTEVENT_CONSISTENCYVERIFIER_H__
+#include <core/cdroidefs.h>
 #include <view/keyevent.h>
 #include <view/motionevent.h>
 #include <sstream>
 #include <stdarg.h>
 namespace cdroid{
 class Object;
-class InputEventConsistencyVerifier {
+class CDROID_PUBLIC_API InputEventConsistencyVerifier {
 private:
     class KeyState;
     // The number of recent events to log when a problem is detected.
@@ -117,9 +118,12 @@ public:
     virtual ~InputEventConsistencyVerifier();
     /**
      * Determines whether the instrumentation should be enabled.
+     * AOSP answers IS_ENG_BUILD (eng builds only — effectively opt-in); the
+     * port is strictly opt-in via --input-consistency, off by default.
      * @return True if it should be enabled.
      */
     static bool isInstrumentationEnabled();
+    static void setInstrumentationEnabled(bool enabled);
     void reset();
 
     /**
@@ -190,7 +194,7 @@ public:
     void onUnhandledEvent(InputEvent& event, int nestingLevel);
 };
 
-class InputEventConsistencyVerifier::KeyState {
+class CDROID_PUBLIC_API InputEventConsistencyVerifier::KeyState {
 private:
     static KeyState* mRecycledList;
 private:

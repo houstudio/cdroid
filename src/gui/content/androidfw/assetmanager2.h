@@ -18,10 +18,12 @@
 #define __CDROID_ANDROIDFW_ASSETMANAGER2_H_
 
 #include <array>
+#include <atomic>
 #include <limits>
 #include <memory>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <content/androidfw/apkassets.h>
 #include <content/androidfw/expected.h>
@@ -182,11 +184,18 @@ class AssetManager2 {
 
   // Returns all the locales for which there are resources defined. This includes resource
   // locales in all the ApkAssets set for this AssetManager.
-  // If `exclude_system` is set to true, resource locales from system APKs
-  // ('android' package, other libraries) will be excluded from the list.
+  // `set` selects the package universe: kAll (every registered ApkAssets, the AOSP
+  // system_only=false behavior), kSystemOnly (framework/system packages alone — the AOSP
+  // system_only=true behavior), kNonSystemOnly (the port's app-only subset; AOSP has no
+  // such mode, AssetManager.getNonSystemLocales is built on it).
+  // Enumeration is DIRECT per package — a set difference between kAll and kNonSystemOnly
+  // would silently lose every locale that both a system and a non-system package carry
+  // (the shared widgetex.pak legitimately ships zh-rCN alongside the framework since the
+  // upstream-locale-res drop; ASSETS.locales regression, 2026-10-07).
   // If `merge_equivalent_languages` is set to true, resource locales will be canonicalized
   // and de-duped in the resulting list.
-  std::set<std::string> GetResourceLocales(bool exclude_system = false,
+  enum class LocaleSet { kAll, kSystemOnly, kNonSystemOnly };
+  std::set<std::string> GetResourceLocales(LocaleSet set = LocaleSet::kAll,
                                            bool merge_equivalent_languages = false) const;
 
   // Searches the set of APKs loaded by this AssetManager and opens the first one found located
@@ -558,6 +567,20 @@ class Theme {
   // share a value.
   uint32_t cacheGeneration() const { return cache_generation_; }
 
+  // CDROID seam: live-generation registry — the prune half of AOSP's
+  // ThemedResourceCache semantics. Themes enter at construction, refresh
+  // their entry on every generation bump, and leave at destruction; a
+  // generation is LIVE only while it is some live theme's CURRENT
+  // generation (generations are process-unique, so a bump retires the
+  // theme's previous one). The themed caches in ResourcesImpl snapshot
+  // CollectLiveCacheGenerations() at put() time (size-gated) and drop
+  // entries whose generation retired — upstream leans on WeakReference +
+  // pruneLocked for this.
+  static void CollectLiveCacheGenerations(std::unordered_set<uint32_t>& out);
+  // Monotonic registry revision (advanced by theme death and by generation
+  // supersession): lets the caches skip the prune walk when nothing retired.
+  static uint64_t CacheGenerationRegistryVersion();
+
   // CDROID seam: the AOSP @hide ThemeImpl.getAllAttributes() face (attr ids
   // this theme currently has values for), vector out-param form.
   void GetAllAttributes(std::vector<uint32_t>& out) const;
@@ -575,6 +598,15 @@ class Theme {
 
   struct Entry;
  private:
+  // Assigns the next process generation and refreshes this theme's registry
+  // entry (engine -> current generation) in one step.
+  void BumpCacheGeneration();
+
+  // CDROID seam: FNV-1a over the resolved theme content (entries_ + flags +
+  // asset manager). Two themes with the same fingerprint resolve every
+  // attribute identically, so BumpCacheGeneration lets a live one share its
+  // generation — the AOSP ThemeKey identity behind ThemedResourceCache.
+  uint64_t ContentFingerprint() const;
   Theme(const Theme&) = delete;
   Theme& operator=(const Theme&) = delete;
 

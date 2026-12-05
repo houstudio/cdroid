@@ -18,6 +18,15 @@ if(BZIP2_INCLUDE_DIRS AND BZIP2_LIBRARIES)
     set(BZIP2_LIBRARY ${BZIP2_LIBRARIES})
     set(BZIP2_INCLUDE_DIR ${BZIP2_INCLUDE_DIRS})
     set(BZIP2_VERSION ${PC_BZIP2_VERSION})
+    # Newer vcpkg freetype targets reference BZip2::BZip2 in their link
+    # interface (matching CMake's builtin FindBZip2, which has exported the
+    # target since 3.26). Provide it so generate-time resolution succeeds.
+    if(NOT TARGET BZip2::BZip2)
+        add_library(BZip2::BZip2 UNKNOWN IMPORTED)
+        set_target_properties(BZip2::BZip2 PROPERTIES
+            IMPORTED_LOCATION "${BZIP2_LIBRARIES}"
+            INTERFACE_INCLUDE_DIRECTORIES "${BZIP2_INCLUDE_DIRS}")
+    endif()
 endif()
 
 include(FindPackageHandleStandardArgs)

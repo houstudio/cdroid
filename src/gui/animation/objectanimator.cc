@@ -32,10 +32,17 @@ ObjectAnimator::ObjectAnimator(const ObjectAnimator&anim):ValueAnimator(anim){
     mTarget = anim.mTarget;
     mProperty = anim.mProperty;
     mAutoCancel = anim.mAutoCancel;
+    /* AOSP clone chain (ObjectAnimator.java:986-990) shallow-copies every
+     * field; the port's copy-ctor dropped mPropertyName, so a cloned
+     * by-name animator lost its property name (getPropertyName fell back
+     * to piecing the mValues names together). */
+    mPropertyName = anim.mPropertyName;
 }
 
 ObjectAnimator::~ObjectAnimator(){
-    //delete mProperty;
+    /* mProperty is a borrowed const Property* (AOSP never deletes it — GC
+     * there, caller/registry ownership here); the old '//delete mProperty;'
+     * residue misled toward a double-free. */
 }
 
 ObjectAnimator::ObjectAnimator(void* target,const std::string& propertyName)
@@ -49,8 +56,15 @@ void ObjectAnimator::initAnimation(){
         void* target = getTarget();
         if (target != nullptr) {
             for(auto value:mValues){
+                /* AOSP initAnimation (java:877-890): ONLY
+                 * setupSetterAndGetter — the start-value filling lives in
+                 * the PVH fill loop (java:818-857) it calls. The extra
+                 * setupStartValue was the audit-B11 compensation half that
+                 * guarded XML values via the (now-retired) hasValue
+                 * check; with the loop back where AOSP has it, start
+                 * values fill through setupStartValues exactly as java
+                 * does. */
                 value->setupSetterAndGetter(target);
-                value->setupStartValue(target);
             }
         }
         ValueAnimator::initAnimation();
@@ -158,6 +172,22 @@ void ObjectAnimator::setFloatValues(const std::vector<float>&values){
     }
 }
 
+/* AOSP ObjectAnimator.java:785-795: piecemeal construction seeds the holder
+ * from the current property/propertyName (evaluator still null here); with
+ * holders present it defers to ValueAnimator.setObjectValues (java:596),
+ * which hands the values to mValues[0]. Non-virtual per the base's note. */
+void ObjectAnimator::setObjectValues(const std::vector<AnimateValue>&values){
+    if (mValues.size() == 0) {
+        if (mProperty) {
+            setValues({PropertyValuesHolder::ofObject(mProperty, (TypeEvaluator) nullptr, values)});
+        } else {
+            setValues({PropertyValuesHolder::ofObject(mPropertyName, (TypeEvaluator) nullptr, values)});
+        }
+    } else {
+        ValueAnimator::setObjectValues(values);
+    }
+}
+
 void ObjectAnimator::setAutoCancel(bool cancel){
     mAutoCancel = cancel;
 }
@@ -223,13 +253,11 @@ void ObjectAnimator::setupEndValues() {
 }
 
 void ObjectAnimator::animateValue(float fraction){
+    /* AOSP ObjectAnimator.java:972-979: take the target, super.animateValue,
+     * then per-holder setAnimatedValue — no guard between. The old block here
+     * (mTarget != nullptr && target == nullptr) was always-false: target IS
+     * mTarget (getTarget()); audit residue from b68c22c902. Removed. */
     void* target = getTarget();
-    if ((mTarget != nullptr) && (target == nullptr)) {
-        // We lost the target reference, cancel and clean up. Note: we allow null target if the
-        /// target has never been set.
-        cancel();
-        return;
-    }
 
     ValueAnimator::animateValue(fraction);
     size_t numValues = mValues.size();
@@ -301,9 +329,10 @@ ObjectAnimator* ObjectAnimator::ofObject(void*target,const Property*prop,TypeEva
     return ofPropertyValuesHolder(target,{pvh});
 }
 
-// By-name: resolve the property via the registry, then delegate to the by-property overload.
+// By-name: resolve through the target's class-scoped registry (virtual getProperty),
+// then delegate to the by-property overload.
 ObjectAnimator* ObjectAnimator::ofObject(void*target,const std::string&propertyName,TypeEvaluator evaluator,const std::vector<AnimateValue>&values){
-    const Property*prop = Property::fromName(propertyName);
+    const Property*prop = Property::resolveFor(target, propertyName);
     return ofObject(target,prop,evaluator,values);
 }
 

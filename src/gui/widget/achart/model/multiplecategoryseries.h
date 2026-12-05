@@ -15,13 +15,14 @@
  */
 #ifndef __MULTIPLE_CATEGORY_SERIES_H__
 #define __MULTIPLE_CATEGORY_SERIES_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <string>
 namespace cdroid{
 /**
  * A series for the multiple category charts like the doughnut.
  */
-class MultipleCategorySeries {
+class CDROID_PUBLIC_API MultipleCategorySeries {
 private:
     /** The series title. */
     std::string mTitle;

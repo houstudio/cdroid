@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_HELPER_WIDGET_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_HELPER_WIDGET_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -36,7 +37,7 @@ namespace cdroid {
 
 class ConstraintWidgetContainer;
 
-class HelperWidget : public ConstraintWidget, public Helper {
+class CDROID_PUBLIC_API HelperWidget : public ConstraintWidget, public Helper {
   public:
     HelperWidget();
     ~HelperWidget() override;

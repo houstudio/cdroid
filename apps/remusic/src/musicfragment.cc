@@ -1,7 +1,8 @@
 #include "musicfragment.h"
 
 #include <R.h>
-#include <core/intent.h>
+#include <core/app.h>
+#include <content/intent.h>
 #include <widget/framelayout.h>
 #include <widget/imageview.h>
 #include <widget/linearlayout.h>
@@ -103,7 +104,7 @@ private:
             Intent intent;
             intent.setClassName("cdroid.remusic", "PlaylistActivity")
                   .setAction("com.wm.remusic.action.ADD_TO")
-                  .putExtra("songId", (long)s.songId);
+                  .putExtra("songId", (int64_t)s.songId);
             App::getInstance().startActivity(intent);
         });
         add("查看歌手", [](const MusicInfo& s) {

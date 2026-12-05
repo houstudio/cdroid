@@ -210,11 +210,80 @@ bool DataResource::ReadHeader()
     if (!s_data || s_dataSize < GLOBAL_RESOURCE_HEADER_SKIP + GLOBAL_RESOURCE_HEADER_LEFT) {
         return false;
     }
-    const char *cache = s_data + GLOBAL_RESOURCE_HEADER_SKIP;
-    localesCount = ((static_cast<unsigned char>(cache[0]) << SHIFT_ONE_BYTE) | (static_cast<unsigned char>(cache[1])));
-    stringPoolOffset = ((static_cast<unsigned char>(cache[GLOBAL_RESOURCE_INDEX_OFFSET]) << SHIFT_ONE_BYTE) |
-        (static_cast<unsigned char>(cache[GLOBAL_RESOURCE_INDEX_OFFSET + 1])));
+    // v2 header: version byte at 4, locales_num(2)@6, string_pool_offset(4)@12.
+    if (static_cast<unsigned char>(s_data[4]) != 2) {
+        return false;   // v1 dat or garbage — never read v1 offsets as 32-bit
+    }
+    localesCount = ConvertUChar(reinterpret_cast<unsigned char*>(const_cast<char*>(s_data)) + 6);
+    stringPoolOffset = ConvertUint(reinterpret_cast<unsigned char*>(const_cast<char*>(s_data)) + 12);
     return true;
+}
+
+int32_t DataResource::FindBestMatchLocale(unsigned char *locales)
+{
+    // Mask-domain translation of AOSP ResTable_config::isLocaleBetterThan
+    // (ResourceTypes.cpp:2423-2509). AOSP's scorer runs over arsc entries whose
+    // language matches the request and ranks script > region > identical-form;
+    // here the entries are the dat table's locale rows (mask = lang|script|region
+    // bit packs, EMask layout) and the request is the query mask.
+    //
+    // Caller contract: rows whose LANG field differs from the query never win —
+    // they are skipped outright (AOSP filters non-matching locales out before
+    // scoring; match()-side filtering is the language equality here).
+    //
+    // Alias note: AOSP 12 native's langsAreEquivalent only pairs tl<->fil
+    // (ResourceTypes.cpp:1055); the he->iw / id->in normalization happens in
+    // Java BEFORE the native call. Here LocaleInfo::GetMask normalizes all four
+    // pairs (he/iw, id/in, fil/tl, mai/md - ChangeLanguageCode) at the mask
+    // layer itself, so alias queries and their canonical rows produce
+    // identical LANG fields - the language gate covers every alias pair
+    // without a langsAreEquivalent of its own.
+    const uint32_t kLangMask = 0xFE7F0000u;      // bits 25..31 + 18..24
+    const uint32_t kScriptMask = 0x0003C000u;    // bits 17..14
+    const uint32_t kRegionMask = 0x00003FFFu;    // bits 13..0
+
+    const uint32_t queryLang = localeMask & kLangMask;
+    const uint32_t queryScript = localeMask & kScriptMask;
+    const uint32_t queryRegion = localeMask & kRegionMask;
+
+    int32_t best = -1;
+    bool bestHasScript = false;  // AOSP: script match outweighs region match
+    bool bestHasRegion = false;
+
+    for (uint32_t i = 0; i < localesCount; ++i) {
+        const uint32_t rowMask = ConvertUint(locales + i * GLOBAL_LOCALE_MASK_ITEM_SIZE);
+        if ((rowMask & kLangMask) != queryLang) continue;   // language gate
+
+        const uint32_t rowScript = rowMask & kScriptMask;
+        const uint32_t rowRegion = rowMask & kRegionMask;
+        const bool scriptMatches = (rowScript == queryScript);
+        const bool regionMatches = (rowRegion == queryRegion);
+
+        // AOSP ordering translated: (1) script match beats script mismatch;
+        // (2) region match beats region mismatch; (3) all else equal, the row
+        // with FEWER specified fields is the broader, safer fallback.
+        //
+        // INTENTIONAL DIVERGENCE: AOSP's region tier ranks by the data-driven
+        // ancestor-chain proximity of localeDataCompareRegions (the live port
+        // at androidfw/LocaleData.cpp:135); this scorer ranks by a binary
+        // region-equality plus broadest-row preference. The two agree whenever
+        // the table carries a bare-language row (both walk toward it); they
+        // can diverge only when two same-language rows BOTH carry non-matching
+        // regions - no such pair exists in the current 351-row table. If the
+        // dat table ever grows dense regional rows, bridging to the androidfw
+        // live implementation is the upgrade path.
+        const bool better = (best < 0)
+            || (scriptMatches && !bestHasScript)
+            || (scriptMatches == bestHasScript && regionMatches && !bestHasRegion)
+            || (scriptMatches == bestHasScript && regionMatches == bestHasRegion
+                    && (rowScript | rowRegion) == 0);
+        if (better) {
+            best = static_cast<int32_t>(i);
+            bestHasScript = scriptMatches;
+            bestHasRegion = regionMatches;
+        }
+    }
+    return best;
 }
 
 bool DataResource::PrepareData()
@@ -226,15 +295,20 @@ bool DataResource::PrepareData()
     char *locales = const_cast<char *>(s_data + localeBase);
 
     int32_t localeIndex = BinarySearchLocale(localeMask, reinterpret_cast<unsigned char*>(locales));
+    if (localeIndex < 0) {
+        // Exact-mask miss: score the table for the best language-sharing row
+        // (AOSP isLocaleBetterThan) before falling to the coarse mask tiers.
+        localeIndex = FindBestMatchLocale(reinterpret_cast<unsigned char*>(locales));
+    }
     int32_t fallbackLocaleIndex = -1;
     int32_t defaultLocaleIndex = -1;
     GetFallbackAndDefaultLocaleIndex(fallbackLocaleIndex, defaultLocaleIndex, locales);
     uint32_t configOffset = 0;
     if (localeIndex >= 0) {
-        configOffset = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
+        configOffset = ConvertUint(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
             localeIndex + GLOBAL_RESOURCE_MASK_OFFSET));
         resourceCount = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
-            localeIndex + GLOBAL_RESOURCE_MASK_OFFSET + GLOBAL_RESOURCE_INDEX_OFFSET));
+            localeIndex + GLOBAL_RESOURCE_COUNT_OFFSET));
     }
     uint32_t fallbackConfigOffset = 0;
     uint32_t defaultConfigOffset = 0;
@@ -278,16 +352,16 @@ void DataResource::GetFallbackAndDefaultInfo(const int32_t &fallbackLocaleIndex,
     uint32_t &fallbackConfigOffset, uint32_t &defaultConfigOffset, char* locales)
 {
     if (fallbackLocaleIndex != -1) {
-        fallbackConfigOffset = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
+        fallbackConfigOffset = ConvertUint(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
             fallbackLocaleIndex + GLOBAL_RESOURCE_MASK_OFFSET));
         fallbackResourceCount = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
-            fallbackLocaleIndex + GLOBAL_RESOURCE_MASK_OFFSET + GLOBAL_RESOURCE_INDEX_OFFSET));
+            fallbackLocaleIndex + GLOBAL_RESOURCE_COUNT_OFFSET));
     }
     if (defaultLocaleIndex != -1) {
-        defaultConfigOffset = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
+        defaultConfigOffset = ConvertUint(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
             defaultLocaleIndex + GLOBAL_RESOURCE_MASK_OFFSET));
         defaultResourceCount = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
-            defaultLocaleIndex + GLOBAL_RESOURCE_MASK_OFFSET + GLOBAL_RESOURCE_INDEX_OFFSET));
+            defaultLocaleIndex + GLOBAL_RESOURCE_COUNT_OFFSET));
     }
 }
 
@@ -416,10 +490,10 @@ bool DataResource::Retrieve(char *configs, uint32_t configsSize, const uint32_t 
         if (loaded[index] != type) {
             continue;
         }
-        uint32_t offset = ConvertUChar(reinterpret_cast<unsigned char*>(configs + i *
+        uint32_t offset = ConvertUint(reinterpret_cast<unsigned char*>(configs + i *
             GLOBAL_RESOURCE_CONFIG_SIZE + GLOBAL_RESOURCE_INDEX_OFFSET));
-        uint32_t length = ConvertUChar(reinterpret_cast<unsigned char*>(configs + i *
-            GLOBAL_RESOURCE_CONFIG_SIZE + GLOBAL_RESOURCE_MASK_OFFSET));
+        uint32_t length = ConvertUint(reinterpret_cast<unsigned char*>(configs + i *
+            GLOBAL_RESOURCE_CONFIG_SIZE + GLOBAL_RESOURCE_LENGTH_OFFSET));
         size_t strPos = stringPoolOffset + offset;
         if ((length == 0) || (s_dataSize < strPos + length)) {
             adjustResource[currentIndex] = nullptr;

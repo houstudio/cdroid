@@ -319,7 +319,12 @@ bool KeyEventAction::sendKeyEvent(UiController& controller) {
         KeyEvent* event = KeyEvent::obtain(eventTime, eventTime, KeyEvent::ACTION_DOWN,
                 mKey.getKeyCode(), 0 /* repeat */, mKey.getMetaState(), 0 /* deviceId */,
                 0 /* scancode */, 0 /* flags */, 0 /* source */);
-        injected = controller.injectKeyEvent(*event);
+        try {
+            injected = controller.injectKeyEvent(*event);
+        } catch (...) {
+            event->recycle();  // pooled event: back to the pool on the throw path (no GC)
+            throw;
+        }
         event->recycle();
     }
 
@@ -334,7 +339,12 @@ bool KeyEventAction::sendKeyEvent(UiController& controller) {
         KeyEvent* event = KeyEvent::obtain(eventTime, eventTime, KeyEvent::ACTION_UP,
                 mKey.getKeyCode(), 0 /* repeat */, 0 /* metaState */, 0 /* deviceId */,
                 0 /* scancode */, 0 /* flags */, 0 /* source */);
-        injected = controller.injectKeyEvent(*event);
+        try {
+            injected = controller.injectKeyEvent(*event);
+        } catch (...) {
+            event->recycle();  // pooled event: back to the pool on the throw path (no GC)
+            throw;
+        }
         event->recycle();
     }
 

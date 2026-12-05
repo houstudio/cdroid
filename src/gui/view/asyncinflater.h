@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __ASYNC_INFLATER_H__
 #define __ASYNC_INFLATER_H__
+#include <core/cdroidefs.h>
 #include <core/pools.h>
 #include <core/handler.h>
 #include <utils/arrayblockingqueue.h>
 #include <view/layoutinflater.h>
 
 namespace cdroid{
-class AsyncLayoutInflater {
+class CDROID_PUBLIC_API AsyncLayoutInflater {
 public:
     using OnInflateFinishedListener = std::function<void(View*,int resid, ViewGroup*)>;
 private:
@@ -42,7 +43,7 @@ public:
     void inflate(int,ViewGroup* parent, const OnInflateFinishedListener& callback);
 };
 
-class AsyncLayoutInflater::InflateRequest {
+class CDROID_PUBLIC_API AsyncLayoutInflater::InflateRequest {
 public:
     AsyncLayoutInflater* inflater;
     ViewGroup* parent;
@@ -54,7 +55,7 @@ public:
     }
 };
 
-class AsyncLayoutInflater::BasicInflater:public LayoutInflater {
+class CDROID_PUBLIC_API AsyncLayoutInflater::BasicInflater:public LayoutInflater {
 public:
     BasicInflater(Context* context);
 
@@ -65,7 +66,7 @@ protected:
     View* onCreateView(const std::string& name, const AttributeSet& attrs)override;
 };
 
-class AsyncLayoutInflater::InflateThread{
+class CDROID_PUBLIC_API AsyncLayoutInflater::InflateThread{
 private:
     static std::unique_ptr<InflateThread> sInstance;
     ArrayBlockingQueue<InflateRequest*> mQueue;

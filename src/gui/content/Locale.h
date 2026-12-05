@@ -35,12 +35,16 @@
  */
 #ifndef CDROID_CORE_LOCALE_H
 #define CDROID_CORE_LOCALE_H
+#include <core/cdroidefs.h>
 
+#include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace cdroid {
 
-class Locale {
+class CDROID_PUBLIC_API Locale {
 public:
     // ---- Java's well-known constants -------------------------------------
     static const Locale ROOT;                 // ""       (the null-ish empty Locale)
@@ -109,6 +113,30 @@ public:
     std::string getDisplayVariant() const;
     std::string getDisplayVariant(const Locale& inLocale) const;
 
+    /* AOSP getISO3Language/getISO3Country: ISO 639-2/B and ISO 3166-1
+       alpha-3 lookups (ICU-mined tables, see Locale.cc). Empty when the code
+       is unknown (AOSP throws MissingResourceException — C++ face returns
+       the empty string). */
+    std::string getISO3Language() const;
+    std::string getISO3Country() const;
+
+    /* AOSP BCP-47 extensions: the singletons forLanguageTag() captured and
+       their subtag runs ("en-US-u-ca-buddhist" -> getExtension('u') ==
+       "ca-buddhist"). Empty string for an absent singleton; getExtensionKeys
+       lists the singletons in registration order. */
+    std::string getExtension(char singleton) const;
+    std::string getExtensionKeys() const;
+
+    /* AOSP unicode-locale extension, parsed per key (Locale.java:2335+):
+       "th-TH-u-ca-buddhist-nu-thai" -> getUnicodeLocaleType("ca") ==
+       "buddhist". Keys are the 2-char keywords ("ca"/"nu"/"hc"/...), values
+       3-8 chars (multi-subtag values keep their '-' join, "islamic-civil");
+       attributes are the bare subtags ahead of the first key. Empty when
+       absent; keys come out sorted (AOSP emits keywords by key). */
+    std::string getUnicodeLocaleType(const std::string& key) const;
+    std::vector<std::string> getUnicodeLocaleKeys() const;
+    std::vector<std::string> getUnicodeLocaleAttributes() const;
+
     bool operator==(const Locale& other) const;
     bool operator!=(const Locale& other) const { return !(*this == other); }
     // Java-shaped (language, country, variant) mix — script is not part of the
@@ -120,6 +148,12 @@ private:
     std::string mScript;
     std::string mCountry;
     std::string mVariant;
+    /* BCP-47 extension singletons with their subtag runs, in tag order. */
+    std::vector<std::pair<char, std::string>> mExtensions;
+    /* The 'u' run's parsed view (the canonical run stays in mExtensions):
+       keywords sorted by key + attributes in source order. */
+    std::map<std::string, std::string> mUnicodeKeywords;
+    std::vector<std::string> mUnicodeAttributes;
 };
 
 } // namespace cdroid

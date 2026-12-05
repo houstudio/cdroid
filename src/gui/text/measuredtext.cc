@@ -4,10 +4,10 @@
 #include <minikin/MeasuredText.h>
 namespace cdroid{
 // Use builder instead.
-MeasuredText::MeasuredText(void* ptr,const std::vector<char16_t>& chars, bool computeHyphenation,
-        bool computeLayout, bool computeBounds, int top, int bottom) {
+MeasuredText::MeasuredText(void* ptr, std::shared_ptr<const std::vector<char16_t>> chars,
+        bool computeHyphenation, bool computeLayout, bool computeBounds, int top, int bottom)
+    : mChars(std::move(chars)) {
     mNativePtr = ptr;
-    mChars = chars;
     mComputeHyphenation = computeHyphenation;
     mComputeLayout = computeLayout;
     mComputeBounds = computeBounds;
@@ -20,7 +20,7 @@ MeasuredText::~MeasuredText(){
 }
 
 void MeasuredText::rangeCheck(int start, int end) const{
-    if (start < 0 || start > end || end > mChars.size()) {
+    if (start < 0 || start > end || end > mChars->size()) {
         throwRangeError(start, end);
     }
 }
@@ -31,7 +31,7 @@ void MeasuredText::throwRangeError(int start, int end) const{
 }
 
 void MeasuredText::offsetCheck(int offset) const{
-    if (offset < 0 || offset >= mChars.size()) {
+    if (offset < 0 || offset >= mChars->size()) {
         throwOffsetError(offset);
     }
 }
@@ -43,10 +43,11 @@ void MeasuredText::throwOffsetError(int offset) const{
 
 float MeasuredText::getWidth(int start, int end) const{
     rangeCheck(start, end);
-    //return nGetWidth(mNativePtr, start, end);
-    auto ws=((minikin::MeasuredText*)mNativePtr)->widths;
+    // nGetWidth sums the per-character advances over [start, end) — the
+    // old loop summed the whole vector, ignoring the range.
+    auto& ws=((minikin::MeasuredText*)mNativePtr)->widths;
     float width =0;
-    for(auto w:ws)width+=w;
+    for(int i=start;i<end;i++)width+=ws[i];
     return width;
 }
 
@@ -60,7 +61,7 @@ void MeasuredText::getBounds(int start, int end, Rect& rect) const{
     //Preconditions.checkNotNull(rect);
     //nGetBounds(mNativePtr, mChars, start, end, rect);
     minikin::MinikinRect rc;
-    const minikin::U16StringPiece usp((const uint16_t*)mChars.data(),mChars.size());
+    const minikin::U16StringPiece usp((const uint16_t*)mChars->data(),mChars->size());
     const minikin::Range range((uint32_t)start,(uint32_t)end);
     ((minikin::MeasuredText*)mNativePtr)->getBounds(usp, range);
 }
@@ -70,12 +71,16 @@ void MeasuredText::getFontMetricsInt(int start, int end, Paint::FontMetricsInt& 
     //Objects.requireNonNull(outMetrics);
 
     //long packed = nGetExtent(mNativePtr, mChars, start, end);
-    const minikin::U16StringPiece usp((const uint16_t*)mChars.data(),mChars.size());
+    const minikin::U16StringPiece usp((const uint16_t*)mChars->data(),mChars->size());
     const minikin::Range range((uint32_t)start,(uint32_t)end);
     const minikin::LayoutPieces lp;
     const auto ext=((minikin::MeasuredText*)mNativePtr)->getExtent(usp, range);
-    outMetrics.ascent = ext.ascent;//(int) (packed >> 32);
-    outMetrics.descent = ext.descent;//(int) (packed & 0xFFFFFFFF);
+    // Floor ascent / ceil descent - the same conservative box
+    // Paint::getFontMetricsInt applies (android_graphics_Paint). The two
+    // conversion sites MUST round identically or the per-line layout
+    // heights and lineHeight drift apart by 1px (CTS AccessMaxLines).
+    outMetrics.ascent = (int)std::floor(ext.ascent);
+    outMetrics.descent = (int)std::ceil(ext.descent);
     outMetrics.top = std::min(outMetrics.ascent, mTop);
     outMetrics.bottom = std::max(outMetrics.descent, mBottom);
 }
@@ -88,9 +93,9 @@ float MeasuredText::getCharWidthAt(int offset) const{
 
 ////////////////////////////////////////////////////////////////////////////////////////////
 //public static final class Builder {
-MeasuredText::Builder::Builder(const std::vector<char16_t>& text) {
+MeasuredText::Builder::Builder(const std::shared_ptr<const std::vector<char16_t>>& text) {
     //Preconditions.checkNotNull(text);
-    mText = text;
+    mText = text;   // shares the paragraph buffer; no copy
     mNativePtr = new minikin::MeasuredTextBuilder();
 }
 
@@ -137,7 +142,10 @@ MeasuredText::Builder& MeasuredText::Builder::appendReplacementRun(Paint& paint,
     //Preconditions.checkArgument(end <= mText.length, "Replacement exceeds the text length");
     //nAddReplacementRun(mNativePtr, paint, mCurrentOffset, end, width);
     //addReplacementRun(int32_t start, int32_t end, float width, uint32_t localeListId
-    ((minikin::MeasuredTextBuilder*)mNativePtr)->addReplacementRun(mCurrentOffset,end,width,0);
+    //AOSP MeasuredText JNI passes the paint's locale list id (not 0) so the
+    //replacement run's hyphenation/shaping context matches the surrounding text.
+    ((minikin::MeasuredTextBuilder*)mNativePtr)->addReplacementRun(mCurrentOffset,end,width,
+            paint.getMinikinPaint()->localeListId);
     mCurrentOffset = end;
     LOGD("");
     return *this;
@@ -183,7 +191,7 @@ MeasuredText::Builder& MeasuredText::Builder::setComputeBounds(bool computeBound
 
 MeasuredText* MeasuredText::Builder::build() {
     //ensureNativePtrNoReuse();
-    if (mCurrentOffset != mText.size()) {
+    if (mCurrentOffset != (int)mText->size()) {
         //LOGE("Style info has not been provided for all text.");
     }
     if (mHintMt != nullptr && mHintMt->mComputeHyphenation != mComputeHyphenation) {
@@ -191,11 +199,19 @@ MeasuredText* MeasuredText::Builder::build() {
     }
     minikin::MeasuredText* hintPtr = (mHintMt == nullptr) ? nullptr : (minikin::MeasuredText*)mHintMt->getNativePtr();
     //long ptr = nBuildMeasuredText(mNativePtr, hintPtr, mText, mComputeHyphenation, mComputeLayout, mComputeBounds, mFastHyphenation);
-    const minikin::U16StringPiece textBuffer((const uint16_t*)mText.data(), mText.size());
+    const minikin::U16StringPiece textBuffer((const uint16_t*)mText->data(), mText->size());
     // Pass the ownership to Java.
     auto ptr= ((minikin::MeasuredTextBuilder*)mNativePtr)
         ->build(textBuffer, mComputeHyphenation, mComputeLayout,false/*ignoreHyphenKerning*/, hintPtr).release();
-    return new MeasuredText(ptr, mText, mComputeHyphenation, mComputeLayout, mComputeBounds, mTop, mBottom);
+    // AOSP: a paragraph-terminating newline carries no advance (consumed by
+    // the line breaker); some fallback fonts report one - zero it here so
+    // getWidth over a range containing a newline matches AOSP. (Reads the
+    // shared buffer only — the write goes to minikin's widths.)
+    auto* mt = (minikin::MeasuredText*)ptr;
+    for (size_t i = 0; i < mText->size(); ++i) {
+        if ((*mText)[i] == u'\n') mt->widths[i] = 0.f;
+    }
+    return new MeasuredText(ptr, std::move(mText), mComputeHyphenation, mComputeLayout, mComputeBounds, mTop, mBottom);
 }
 
 }

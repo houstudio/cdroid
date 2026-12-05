@@ -19,6 +19,7 @@
 #include <memory>
 #include <vector>
 #include <string>
+using namespace cdroid;
 static const int PALETTE[] = {
     (int) 0xFFE57373, (int) 0xFFBA68C8, (int) 0xFF64B5F6,
     (int) 0xFF4DB6AC, (int) 0xFFFFB74D, (int) 0xFFAED581
@@ -130,7 +131,7 @@ int main(int argc, const char* argv[]) {
     FlexboxLayoutManager* lm = new FlexboxLayoutManager(&app,
             (int) FlexDirection::ROW, (int) FlexWrap::WRAP);
     lm->setAlignItems((int) AlignItems::FLEX_START);
-    rv->setLayoutManager(std::unique_ptr<RecyclerView::LayoutManager>(lm));
+    rv->setLayoutManager(lm);
     rv->setAdapter(new FlexAdapter(items, bgs));
     rv->setVerticalScrollBarEnabled(true);
     rv->setOverScrollMode(View::OVER_SCROLL_ALWAYS);

@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <content/simpledateformat.h>
+#include <core/timezone.h>
 #include <content/parseexception.h>
 #include <core/systemclock.h>
 #include <porting/cdlog.h>
@@ -26,14 +27,13 @@
 #include <stdexcept>
 #include <vector>
 
-#ifdef ENABLE_I18N
 // Default locale patterns for the style constructors / DateFormat factories
 // come from the i18n engine — kept inside this translation unit.
 #include <content/i18nbridge.h>
 #include <content/i18n/data_resource.h>
 #include <content/i18n/date_time_data.h>
 #include <content/i18n/str_util.h>
-#endif
+#include <text/textutils.h>                   // TextUtils::utf8_utf16 (formatU16 door)
 
 namespace cdroid{
 
@@ -173,25 +173,6 @@ const int PATTERN_INDEX_TO_CALENDAR_FIELD[] = {
     Calendar::AM_PM,                Calendar::AM_PM,
 };
 
-// java.util.TimeZone.createGmtOffsetString (libcore): "GMT+08:00" / "+0800".
-std::string createGmtOffsetString(bool includeGmt, bool includeSeparator, int offsetMillis) {
-    int offsetMinutes = offsetMillis / MILLIS_PER_MINUTE;
-    char sign = '+';
-    if (offsetMinutes < 0) {
-        sign = '-';
-        offsetMinutes = -offsetMinutes;
-    }
-    char buf[16];
-    std::snprintf(buf, sizeof(buf), "%c%02d", sign, offsetMinutes / 60);
-    std::string out;
-    if (includeGmt) out += GMT;
-    out += buf;
-    if (includeSeparator) out += ':';
-    std::snprintf(buf, sizeof(buf), "%02d", offsetMinutes % 60);
-    out += buf;
-    return out;
-}
-
 // sun.util.calendar.CalendarUtils.sprintf0d: zero-padded decimal, given width.
 void sprintf0d(std::string& buffer, int value, int width) {
     char buf[16];
@@ -261,10 +242,10 @@ SimpleDateFormat::SimpleDateFormat(const std::string& pat, const DateFormatSymbo
 static std::string getDateTimeFormat(int timeStyle, int dateStyle, const Locale& locale) {
     std::string datePattern;
     std::string timePattern;
-#ifdef ENABLE_I18N
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (resource.Init()) {
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (localeResource) {
+        const i18n::DataResource& resource = localeResource->resource;
         char* timeSeparator = resource.GetString(i18n::DataResourceType::TIME_SEPARATOR);
         char* defaultHour   = resource.GetString(i18n::DataResourceType::DEFAULT_HOUR);
         char* hourMinuteSecondPatterns =
@@ -317,7 +298,6 @@ static std::string getDateTimeFormat(int timeStyle, int dateStyle, const Locale&
             }
         }
     }
-#endif
     if (datePattern.empty() && dateStyle >= 0) {
         // English (US) fallback when the i18n engine is off or has no data.
         const char* dates[] = {"EEEE, MMMM d, y", "MMMM d, y", "MMM d, y", "M/d/yy"};
@@ -341,7 +321,8 @@ SimpleDateFormat::SimpleDateFormat(int timeStyle, int dateStyle, const Locale& l
     initialize(loc);
 }
 
-void SimpleDateFormat::initialize(const Locale&) {
+void SimpleDateFormat::initialize(const Locale& loc) {
+    mLocale = loc;
     compiledPattern = compile(pattern);
     // AOSP also clones a cached integer NumberFormat per locale; CDROID
     // formats numbers through zeroPaddingNumber with zeroDigit ('0').
@@ -550,6 +531,14 @@ std::string SimpleDateFormat::format(int64_t dateMillis) {
     return out;
 }
 
+std::u16string SimpleDateFormat::formatU16(int64_t dateMillis) {
+    // The engine appends utf8; convert once here so tick-path callers adopt
+    // the result without any widget-side transcode (see header note).
+    std::string out;
+    format(dateMillis, out);
+    return TextUtils::utf8_utf16(out);
+}
+
 std::string SimpleDateFormat::formatWeekday(int count, int value, bool standalone) const {
     // AOSP formatWeekday with useDateFormatSymbols==true (Android always
     // takes this path for GregorianCalendar, CDROID's only calendar).
@@ -594,11 +583,10 @@ void SimpleDateFormat::subFormat(int patternCharIndex, int count, std::string& b
     int field = PATTERN_INDEX_TO_CALENDAR_FIELD[patternCharIndex];
     int value;
     if (field == CalendarBuilder::WEEK_YEAR) {
-        // The Calendar libc has no getWeekYear(): take AOSP's
-        // isWeekDateSupported()==false branch — use calendar year 'y'.
-        patternCharIndex = PATTERN_YEAR;
-        field = PATTERN_INDEX_TO_CALENDAR_FIELD[patternCharIndex];
-        value = calendar->get(field);
+        // AOSP subFormat 'Y': the Gregorian branch reads getWeekYear() (the
+        // single-impl calendar keeps week-date support, unlike AOSP's
+        // isWeekDateSupported()==false fallback to YEAR).
+        value = calendar->getWeekYear();
     } else if (field == CalendarBuilder::ISO_DAY_OF_WEEK) {
         value = CalendarBuilder::toISODayOfWeek(calendar->get(Calendar::DAY_OF_WEEK));
     } else {
@@ -674,17 +662,15 @@ void SimpleDateFormat::subFormat(int patternCharIndex, int count, std::string& b
     }
 
     case PATTERN_ZONE_NAME: { // 'z'
-        /*No zone display-name table in the i18n engine. For an offset-0 zone
-          (the GMT/UTC family — Europe/London in winter included) tzdata's
-          canonical names apply: short "GMT", long "Greenwich Mean Time"
-          (Locale.US). Every other offset keeps the AOSP no-data fallback —
-          the custom GMT offset ID (TimeZone.createGmtOffsetString).*/
-        value = calendar->get(Calendar::ZONE_OFFSET) + calendar->get(Calendar::DST_OFFSET);
-        if (value == 0) {
-            current = (count >= 4) ? "Greenwich Mean Time" : "GMT";
-        } else {
-            buffer += createGmtOffsetString(true, true, value);
-        }
+        /* AOSP subFormat('z'): display name of the formatter's zone in the
+           constructor locale, standard or daylight per the calendar's DST
+           state; SHORT for count 1-3, LONG for 4+. Zones without names
+           (custom GMT ids) fall back inside getDisplayName to the
+           createGmtOffsetString spelling. */
+        const bool daylight = calendar->get(Calendar::DST_OFFSET) != 0;
+        current = getTimeZone().getDisplayName(daylight,
+                                               count >= 4 ? TimeZone::LONG : TimeZone::SHORT,
+                                               mLocale);
         break;
     }
 
@@ -692,7 +678,7 @@ void SimpleDateFormat::subFormat(int patternCharIndex, int count, std::string& b
         value = calendar->get(Calendar::ZONE_OFFSET) + calendar->get(Calendar::DST_OFFSET);
         const bool includeSeparator = (count >= 4);
         const bool includeGmt = (count == 4);
-        buffer += createGmtOffsetString(includeGmt, includeSeparator, value);
+        buffer += TimeZone::createGmtOffsetString(includeGmt, includeSeparator, value);
         break;
     }
 
@@ -798,9 +784,11 @@ void SimpleDateFormat::zeroPaddingNumber(long value, int minDigits, int maxDigit
 
 int64_t SimpleDateFormat::parse(const std::string& text, ParsePosition& pos) {
     // Keep this formatter's zone (set via setTimeZone) untouched by parsing.
-    const int tz = getTimeZone();
+    // The saved pointer stays valid across parseInternal's setTimeZone calls
+    // -- every TimeZone* is registry-owned and process-lifetime.
+    TimeZone* const tz = const_cast<TimeZone*>(&getTimeZone());
     const int64_t result = parseInternal(text, pos);
-    setTimeZone(tz);
+    setTimeZone(*tz);
     return result;
 }
 
@@ -1267,8 +1255,17 @@ int SimpleDateFormat::subParse(const std::string& text, int start, int patternCh
                     pos.setIndex(-i);
                     return -1;
                 } else {
-                    // No zone display-name table: a named zone fails to parse.
-                    pos.setIndex(start);
+                    // Named zone: longest display-name match at this
+                    // position (the TimeZone registry's name index); the
+                    // quad table routes name-sharing zones to their
+                    // reference zone (America/New_York for Eastern names).
+                    size_t consumed = 0;
+                    TimeZone* z = TimeZone::matchZoneName(text, start,
+                                                          mLocale, &consumed);
+                    if (z != nullptr) {
+                        calendar->setTimeZone(*z);
+                        return start + (int)consumed;
+                    }
                     return -1;
                 }
             } else {
@@ -1436,8 +1433,8 @@ Calendar& SimpleDateFormat::getCalendar() const { return *calendar; }
 
 void SimpleDateFormat::setLenient(bool lenient) { calendar->setLenient(lenient); }
 bool SimpleDateFormat::isLenient() const { return calendar->isLenient(); }
-void SimpleDateFormat::setTimeZone(int offsetSeconds) { calendar->setTimeZone(offsetSeconds); }
-int SimpleDateFormat::getTimeZone() const { return calendar->getTimeZone(); }
+void SimpleDateFormat::setTimeZone(const TimeZone& zone) { calendar->setTimeZone(zone); }
+const TimeZone& SimpleDateFormat::getTimeZone() const { return calendar->getTimeZone(); }
 
 bool SimpleDateFormat::operator==(const DateFormat& that) const {
     const auto* o = dynamic_cast<const SimpleDateFormat*>(&that);

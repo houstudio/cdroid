@@ -48,6 +48,7 @@ MenuBuilder::~MenuBuilder(){
         delete item;
     }
     mItems.clear();
+    delete mHeaderTitle;
 }
 
 MenuBuilder& MenuBuilder::setDefaultShowAsAction(int defaultShowAsAction) {
@@ -549,11 +550,16 @@ bool MenuBuilder::performShortcut(int keyCode,KeyEvent& event, int flags) {
     return handled;
 }
 
+// Ported from android-36 com.android.internal.view.menu.MenuBuilder
+// .findItemsWithShortcutForKey: collects every item (recursing into submenus)
+// whose shortcut can be directly (meta[0]) or indirectly (meta[2], the
+// ALT-enabled char) be produced by this key.
 void MenuBuilder::findItemsWithShortcutForKey(std::vector<MenuItemImpl*>& items, int keyCode,const KeyEvent& event) {
     const bool qwerty = isQwertyMode();
     const int modifierState = event.getModifiers();
-#if 0
-    KeyCharacterMap.KeyData possibleChars = new KeyCharacterMap.KeyData();
+    // Android uses KeyCharacterMap.KeyData; the port nests it in KeyEvent
+    // (KeyEvent::getKeyData fills it from the same KCM path).
+    KeyEvent::KeyData possibleChars;
     // Get the chars associated with the keyCode (i.e using any chording combo)
     const bool isKeyCodeMapped = event.getKeyData(possibleChars);
     // The delete key is not mapped to '\b' so we treat it specially
@@ -566,8 +572,9 @@ void MenuBuilder::findItemsWithShortcutForKey(std::vector<MenuItemImpl*>& items,
     for (int i = 0; i < N; i++) {
         MenuItemImpl* item = mItems.at(i);
         if (item->hasSubMenu()) {
-            // getSubMenu() returns SubMenu* (sibling interface of MenuBuilder in
-            // SubMenuBuilder) -> cross-cast; use dynamic_cast for subobject adjustment.
+            // Java casts (MenuBuilder) item.getSubMenu(); getSubMenu() returns
+            // SubMenu* (sibling base of MenuBuilder in SubMenuBuilder), so this
+            // cross-cast needs dynamic_cast for subobject adjustment.
             dynamic_cast<MenuBuilder*>(item->getSubMenu())->findItemsWithShortcutForKey(items, keyCode, event);
         }
         const int shortcutChar =  qwerty ? item->getAlphabeticShortcut() : item->getNumericShortcut();
@@ -581,9 +588,11 @@ void MenuBuilder::findItemsWithShortcutForKey(std::vector<MenuItemImpl*>& items,
             items.push_back(item);
         }
     }
-#endif
 }
 
+// Ported from android-36 com.android.internal.view.menu.MenuBuilder
+// .findItemWithShortcutForKey: with a single candidate any-match wins (the
+// user may skip ALT); with several, only the exact metaState match does.
 MenuItemImpl* MenuBuilder::findItemWithShortcutForKey(int keyCode,const KeyEvent& event) {
     // Get all items that can be associated directly or indirectly with the keyCode
     std::vector<MenuItemImpl*>& items = mTempShortcutItemList;
@@ -593,9 +602,10 @@ MenuItemImpl* MenuBuilder::findItemWithShortcutForKey(int keyCode,const KeyEvent
     if (items.empty()) {
         return nullptr;
     }
-#if 0
+
     const int metaState = event.getMetaState();
-    KeyCharacterMap.KeyData possibleChars = new KeyCharacterMap.KeyData();
+    // Android uses KeyCharacterMap.KeyData; see findItemsWithShortcutForKey.
+    KeyEvent::KeyData possibleChars;
     // Get the chars associated with the keyCode (i.e using any chording combo)
     event.getKeyData(possibleChars);
 
@@ -617,7 +627,6 @@ MenuItemImpl* MenuBuilder::findItemWithShortcutForKey(int keyCode,const KeyEvent
             return item;
         }
     }
-#endif
     return nullptr;
 }
 
@@ -782,7 +791,8 @@ std::vector<MenuItemImpl*> MenuBuilder::getNonActionItems() {
 
 void MenuBuilder::clearHeader() {
     mHeaderIcon = nullptr;
-    mHeaderTitle.clear();
+    delete mHeaderTitle;
+    mHeaderTitle = nullptr;
     mHeaderView = nullptr;
     onItemsChanged(false);
 }
@@ -791,13 +801,16 @@ void MenuBuilder::setHeaderInternal(int titleRes, const std::string& title, int 
     if (view != nullptr) {
         mHeaderView = view;
         // If using a custom view, then the title and icon aren't used
-        mHeaderTitle.clear();
+        delete mHeaderTitle;
+        mHeaderTitle = nullptr;
         mHeaderIcon = nullptr;
     } else {
         if (titleRes != 0) {
-            mHeaderTitle = TextUtils::utf16_utf8(getContext()->getText(titleRes));
+            if (!mHeaderTitle) mHeaderTitle = new std::string();
+            *mHeaderTitle = TextUtils::utf16_utf8(getContext()->getText(titleRes));
         } else if (!title.empty()) {
-            mHeaderTitle = title;
+            if (!mHeaderTitle) mHeaderTitle = new std::string();
+            *mHeaderTitle = title;
         }
         if (iconRes != 0) {
             mHeaderIcon = getContext()->getDrawable(iconRes);
@@ -833,7 +846,7 @@ MenuBuilder& MenuBuilder::setHeaderViewInt(View* view) {
 }
 
 std::string MenuBuilder::getHeaderTitle() {
-    return mHeaderTitle;
+    return mHeaderTitle ? *mHeaderTitle : std::string();
 }
 
 Drawable* MenuBuilder::getHeaderIcon() {

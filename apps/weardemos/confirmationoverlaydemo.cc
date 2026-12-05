@@ -10,6 +10,7 @@
 using namespace cdroid;
 
 class ConfirmationOverlayDemo : public Window {
+    ConfirmationOverlay* mOverlay = nullptr;
 public:
     ConfirmationOverlayDemo() : Window(&App::getInstance(), 0, 0, -1, -1) {
         ViewGroup* root = (ViewGroup*)LayoutInflater::from(getContext())
@@ -17,7 +18,7 @@ public:
         addView(root);
 
         ViewGroup* content = (ViewGroup*)root->findViewById(weardemos::R::id::content);
-        ConfirmationOverlay* overlay = new ConfirmationOverlay();
+        mOverlay = new ConfirmationOverlay();   // member: freed with the activity
 
         Button* activityTrigger = (Button*)root->findViewById(
                 weardemos::R::id::activity_overlay_button);
@@ -32,13 +33,14 @@ public:
             b->setStateListAnimator(nullptr);
             b->setElevation(0);
         }
-        activityTrigger->setOnClickListener([this, overlay](View&) {
-            overlay->showOn(this);
+        activityTrigger->setOnClickListener([this](View&) {
+            mOverlay->showOn(this);
         });
 
-        viewTrigger->setOnClickListener([overlay, content](View&) {
-            overlay->showAbove(content);
+        viewTrigger->setOnClickListener([this, content](View&) {
+            mOverlay->showAbove(content);
         });
     }
+    ~ConfirmationOverlayDemo() override { delete mOverlay; }
 };
 REGISTER_ACTIVITY(ConfirmationOverlayDemo);

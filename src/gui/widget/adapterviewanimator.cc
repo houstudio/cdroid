@@ -15,18 +15,22 @@
 + * License along with this library; if not, write to the Free Software
 + * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 + *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/adapterviewanimator.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <animation/animatorinflater.h>
+#include <stdexcept>   // std::runtime_error (the ClassCastException translation)
 namespace cdroid{
 using namespace cdroid::internal;
 
 DECLARE_WIDGET2(AdapterViewAnimator, "android.widget.AdapterViewAnimator");
 
 AdapterViewAnimator::AdapterViewAnimator(Context*ctx)
-    :AdapterViewAnimator(ctx,nullptr){}
+    :AdapterViewAnimator(ctx,nullptr){
+}
 
 AdapterViewAnimator::AdapterViewAnimator(Context* context,const AttributeSet* attrs):AdapterViewAnimator(context,attrs,0){}
 
@@ -35,37 +39,38 @@ AdapterViewAnimator::AdapterViewAnimator(Context* context,const AttributeSet* pA
     initViewAnimator();
     // Phase 2: TypedArray (binary AXML typed resolution). ta=null → text XML fallback.
     auto ta = context->obtainStyledAttributes(pAttrs, R::styleable::AdapterViewAnimator, defStyleAttr);
-    
 
-int res = ta->getResourceId(R::styleable::AdapterViewAnimator_inAnimation, 0);
-if(res)
-    setInAnimation(context,res);
-else
-    setInAnimation(getDefaultInAnimation());
-res = ta->getResourceId(R::styleable::AdapterViewAnimator_outAnimation, 0);
+    int res = ta->getResourceId(R::styleable::AdapterViewAnimator_inAnimation, 0);
+    if(res)
+        setInAnimation(context,res);
+    else
+        setInAnimation(getDefaultInAnimation());
+    res = ta->getResourceId(R::styleable::AdapterViewAnimator_outAnimation, 0);
 
-if(res)
-    setOutAnimation(context,res);
-else
-    setOutAnimation(getDefaultOutAnimation());
+    if(res)
+        setOutAnimation(context,res);
+    else
+        setOutAnimation(getDefaultOutAnimation());
 
-const bool flag = ta->getBoolean(R::styleable::AdapterViewAnimator_animateFirstView,true);
-setAnimateFirstView(flag);
-mLoopViews = ta->getBoolean(R::styleable::AdapterViewAnimator_loopViews,false);
-initViewAnimator();
-
+    const bool flag = ta->getBoolean(R::styleable::AdapterViewAnimator_animateFirstView,true);
+    setAnimateFirstView(flag);
+    mLoopViews = ta->getBoolean(R::styleable::AdapterViewAnimator_loopViews,false);
 }
 
 AdapterViewAnimator::~AdapterViewAnimator(){
+    /* GC-substitute belt: both pending touch posts capture this (AOSP lets
+     * GC own them); pull them before we die so the queued copies cannot
+     * fire into freed memory. */
+    removeCallbacks(mPendingCheckForTap);
+    removeCallbacks(mPendingPerformItemClick);
+    if (mInAnimation) mInAnimation->cancel();
+    if (mOutAnimation) mOutAnimation->cancel();
     delete mInAnimation;
     delete mOutAnimation;
     for(auto v:mViewsMap)
         delete v.second;
     mViewsMap.clear();
-    if(mDataSetObserver){
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
-    }
+    // Observer unregister lives in ~AdapterView (base) now.
 }
 
 AdapterViewAnimator::ViewAndMetaData::ViewAndMetaData(View* view, int relativeIndex, int adapterPosition, long itemId) {
@@ -76,10 +81,14 @@ AdapterViewAnimator::ViewAndMetaData::ViewAndMetaData(View* view, int relativeIn
 }
 
 void AdapterViewAnimator::initViewAnimator(){
-    mInAnimation = nullptr;
-    mOutAnimation= nullptr;
-    mDataSetObserver = nullptr;
-    mPendingCheckForTap = [this](){
+    /* AOSP's anonymous checkForTap runnable pins the animator for GC while
+     * queued (AdapterViewAnimator.java:600ish); the no-GC counterpart is
+     * the animator's own base View liveness handle. The dtor/UP pulls stay
+     * as belt; assigned ONCE here so the identity-matching pulls keep one
+     * functor block. */
+    mPendingCheckForTap = [selfAlive = getAliveFlag(), this](){
+        auto flag = selfAlive.lock();
+        if (!flag || !*flag) return;
         if (mTouchMode == TOUCH_MODE_DOWN_IN_CURRENT_VIEW) {
             View* v = getCurrentView();
             showTapFeedback(v);
@@ -257,20 +266,56 @@ void AdapterViewAnimator::showOnly(int childIndex, bool animate) {
     if (adapterCount == 0) return;
 
     for (int i = 0; i < mPreviousViews.size(); i++) {
-        auto it = mViewsMap.find(mPreviousViews.at(i)); 
+        auto it = mViewsMap.find(mPreviousViews.at(i));
         View* viewToRemove = it->second->view;
+        /* Take ownership before erasing - the old code dereferenced the
+         * iterator after erase() invalidated it (UB on the removal path). */
+        ViewAndMetaData* vmd = it->second;
         mViewsMap.erase(it);
-        delete it->second;
+        delete vmd;
         viewToRemove->clearAnimation();
         if (dynamic_cast<ViewGroup*>(viewToRemove)) {
             ViewGroup* vg = (ViewGroup*) viewToRemove;
+            /* AOSP detaches the adapter's child views here and lets GC own
+             * them; the port owns the whole pair - collect, detach, delete.
+             * The children have no second life: AdapterViewAnimator never
+             * recycles (it passes a null convertView to every getView), so
+             * detaching without deleting orphaned each card (~6KB per flip
+             * once the frame itself got an owner). */
+            std::vector<View*> adapterChildren;
+            for (int k = 0; k < vg->getChildCount(); k++) {
+                adapterChildren.push_back(vg->getChildAt(k));
+            }
             vg->removeAllViewsInLayout();
+            for (View* adapterChild : adapterChildren) {
+                delete adapterChild;
+            }
         }
         // applyTransformForChildAtIndex here just allows for any cleanup
         // associated with this view that may need to be done by a subclass
         applyTransformForChildAtIndex(viewToRemove, -1);
 
         removeViewInLayout(viewToRemove);
+
+        /* AOSP hands the removed frame to GC. Nothing else owns it in the
+         * C++ port - removeView* detaches without deleting and no later
+         * path ever frees it, so the animator owns the frames it builds.
+         * (vg measured the leak on the auto-flipper's window churn: every
+         * slid-out card orphaned its FrameLayout + TextView + text Layouts,
+         * ~1.2KB direct + ~5KB indirect per flip.) Cancel the shared
+         * crossfade animators first if they still target this frame:
+         * cancel() detaches synchronously, so no pending alpha tick can
+         * reach the freed frame. A frame parked in a view transition is
+         * left alone - that machinery still holds it. */
+        if (mInAnimation != nullptr && mInAnimation->getTarget() == (void*) viewToRemove) {
+            mInAnimation->cancel();
+        }
+        if (mOutAnimation != nullptr && mOutAnimation->getTarget() == (void*) viewToRemove) {
+            mOutAnimation->cancel();
+        }
+        if (!isViewTransitioning(viewToRemove)) {
+            delete viewToRemove;
+        }
     }
     mPreviousViews.clear();
     int newWindowStartUnbounded = childIndex - mActiveOffset;
@@ -398,6 +443,10 @@ void AdapterViewAnimator::hideTapFeedback(View* v) {
     v->setPressed(false);
 }
 
+void AdapterViewAnimator::fyiWillBeAdvancedByHostKThx() {
+    // AOSP AdapterViewAnimator.java:1100: empty RemotableViewMethod stub.
+}
+
 void AdapterViewAnimator::cancelHandleClick() {
     View* v = getCurrentView();
     if (v != nullptr) {
@@ -429,11 +478,36 @@ bool AdapterViewAnimator::onTouchEvent(MotionEvent& ev){
                 if (isTransformedTouchPointInView(ev.getX(), ev.getY(), *v, nullptr)) {
                     removeCallbacks(mPendingCheckForTap);
                     showTapFeedback(v);
-                    postDelayed([this,viewData,v](){
-                        if (viewData != nullptr)
-                            performItemClick(*v, viewData->adapterPosition,viewData->itemId);
-                        else performItemClick(*v, 0, 0);
-                    },ViewConfiguration::getPressedStateDuration());
+                    /* AOSP posts an anonymous Runnable capturing v + the
+                     * ViewAndMetaData - GC keeps both alive for the window.
+                     * C++: capture the metadata IDS by value (the window can
+                     * move inside the pressed-state duration and the flush
+                     * deletes the record, leaving a dangling pointer), and
+                     * carry the post in the mPendingPerformItemClick member
+                     * so the dtor / a re-tap can pull it. The tapped view
+                     * rides the capture like AOSP's object reference (it
+                     * stays alive through the disappearing-children
+                     * bookkeeping while any animation clings to it). */
+                    removeCallbacks(mPendingPerformItemClick);
+                    const int tapPosition = viewData ? viewData->adapterPosition : 0;
+                    const long tapItemId = viewData ? viewData->itemId : 0;
+                    /* The guard rides the TAPPED FRAME's flag — the mirror of
+                     * mPendingSlideOutClear (8895f9676): the reachable death
+                     * order is this alive + frame flush-freed (two flips
+                     * inside the pressed-state window park the tapped frame in
+                     * mPreviousViews and the next showOnly deletes it — the
+                     * flush hook there only pulls the slide-out post). Frame
+                     * alive => this alive in every order the family can
+                     * reach (frames are internal-only children). The re-tap
+                     * and dtor pulls stay as belt. */
+                    auto frameAlive = v->getAliveFlag();
+                    mPendingPerformItemClick = [this, v, frameAlive, tapPosition, tapItemId]() {
+                        auto flag = frameAlive.lock();
+                        if (!flag || !*flag) return;
+                        performItemClick(*v, tapPosition, tapItemId);
+                    };
+                    postDelayed(mPendingPerformItemClick,
+                            ViewConfiguration::getPressedStateDuration());
                     handled = true;
                 }
             }
@@ -508,7 +582,16 @@ void AdapterViewAnimator::onMeasure(int widthMeasureSpec, int heightMeasureSpec)
 void AdapterViewAnimator::checkForAndHandleDataChanged() {
     const bool dataChanged = mDataChanged;
     if (dataChanged) {
-        post([this](){
+        /* AOSP posts a FRESH anonymous runnable per data change (java:747)
+         * and removes nothing — two rapid change cycles queue two posts that
+         * both fire there. Keep the temporary shape (a member slot +
+         * pull-before-rearm would silently drop the first post) and guard it
+         * with this animator's own base View liveness handle: the flag alone
+         * is the GC substitute — a temporary can never be matched by
+         * removeCallbacks' functor identity, so there is no belt here. */
+        post([selfAlive = getAliveFlag(), this](){
+            auto flag = selfAlive.lock();
+            if (!flag || !*flag) return;
             handleDataChanged();
             // if the data changes, mWhichChild might be out of the bounds of the adapter
             // in this case, we reset mWhichChild to the beginning
@@ -554,6 +637,7 @@ ObjectAnimator* AdapterViewAnimator::getOutAnimation() {
 
 void AdapterViewAnimator::setInAnimation(ObjectAnimator* inAnimation) {
     if (mInAnimation != inAnimation){
+        if (mInAnimation) mInAnimation->cancel();   // may be mid-run in the AnimationHandler
         delete mInAnimation;
     }
     mInAnimation = inAnimation;
@@ -561,17 +645,36 @@ void AdapterViewAnimator::setInAnimation(ObjectAnimator* inAnimation) {
 
 void AdapterViewAnimator::setOutAnimation(ObjectAnimator* outAnimation) {
     if (mOutAnimation != outAnimation){
+        if (mOutAnimation) mOutAnimation->cancel();
         delete mOutAnimation;
     }
     mOutAnimation = outAnimation;
 }
 
 void AdapterViewAnimator::setInAnimation(Context* context, int resourceID) {
-    setInAnimation((ObjectAnimator*) AnimatorInflater::loadAnimator(context, resourceID));
+    // AdapterViewAnimator.java:922 performs a CHECKED cast — loading a <set>
+    // animator crashes the app there. A C-style cast would instead reinterpret
+    // an AnimatorSet object and let every later virtual call run through the
+    // wrong vtable, so translate the check with dynamic_cast and the library's
+    // RuntimeException convention (ClassCastException -> std::runtime_error).
+    Animator* loaded = AnimatorInflater::loadAnimator(context, resourceID);
+    ObjectAnimator* animation = dynamic_cast<ObjectAnimator*>(loaded);
+    if (loaded != nullptr && animation == nullptr) {
+        delete loaded;  // AOSP's GC reclaims it; do not leak on the throw path.
+        throw std::runtime_error("ClassCastException: inAnimation resource must resolve to a single object animator, not a <set>");
+    }
+    setInAnimation(animation);
 }
 
 void AdapterViewAnimator::setOutAnimation(Context* context, int resourceID) {
-    setOutAnimation((ObjectAnimator*) AnimatorInflater::loadAnimator(context, resourceID));
+    // Same checked cast as setInAnimation (AdapterViewAnimator.java:932).
+    Animator* loaded = AnimatorInflater::loadAnimator(context, resourceID);
+    ObjectAnimator* animation = dynamic_cast<ObjectAnimator*>(loaded);
+    if (loaded != nullptr && animation == nullptr) {
+        delete loaded;
+        throw std::runtime_error("ClassCastException: outAnimation resource must resolve to a single object animator, not a <set>");
+    }
+    setOutAnimation(animation);
 }
 
 void AdapterViewAnimator::setAnimateFirstView(bool animate) {
@@ -587,17 +690,15 @@ Adapter* AdapterViewAnimator::getAdapter() {
 }
 
 void AdapterViewAnimator::setAdapter(Adapter* adapter) {
-    if (mAdapter != nullptr && mDataSetObserver != nullptr) {
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
+    if (mAdapter != nullptr && mDataSetObserver.onChanged) {
+        unregisterAdapterObserver();
     }
 
     mAdapter = adapter;
     checkFocus();
 
     if (mAdapter != nullptr) {
-        mDataSetObserver = new AdapterDataSetObserver(this);
-        mAdapter->registerDataSetObserver(mDataSetObserver);
+        registerAdapterObserver(mAdapter);
         mItemCount = mAdapter->getCount();
     }
     setFocusable(true);
@@ -624,7 +725,6 @@ void AdapterViewAnimator::advance() {
     showNext();
 }
 
-}//endof namespace
 
 AdapterViewAnimator::SavedState::SavedState(Parcelable& superState, int whichChild)
     : View::BaseSavedState(&superState) {
@@ -657,3 +757,4 @@ void AdapterViewAnimator::onRestoreInstanceState(Parcelable& state) {
 std::string AdapterViewAnimator::getAccessibilityClassName()const{
     return "AdapterViewAnimator";
 }
+}//endof namespace

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_BAR_MENU_VIEW_H__
 #define __NAVIGATION_BAR_MENU_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.navigation.NavigationBarMenuView - the
 // abstract ViewGroup rendering a menu inside a NavigationBarView. Owns the
 // button array, the item pool (Pools.SynchronizedPool in material; a plain
@@ -34,7 +35,7 @@ namespace cdroid{
 class NavigationBarPresenter;
 class ColorStateList;
 
-class NavigationBarMenuView : public ViewGroup, public MenuView {
+class CDROID_PUBLIC_API NavigationBarMenuView : public ViewGroup, public MenuView {
 private:
     static constexpr int NO_PADDING = -1;
     static constexpr int NO_SELECTED_ITEM = -1;

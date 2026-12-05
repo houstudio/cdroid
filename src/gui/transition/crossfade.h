@@ -10,6 +10,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_CROSSFADE_H__
 #define __CDROID_TRANSITION_CROSSFADE_H__
+#include <core/cdroidefs.h>
 
 #include <cairomm/surface.h>
 
@@ -25,7 +26,7 @@ class BitmapDrawable;
  * Captures bitmap (ImageSurface) representations of targets before and after the scene
  * change and fades between them. Ported from android-36 android.transition.Crossfade (@hide).
  */
-class Crossfade: public Transition {
+class CDROID_PUBLIC_API Crossfade: public Transition {
   public:
     static constexpr int FADE_BEHAVIOR_CROSSFADE = 0;
     static constexpr int FADE_BEHAVIOR_REVEAL    = 1;

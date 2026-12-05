@@ -19,9 +19,11 @@
 /*
  * Ported to C++ for CDROID from androidx.constraintlayout.motion.widget.MotionLayout.
  */
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widgetEx/constraintlayout/motion/motionlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 
 #include <algorithm> // std::find (removeTransitionListener)
@@ -43,10 +45,10 @@
 #include <widgetEx/constraintlayout/core/motion/springstopengine.h>
 #include <widgetEx/constraintlayout/core/motion/stoplogicengine.h>
 
-DECLARE_WIDGET2(MotionLayout, "androidx.constraintlayout.motion.widget.MotionLayout");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(MotionLayout, "androidx.constraintlayout.motion.widget.MotionLayout");
 
 MotionLayout::MotionLayout(Context*ctx):MotionLayout(ctx,nullptr){}
 
@@ -72,7 +74,6 @@ MotionLayout::~MotionLayout() {
     stopSpringAnimation(); // remove any posted spring frame callback so it never fires on a dead this
     for (auto& kv : mMotions) delete kv.second;
     mMotions.clear();
-    delete mAnimator;
 }
 
 // Read a view's current frame + transforms into a MotionWidget (View -> MotionWidget bridge).
@@ -109,6 +110,7 @@ void MotionLayout::applyWidgetFrame(View* v, MotionWidget& mw) {
     apply(mw.getScaleY(),       1.0f, &View::setScaleY);
     apply(mw.getTranslationX(), 0.0f, &View::setTranslationX);
     apply(mw.getTranslationY(), 0.0f, &View::setTranslationY);
+    apply(mw.getTranslationZ(), 0.0f, &View::setTranslationZ);
 }
 
 void MotionLayout::captureState(ConstraintSet* cs, std::unordered_map<int, MotionWidget>& out) {
@@ -217,16 +219,12 @@ void MotionLayout::animateTo(float target) {
         return;
     }
     stopSpringAnimation(); // a ValueAnimator transition supersedes any running spring
-    // Retire the outgoing animator's listener BEFORE cancel(): cancel fires onAnimationEnd
-    // synchronously, and that must not read as a completion (AndroidX tells the events apart
-    // by listener identity; the generation token covers queued ticks as well).
+    // The generation token still guards queued ticks against a superseded
+    // completion; the slot release itself ends any outgoing animator.
     ++mAnimatorGeneration;
     const int64_t gen = mAnimatorGeneration;
     const float start = mProgress;
-    if (mAnimator != nullptr) {
-        mAnimator->cancel();
-        delete mAnimator;
-    }
+    mAnimator = nullptr;   // ends/releases any outgoing animator (slot re-assigned below)
     mAnimator = ValueAnimator::ofFloat({start, target});
     mAnimator->setDuration(mTransitionDuration);
     mAnimator->addUpdateListener([this, start, target](ValueAnimator& a) {
@@ -321,11 +319,7 @@ void MotionLayout::animateToWithSpring(float target, float startVelocity,
         return;
     }
     stopSpringAnimation();              // cancel any running spring frame loop
-    if (mAnimator != nullptr) {         // a ValueAnimator-driven transition is mutually exclusive
-        mAnimator->cancel();
-        delete mAnimator;
-        mAnimator = nullptr;
-    }
+    mAnimator = nullptr;                // a ValueAnimator-driven transition is mutually exclusive
     mSpringEngine = std::make_unique<SpringStopEngine>();
     mSpringEngine->springConfig(mProgress, target, startVelocity, mass, stiffness, damping,
                                 stopThreshold, boundary);
@@ -371,10 +365,7 @@ void MotionLayout::animateToWithStopLogic(float target, float startVelocity,
         return;
     }
     stopSpringAnimation(); // a ValueAnimator transition supersedes any running spring
-    if (mAnimator != nullptr) {
-        mAnimator->cancel();
-        delete mAnimator;
-    }
+    mAnimator = nullptr;
     mStopEngine = std::make_unique<StopLogicEngine>();
     // The transition duration (seconds) bounds the profile's max time.
     const float maxTimeSec = mTransitionDuration / 1000.0f;

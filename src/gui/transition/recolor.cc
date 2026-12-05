@@ -15,6 +15,8 @@
 #include <widget/textview.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(Recolor, "android.transition.Recolor");
+
 
 namespace {
 

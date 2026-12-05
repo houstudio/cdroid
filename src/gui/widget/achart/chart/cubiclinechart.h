@@ -15,13 +15,14 @@
  */
 #ifndef __COBUIC_LINE_CHART_H__
 #define __COBUIC_LINE_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <widget/achart/chart/linechart.h>
 namespace cdroid{
 /**
  * The interpolated (cubic) line chart rendering class.
  */
-class CubicLineChart :public LineChart {
+class CDROID_PUBLIC_API CubicLineChart :public LineChart {
 
 private:
     float mFirstMultiplier;

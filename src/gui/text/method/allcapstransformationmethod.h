@@ -17,13 +17,15 @@
  *********************************************************************************/
 #ifndef __ALL_CAPS_TRANSFORMATION_METHOD_H__
 #define __ALL_CAPS_TRANSFORMATION_METHOD_H__
+#include <core/cdroidefs.h>
 #include <text/method/transformationmethod.h>
+#include <content/Locale.h>
 
 namespace cdroid{
 
 class Context;
 
-class AllCapsTransformationMethod : public TransformationMethod2 {
+class CDROID_PUBLIC_API AllCapsTransformationMethod : public TransformationMethod2 {
 public:
     explicit AllCapsTransformationMethod(Context* context);
 
@@ -36,6 +38,7 @@ private:
     // Mirrors Android's mEnabled: upper-casing only happens when the host has
     // allowed length changes (some locales change string length when upper-cased).
     bool mEnabled = false;
+    Locale mLocale = Locale::getDefault();   // AOSP:41 ctor-read display locale
 };
 
 }/*endof namespace*/

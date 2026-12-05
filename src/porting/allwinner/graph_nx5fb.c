@@ -199,11 +199,8 @@ int32_t GFXUnlockSurface(HANDLE surface){
     return 0;
 }
 
-int32_t GFXSurfaceSetOpacity(HANDLE surface,uint8_t alpha){
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
-}
 
-int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color){
+int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op){
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec={0,0,0,0};
@@ -211,14 +208,55 @@ int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color){
     rec.h=ngs->height;
     if(rect)rec=*rect;
     LOGV("FillRect %p %d,%d-%d,%d color=0x%x pitch=%d",ngs,rec.x,rec.y,rec.w,rec.h,color,ngs->pitch);
-    uint32_t*fb=(uint32_t*)(ngs->buffer+ngs->pitch*rec.y+rec.x*4);
-    uint32_t *fbtop=fb; 
 #ifdef HAVE_FY_TDE2
     if(ngs->ishw){
+        if (op == GOP_SRC_OVER) {
+            /* SolidDraw = constant-color fill WITH TDE2 blend options —
+             * the native blended fill this backend never wired before:
+             * SRCOVER (fs:1.0, fd:1.0-sa) + global alpha from the fill
+             * color's A byte, bResize false = the scaler is never engaged.
+             * ForeGround is unused by a solid draw (NULL here) — board
+             * probe decides whether this driver wants a dummy 1x1. */
+            TDE2_SURFACE_S dst_surface;
+            TDE2_RECT_S dr = { rec.x, rec.y, rec.w, rec.h };
+            TDE2_FILLCOLOR_S fc;
+            TDE2_OPT_S opt;
+            memset(&dst_surface, 0, sizeof(dst_surface));
+            dst_surface.enColorFmt = TDE2_COLOR_FMT_ARGB8888;
+            dst_surface.u32Width = ngs->width;
+            dst_surface.u32Height = ngs->height;
+            dst_surface.u32Stride = ngs->pitch;
+            dst_surface.bAlphaMax255 = FY_TRUE;
+            if(ngs->bkbuffer==NULL){
+                dst_surface.u32PhyAddr = (uint32_t)((ngs->current==ngs->buffer)?ngs->phybuffer:ngs->phybkbuffer);
+            }
+            memset(&fc, 0, sizeof(fc));
+            fc.enColorFmt = TDE2_COLOR_FMT_ARGB8888;
+            fc.u32FillColor = color;
+            memset(&opt, 0, sizeof(opt));
+            opt.enAluCmd = TDE2_ALUCMD_BLEND;
+            opt.stBlendOpt.eBlendCmd = TDE2_BLENDCMD_SRCOVER;
+            opt.stBlendOpt.bGlobalAlphaEnable = FY_TRUE;
+            opt.u8GlobalAlpha = (FY_U8)(color >> 24);
+            opt.enOutAlphaFrom = TDE2_OUTALPHA_FROM_GLOBALALPHA;
+            opt.bResize = FY_FALSE;
+            TDE_HANDLE tde_handle=FY_TDE2_BeginJob();
+            FY_S32 ret = FY_TDE2_SolidDraw(tde_handle, NULL, &dr, &dst_surface, &dr, &fc, &opt);
+            /* EndJob runs synchronous (bSync=TRUE): its return is the
+             * submit/completion status — a fill accepted into the job can
+             * still fail here, so both must be FY_SUCCESS. */
+            FY_S32 jret = FY_TDE2_EndJob(tde_handle, FY_TRUE, FY_TRUE, 0);
+            if (ret == FY_SUCCESS && jret == FY_SUCCESS) return E_OK;
+            LOGD("SolidDraw=%d EndJob=%d - blended fill declined\n", ret, jret);
+            return E_ERROR;   /* caller falls back to its software route */
+        }
         FastFillRect(ngs,rect,color);
         return 0;
     }
 #endif
+    if (op == GOP_SRC_OVER) return E_ERROR;   /* raw CPU fill only */
+    uint32_t*fb=(uint32_t*)(ngs->buffer+ngs->pitch*rec.y+rec.x*4);
+    uint32_t *fbtop=fb;
     for(x=0;x<rec.w;x++)
         fb[x]=color;
     for(y=1;y<rec.h;y++){
@@ -332,7 +370,24 @@ int32_t GFXCreateSurface(HANDLE*surface,uint32_t width,uint32_t height,INT forma
     return E_OK;
 }
 
-int32_t GFXBlit(HANDLE dstsurface,int dx,int dy,HANDLE srcsurface,const GFXRect*srcrect){
+int32_t GFXBlit(HANDLE dstsurface, const GFXRect* dstrect, HANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt){
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+    if (dstrect != NULL) {
+        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
+        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
+        if (dstrect->w != sw || dstrect->h != sh)
+            return E_ERROR;   /* scaling needs a scaler - not on this backend */
+    }
+
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
+           ))
+        return E_ERROR;   /* no scaler on this backend */
+    (void)opt;
+
     unsigned int x,y,sw,sh;
     FBSURFACE*ndst=(FBSURFACE*)dstsurface;
     FBSURFACE*nsrc=(FBSURFACE*)srcsurface;

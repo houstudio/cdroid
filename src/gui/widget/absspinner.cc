@@ -73,10 +73,8 @@ AbsSpinner::AbsSpinner(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
 }
 
 AbsSpinner::~AbsSpinner(){
+    // Observer unregister lives in ~AdapterView (base) now.
     delete mRecycler;
-    // Mirror AbsListView: the DataSetObserver we allocated in setAdapter() is
-    // ours — without this every Spinner leaks one (valgrind "definitely lost").
-    delete mDataSetObserver;
 }
 
 void AbsSpinner::initAbsSpinner() {
@@ -89,7 +87,6 @@ void AbsSpinner::initAbsSpinner() {
     setFocusable(true);
     setWillNotDraw(false);
     mSpinnerPadding.setEmpty();
-    mDataSetObserver = nullptr;   // dtor/setAdapter delete it: must start null
     mRecycler=new RecycleBin(this);
 }
 
@@ -99,9 +96,7 @@ int AbsSpinner::getCount(){
 
 void AbsSpinner::setAdapter(Adapter* adapter) {
     if (mAdapter) {
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;      // swap path: same ownership rule as AbsListView
-        mDataSetObserver = nullptr;
+        unregisterAdapterObserver();  // swap path: contract unregister
         resetList();
     }
     mAdapter=adapter;
@@ -112,8 +107,7 @@ void AbsSpinner::setAdapter(Adapter* adapter) {
         mOldItemCount = mItemCount;
         mItemCount = mAdapter->getCount();
         checkFocus();
-        mDataSetObserver = new AdapterDataSetObserver(this);
-        mAdapter->registerDataSetObserver(mDataSetObserver);
+        registerAdapterObserver(mAdapter);
         int position = mItemCount > 0 ? 0 : INVALID_POSITION;
 
         setSelectedPositionInt(position);
@@ -147,16 +141,13 @@ void AbsSpinner::resetList() {
     // clearAnimation first: a running animation (e.g. the checkmark ASLD)
     // makes removeViewInternal route the child to the disappearing list
     // instead of dispatching detach — the tree-observer preDraw listener
-    // then fired on the deleted view (SIGSEGV in TextView::assumeLayout);
-    // endViewTransition is the belt that drops any such dangling entry.
+    // then fired on the deleted view (SIGSEGV in TextView::assumeLayout).
+    // (endViewTransition used to run here as an extra belt; it was a no-op
+    // both ways — this spinner never pairs startViewTransition, and a stale
+    // lot entry now unparks itself at the delete via B1's ~View back-link.)
     while (getChildCount() > 0) {
         View* v = getChildAt(0);
         v->clearAnimation();
-        // BEFORE removeViewAt: the remove path checks isViewTransitioning()
-        // and would route the child to the disappearing list, skipping the
-        // detach dispatch — the tree-observer listeners then outlived the
-        // deleted view (preDraw SIGSEGV).
-        endViewTransition(v);
         removeViewAt(0);
         delete v;
     }
@@ -289,7 +280,7 @@ int AbsSpinner::pointToPosition(int x, int y) {
         Rect frame;
         View* child = getChildAt(i);
         if (child->getVisibility() == View::VISIBLE) {
-            child->getHitRect(frame);
+            child->getHitRect(&frame);
             if (frame.contains(x, y)) {
                 return mFirstPosition + i;
             }
@@ -306,5 +297,51 @@ void AbsSpinner::requestLayout() {
 
 std::string AbsSpinner::getAccessibilityClassName()const{
     return "AbsSpinner";
+}
+
+AbsSpinner::SavedState::SavedState(Parcel& source)
+    : View::BaseSavedState(source) {
+    selectedId = source.readLong();
+    position = source.readInt();
+}
+
+void AbsSpinner::SavedState::writeToParcel(Parcel& out,int flags) {
+    View::BaseSavedState::writeToParcel(out, flags);
+    out.writeLong(selectedId);
+    out.writeInt(position);
+}
+
+Parcelable* AbsSpinner::onSaveInstanceState(){
+    /* AOSP AbsSpinner.onSaveInstanceState (36:432-441). */
+    Parcelable* superState = AdapterView::onSaveInstanceState();
+    SavedState* ss = new SavedState(superState);
+    ss->selectedId = getSelectedItemId();
+    if (ss->selectedId >= 0) {
+        ss->position = getSelectedItemPosition();
+    } else {
+        ss->position = INVALID_POSITION;
+    }
+    return ss;
+}
+
+void AbsSpinner::onRestoreInstanceState(Parcelable& state){
+    /* AOSP AbsSpinner.onRestoreInstanceState (36:443-460): re-sync the
+     * selection by row id through the adapter's stable-id mapping. */
+    SavedState* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: the super state walked up the chain
+        AdapterView::onRestoreInstanceState(state);
+        return;
+    }
+    Parcelable* superState = ss->getSuperState();
+    if (superState != nullptr) AdapterView::onRestoreInstanceState(*superState);
+
+    if (ss->selectedId >= 0) {
+        mDataChanged = true;
+        mNeedSync = true;
+        mSyncRowId = ss->selectedId;
+        mSyncPosition = ss->position;
+        mSyncMode = AdapterView::SYNC_SELECTED_POSITION;
+        requestLayout();
+    }
 }
 }

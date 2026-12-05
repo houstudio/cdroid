@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/layout/abslistview_layout.xml — getLayout()/binary-AXML attribute battery. -->
+<ViewGroup_Layout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/abslistview_root"
+    android:layout_width="25px"
+    android:layout_height="25px" >
+   <GridView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+   <ListView>
+        <TextView android:text="@string/table_layout_first" android:padding="3dip" />
+        <TextView android:text="@string/table_layout_second" android:padding="3dip" />
+        <TextView android:text="@string/table_layout_third" android:padding="3dip" />
+    </ListView>
+</ViewGroup_Layout>

@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hindi compact letter layout, flattened from AOSP LatinIME
+     java/res/xml/ rows_hindi_compact.xml + rowkeys_hindi_compact1..3 +
+     keystyle_devanagari_* (the keyboardLayoutSet="hindi_compact"
+     branches; android-12.0_mid_rkr13 sources) into CDROID's
+     single-file Keyboard XML, following hindi.xml. This is the
+     compact variant: independent vowels (औ ऐ आ ई ऊ row 1, ओ ए अ इ उ
+     row 2, ऑ row 3) sit on the default page and each carries its
+     matra as a long-press popup (hindi_compact keystyle branch
+     moreKeys "◌X|X"); there is no shift key and no
+     alphabetManualShifted page (kbd_hindi_compact.xml includes
+     rows_hindi_compact.xml as one static layout). Matra (combining
+     vowel-sign) keys resolve AOSP's keySpec "◌X|X" (dotted-circle
+     label, bare-mark output) as the framework's leading-space label
+     trick: keyLabel " X" with android:codes carrying the bare mark
+     codepoint. AOSP moreKeys that are single codepoints, including
+     the label|output pairs whose output side is one codepoint (ौ ै ा
+     ी ू ो े ि ु ॉ ् ॅ ः ँ ़ ृ), ride popupCharacters; multi-codepoint
+     moreKeys (the conjuncts ज्ञ त्र श्र) cannot ride the
+     one-codepoint-per-key mini keyboard and are dropped, composable
+     from their parts with ् itself a key on row 3. The
+     multi-codepoint क्ष keySpec is kept whole as a keyOutputText key
+     (onText path; the khmer ុំ precedent). Note the source gives ल
+     no ळ popup (unlike marathi) and म an ॐ popup; ़ nukta is
+     reachable on ं's popup. Devanagari digit hints १..० ride each
+     key's popup beside the ASCII digit (AOSP additionalMoreKeys).
+     All characters are numeric entities so every codepoint is
+     auditable against the AOSP source. AOSP's keyLabelFlags
+     (fontNormal/followKeyLetterRatio) are LatinIME label-size flags
+     with no framework counterpart. Geometry: rows 1-2 eleven
+     9.091%p keys, row 3 ten 9.091%p keys + delete 9.09%p (AOSP pins
+     delete at fillRight; 10*9.091+9.09 = 100.0%), row 4 the IME
+     chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.091%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0914 औ LETTER AU; hindi_compact moreKeys ौ % (kept, single cp). -->
+        <Key android:codes="2324" android:keyLabel="&#x0914;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0967;&#x094C;%" android:keyEdgeFlags="left"/>
+        <!-- U+0910 ऐ LETTER AI; hindi_compact moreKeys ै % (kept). -->
+        <Key android:codes="2320" android:keyLabel="&#x0910;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0968;&#x0948;%"/>
+        <!-- U+0906 आ LETTER AA; hindi_compact moreKeys ा % (kept). -->
+        <Key android:codes="2310" android:keyLabel="&#x0906;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0969;&#x093E;%"/>
+        <!-- U+0908 ई LETTER II; hindi_compact moreKeys ी % (kept). -->
+        <Key android:codes="2312" android:keyLabel="&#x0908;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x096A;&#x0940;%"/>
+        <!-- U+090A ऊ LETTER UU; hindi_compact moreKeys ू % (kept). -->
+        <Key android:codes="2314" android:keyLabel="&#x090A;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x096B;&#x0942;%"/>
+        <!-- U+092C ब LETTER BA; moreKeys भ % (kept). -->
+        <Key android:codes="2348" android:keyLabel="&#x092C;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x096C;&#x092D;%"/>
+        <!-- U+0939 ह LETTER HA; no moreKeys, digit hint only. -->
+        <Key android:codes="2361" android:keyLabel="&#x0939;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x096D;"/>
+        <!-- U+0917 ग LETTER GA; moreKeys घ % (kept). -->
+        <Key android:codes="2327" android:keyLabel="&#x0917;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x096E;&#x0918;%"/>
+        <!-- U+0926 द LETTER DA; moreKeys ध % (kept). -->
+        <Key android:codes="2342" android:keyLabel="&#x0926;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x096F;&#x0927;%"/>
+        <!-- U+091C ज LETTER JA; moreKeys झ % (kept), ज्ञ (3cp, drop). -->
+        <Key android:codes="2332" android:keyLabel="&#x091C;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x0966;&#x091D;%"/>
+        <!-- U+0921 ड LETTER DDA; moreKeys ढ. -->
+        <Key android:codes="2337" android:keyLabel="&#x0921;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0922;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0913 ओ LETTER O; hindi_compact moreKeys ो (kept). -->
+        <Key android:codes="2323" android:keyLabel="&#x0913;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x094B;" android:keyEdgeFlags="left"/>
+        <!-- U+090F ए LETTER E; hindi_compact moreKeys े (kept). -->
+        <Key android:codes="2319" android:keyLabel="&#x090F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0947;"/>
+        <!-- U+0905 अ LETTER A; hindi_compact moreKeySpecDevanagariSignVirama
+             moreKeys ् (kept). -->
+        <Key android:codes="2309" android:keyLabel="&#x0905;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x094D;"/>
+        <!-- U+0907 इ LETTER I; hindi_compact moreKeys ि (kept). -->
+        <Key android:codes="2311" android:keyLabel="&#x0907;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x093F;"/>
+        <!-- U+0909 उ LETTER U; hindi_compact moreKeys ु (kept). -->
+        <Key android:codes="2313" android:keyLabel="&#x0909;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0941;"/>
+        <!-- U+092A प LETTER PA; moreKeys फ. -->
+        <Key android:codes="2346" android:keyLabel="&#x092A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x092B;"/>
+        <!-- U+0930 र LETTER RA; hindi_compact moreKeys ऋ ृ (kept, single cp). -->
+        <Key android:codes="2352" android:keyLabel="&#x0930;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x090B;&#x0943;"/>
+        <!-- U+0915 क LETTER KA; moreKeys ख. -->
+        <Key android:codes="2325" android:keyLabel="&#x0915;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0916;"/>
+        <!-- U+0924 त LETTER TA; moreKeys थ (kept), त्र (3cp, drop). -->
+        <Key android:codes="2340" android:keyLabel="&#x0924;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0925;"/>
+        <!-- U+091A च LETTER CA; moreKeys छ. -->
+        <Key android:codes="2330" android:keyLabel="&#x091A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x091B;"/>
+        <!-- U+091F ट LETTER TTA; moreKeys ठ. -->
+        <Key android:codes="2335" android:keyLabel="&#x091F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0920;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0911 ऑ LETTER CANDRA O; hindi_compact moreKeys ॉ (kept). -->
+        <Key android:codes="2321" android:keyLabel="&#x0911;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0949;" android:keyEdgeFlags="left"/>
+        <!-- U+094D ् SIGN VIRAMA; hindi_compact moreKeysDevanagariSignVirama
+             moreKeys ॅ ऍ (kept, single cp). -->
+        <Key android:codes="2381" android:keyLabel=" &#x094D;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0945;&#x090D;"/>
+        <!-- U+0902 ं SIGN ANUSVARA; hindi_compact moreKeys ः ँ ़ (all kept,
+             single cp; this is the layout's only ़ nukta access). -->
+        <Key android:codes="2306" android:keyLabel=" &#x0902;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0903;&#x0901;&#x093C;"/>
+        <!-- U+092E म LETTER MA; moreKeys ॐ (kept). -->
+        <Key android:codes="2350" android:keyLabel="&#x092E;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0950;"/>
+        <!-- U+0928 न LETTER NA; moreKeys ण ञ ङ (all kept). -->
+        <Key android:codes="2344" android:keyLabel="&#x0928;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0923;&#x091E;&#x0919;"/>
+        <!-- U+0935 व LETTER VA; no moreKeys. -->
+        <Key android:codes="2357" android:keyLabel="&#x0935;"/>
+        <!-- U+0932 ल LETTER LA; no moreKeys (no ळ in this source, unlike marathi). -->
+        <Key android:codes="2354" android:keyLabel="&#x0932;"/>
+        <!-- U+0938 स LETTER SA; moreKeys श ष (kept), श्र (3cp, drop). -->
+        <Key android:codes="2360" android:keyLabel="&#x0938;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0936;&#x0937;"/>
+        <!-- U+092F य LETTER YA; no moreKeys. -->
+        <Key android:codes="2351" android:keyLabel="&#x092F;"/>
+        <!-- U+0915/U+094D/U+0937 "क्ष" conjunct keySpec: three-codepoint key
+             committed whole via keyOutputText (onText path; the khmer ុំ
+             precedent); AOSP labels it followKeyLetterRatio. -->
+        <Key android:codes="2325" android:keyLabel="&#x0915;&#x094D;&#x0937;"
+                android:keyOutputText="&#x0915;&#x094D;&#x0937;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="9.09%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

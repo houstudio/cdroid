@@ -11,7 +11,7 @@
 #include <content/resources.h>
 #include <core/bundle.h>
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 #include <fragment/fragmentfactory.h>
 #include <widget/cdwindow.h>
@@ -43,7 +43,12 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
 
         View* toView = mAnimToView;
         const bool toTimers = (toView == mTimersView);
-        const data::Timer* timerToRemove = mAnimTimerToRemove;
+        // The fade-out end listener fires ~animationDuration later; the Timer
+        // must be a value by then (onDeleteClicked precedent). The member copy
+        // is taken in animateToView at call time — the caller's reference
+        // (a stack local) is dead by this pre-draw.
+        const bool hasTimerToRemove = mHasAnimTimerToRemove;
+        const data::Timer timerToRemove = mAnimTimerToRemove;
         const int64_t animationDuration =
                 uidata::UiDataModel::getUiDataModel().getLongAnimationDuration();
 
@@ -73,7 +78,7 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
             // The fade-out animation and fab-shrinking animation should run together.
             updateFab(FabContainer::FAB_AND_BUTTONS_SHRINK);
         };
-        fadeOutListener.onAnimationEnd = [this, toTimers, timerToRemove](Animator&, bool) {
+        fadeOutListener.onAnimationEnd = [this, toTimers, hasTimerToRemove, timerToRemove](Animator&, bool) {
             if (toTimers) {
                 showTimersView(FabContainer::FAB_AND_BUTTONS_EXPAND);
 
@@ -82,8 +87,8 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
             } else {
                 showCreateTimerView(FabContainer::FAB_AND_BUTTONS_EXPAND);
             }
-            if (timerToRemove != nullptr) {
-                data::DataModel::getDataModel().removeTimer(*timerToRemove);
+            if (hasTimerToRemove) {
+                data::DataModel::getDataModel().removeTimer(timerToRemove);
             }
 
             // Update the fab and button states now that the correct view is visible and
@@ -109,12 +114,30 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
         // No GC: the fragment owns this set (AOSP lets it be collected after
         // the anonymous run). Kill any still-running predecessor first so a
         // rapid flip cannot leave two sets animating the same views.
+        // Plain delete, NEVER cancel() (the P1/P8 teardown rule): cancel
+        // detonates the children's end listeners re-entrantly — the fade-out
+        // listener runs its full removeTimer side effect inside the kill and
+        // the timerRemoved watcher can re-arm animateToView, and the burst
+        // has strung invalid reads through the animation handler pulse (vg:
+        // TimerDAO::removeTimer / Timer::operator== reading the freed
+        // closure's Timer copy). Delete does not fire end listeners, so
+        // reset the view props the killed set's own listener would have.
         if (mPageFlipAnimator != nullptr) {
-            mPageFlipAnimator->cancel();
+            mTimersView->setTranslationY(0.0f);
+            mCreateTimerView->setTranslationY(0.0f);
+            mTimersView->setAlpha(1.0f);
+            mCreateTimerView->setAlpha(1.0f);
             delete mPageFlipAnimator;
         }
         mPageFlipAnimator = animatorSet;
         animatorSet->start();
+
+        // One-shot done: detach from the observer (upstream parity — the
+        // anonymous listener removes itself on first fire). The member is
+        // assigned once, so identity-based removal is reliable; without this
+        // every animateToView flip left a permanent copy in the window-shared
+        // observer (census case 8: OnPreDrawListener ratchet).
+        toView->getViewTreeObserver()->removeOnPreDrawListener(mPreDrawListener);
 
         return true;
     };
@@ -127,9 +150,30 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
         }
         const int64_t endTime = SystemClock::elapsedRealtime();
 
-        // Try to maintain a consistent period of time between redraws.
-        const int64_t delay = std::max((int64_t) 0, startTime + 20 - endTime);
-        if (mTimersView != nullptr) mTimersView->postDelayed(mTimeUpdateRunnable, delay);
+        // Try to maintain a consistent period of time between redraws. AOSP
+        // paces at 20 ms; cdroid's software renderer redraws the whole window
+        // per tick, so 20 ms pegs the UI thread at 100% CPU — 50 ms minimum
+        // (matches REDRAW_PERIOD_RUNNING in stopwatchfragment.cc).
+        const int64_t delay = std::max((int64_t) 0, startTime + 50 - endTime);
+        // AOSP keeps ticking while the tab is not selected (hardware rendering
+        // absorbs the cost). cdroid's software renderer pays a full-window
+        // traversal per tick, so an invisible 50 ms tick pegs the UI thread
+        // (100% CPU on slow hosts; under valgrind the app freezes outright).
+        // Tick only while the tab is selected; mTabWatcher re-arms on reselect,
+        // and timer state changes (mTimerWatcher) re-arm as in AOSP.
+        if (mTimersView != nullptr && isTabSelected()) {
+            mTimersView->postDelayed(mTimeUpdateRunnable, delay);
+        }
+    };
+
+    mTabWatcher = [this](int, int) {
+        // TimerFragment's own mTimerPageChangeListener handles page selection
+        // within the timer list; this watches the DESKCLOCK tab bar. A running
+        // timer keeps its state, but the runnable stopped itself when the tab
+        // was hidden - restart it so the display is fresh on return.
+        if (isTabSelected()) {
+            startUpdatingTime();
+        }
     };
 
     // TimerPageChangeListener.
@@ -194,13 +238,59 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
 }
 
 TimerFragment::~TimerFragment() {
+    // Not every teardown path runs onDestroyView (a FragmentManager purge
+    // can delete fragments directly), and the data model is a process-global
+    // singleton: unregister while the adapter is still alive — remove()
+    // drops every match, so this is idempotent with onDestroyView.
+    if (mAdapter != nullptr) {
+        data::DataModel::getDataModel().removeTimerListener(mAdapter->mTimerListener);
+    }
+    data::DataModel::getDataModel().removeTimerListener(mTimerWatcher);
+    // Same purge-path protection as the pair in onStop.
+    uidata::UiDataModel::getUiDataModel().removeTabListener(mTabWatcher);
     // ~AnimatorSet unregisters from the AnimationHandler even mid-flip.
     delete mPageFlipAnimator;
+    delete mRemoveTimerAnimator;
+    // On the purge path the view tree outlives this derived body, and the
+    // pager's teardown walk calls back into its adapter (destroyItem) —
+    // sever the binding while the adapter is provably alive (the
+    // StopwatchFragment dtor pattern). getView() is null once
+    // onDestroyView killed the tree, so the stale handle is never touched.
+    if (mViewPager != nullptr && getView() != nullptr) {
+        /* Port-tax (no GC): the item fragments are usually already gone by
+         * the time this runs (the FragmentManager purge deletes them
+         * first). Their page views are still parented to this pager, so
+         * ~Fragment left them alone ("a parented view belongs to its
+         * container"), and the setAdapter(nullptr) below only DETACHES
+         * them (removeNonDecorViews -> removeViewAt, the AOSP removeView
+         * contract: no delete). Detached from a pager that is itself about
+         * to be destroyed, nothing owns them any more — valgrind: 2
+         * TimerItem trees, 96KB/627 blocks definite at every exit. The
+         * container's own teardown will not see them once detached, so
+         * free the pages here, while the pager still lists them. ~View
+         * removes itself from its parent, so the pager's child list stays
+         * consistent for its own destructor. Decor views are none in this
+         * pager (the port-tax mirror of removeNonDecorViews). */
+        for (int i = mViewPager->getChildCount() - 1; i >= 0; i--) {
+            View* page = mViewPager->getChildAt(i);
+            auto* lp = (ViewPager::LayoutParams*) page->getLayoutParams();
+            if (lp != nullptr && lp->isDecor) continue;
+            delete page;
+        }
+        mViewPager->setAdapter(nullptr);
+    }
     delete mAdapter;
 }
 
 View* TimerFragment::onCreateView(LayoutInflater* inflater, ViewGroup* container,
                                   Bundle* savedInstanceState) {
+    // onCreateView may run again on the same instance; unregister the OLD
+    // adapter's listener while it is still alive, then drop it — never
+    // blindly overwrite (leak + a registry entry for a dead adapter).
+    if (mAdapter != nullptr) {
+        data::DataModel::getDataModel().removeTimerListener(mAdapter->mTimerListener);
+        delete mAdapter;
+    }
     View* view = inflater->inflate(R::layout::timer_fragment, container, false);
     Utils::setDefaultBackground(view);
 
@@ -244,6 +334,10 @@ View* TimerFragment::onCreateView(LayoutInflater* inflater, ViewGroup* container
 
 void TimerFragment::onStart() {
     DeskClockFragment::onStart();
+
+    // Re-arm the update runnable when this tab becomes selected again
+    // (the runnable stops itself while the tab is hidden).
+    uidata::UiDataModel::getUiDataModel().addTabListener(mTabWatcher);
 
     // Initialize the page indicators.
     updatePageIndicators();
@@ -328,6 +422,8 @@ void TimerFragment::onStop() {
 
     // Stop updating the timers when this fragment is no longer visible.
     stopUpdatingTime();
+
+    uidata::UiDataModel::getUiDataModel().removeTabListener(mTabWatcher);
 }
 
 void TimerFragment::onDestroyView() {
@@ -583,20 +679,31 @@ void TimerFragment::animateTimerRemove(const data::Timer& timerToRemove) {
 
     ObjectAnimator* fadeOut = ObjectAnimator::ofFloat(mViewPager, View::ALPHA, {1.0f, 0.0f});
     fadeOut->setDuration(duration);
-    fadeOut->setInterpolator(new DecelerateInterpolator());
+    // Owned singletons: a new'd interpolator would leak (nothing deletes it —
+    // Animator does not own its TimeInterpolator).
+    fadeOut->setInterpolator(DecelerateInterpolator::Instance);
+    // Copy by value: capturing the const& parameter copies the reference, not the
+    // Timer — the end listener fires later, after the referent may be freed
+    // (same dangling family the fade-out listener fix in mPreDrawListener covers).
+    const data::Timer timerCopy = timerToRemove;
     Animator::AnimatorListener outListener;
-    outListener.onAnimationEnd = [this, timerToRemove](Animator&, bool) {
-        data::DataModel::getDataModel().removeTimer(timerToRemove);
+    outListener.onAnimationEnd = [this, timerCopy](Animator&, bool) {
+        data::DataModel::getDataModel().removeTimer(timerCopy);
     };
     fadeOut->addListener(outListener);
 
     ObjectAnimator* fadeIn = ObjectAnimator::ofFloat(mViewPager, View::ALPHA, {0.0f, 1.0f});
     fadeIn->setDuration(duration);
-    fadeIn->setInterpolator(new AccelerateInterpolator());
+    fadeIn->setInterpolator(AccelerateInterpolator::Instance);
 
     AnimatorSet* animatorSet = new AnimatorSet();
-    AnimatorSet::Builder* builder = animatorSet->play(fadeOut);
-    builder->before(fadeIn);
+    /* By-value transient helper (AOSP java:403-408). */
+    animatorSet->play(fadeOut).before(fadeIn);
+    /* AOSP drops this set after start() (GC reclaims it); the port owns it —
+     * replace any predecessor first, like mPageFlipAnimator's pattern
+     * (plain delete, no cancel: the dtor unregisters mid-run). */
+    delete mRemoveTimerAnimator;
+    mRemoveTimerAnimator = animatorSet;
     animatorSet->start();
 }
 
@@ -617,9 +724,15 @@ void TimerFragment::animateToView(View* toView, const data::Timer* timerToRemove
 
     // Arm the one-shot pre-draw callback (see the header note).
     mAnimToView = toView;
-    mAnimTimerToRemove = timerToRemove;
+    // Copy the Timer NOW: the pointer refers to the caller's stack local
+    // (onLeftButtonClick), which dies on return — the pre-draw fires next frame.
+    mHasAnimTimerToRemove = (timerToRemove != nullptr);
+    if (timerToRemove != nullptr) mAnimTimerToRemove = *timerToRemove;
     mAnimAnimateDown = animateDown;
     mPreDrawArmed = true;
+    // Idempotent re-arm: erase any copy a previous flip left behind (armed
+    // but never drawn) before adding this one — add does not dedup.
+    toView->getViewTreeObserver()->removeOnPreDrawListener(mPreDrawListener);
     toView->getViewTreeObserver()->addOnPreDrawListener(mPreDrawListener);
 }
 

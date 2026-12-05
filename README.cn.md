@@ -29,6 +29,7 @@ CDroid 是 **Android Java UI SDK 的逐行 C++ 移植** —— 涵盖 `android.w
 - **二进制 AXML 资源全链路** —— aapt2 编译的 XML + `resources.arsc` 打进 `.pak`,生成的 `R.h` 用真实资源 id,支持构建期资源 overlay。
 - **android.app 服务进程内化** —— AlarmManager(感知系统挂起、零专用线程)、对话框、最小版 PendingIntent。
 - **进程内无障碍** —— AccessibilityService + 节点树,UiAutomation 语义测试驱动(`--auto-test` 扫描 / `--test-script` DSL)。
+- **ARTEMIS 智能体闭环** —— 外部 AI Agent 像操作 Android 设备一样驱动 CDROID 应用:进程内 a11y helper(`--artemis-helper`,协议 v2 快照/动作,回环 HTTP)、与 app 无关的 argv 双件(`screencap` / `input`,uinput 注入)、adb 命令面 shim,以及面向 Agent 运行的 `--no-ime`。
 - **基于 Cairo 的矢量图形** —— 没有 `Bitmap` 类,由 `Cairo::ImageSurface` 承担该角色。
 - **多窗口 / 多层合成器**,脏区驱动渲染。
 - **忠实的文本栈**:spans、`StaticLayout`/`DynamicLayout`、minikin 断行、fonts.xml 字体族/回退链、CBDT 彩色 emoji、`KeyCharacterMap`、输入法。
@@ -97,9 +98,7 @@ CDroid 是一个庞大的移植工程 —— 永远有更多 AOSP 代码等着�
 
 # **Building CDROID:**
 ###  1.install dependencies(Ubuntu 22+):
-sudo apt install autoconf libtool build-essential aapt cmake gdb pkg-config zip curl unzip gettext libx11-dev libxcursor-dev libxcb1-dev libxcb-image0-dev libxcb-cursor-dev bison python3 python3-pip python3-lxml python3-pil meson
-# 说明:aapt 包即提供 /usr/bin/aapt2;构建脚本的 Python 依赖(lxml + Pillow)由上面的
-# python3-lxml / python3-pil 覆盖,无需 pip 安装(Ubuntu 23.04+ 也已禁用裸 pip install)。
+sudo apt install autoconf libtool gperf build-essential aapt cmake gdb pkg-config zip curl unzip gettext libx11-dev libxcursor-dev libxcb1-dev libxcb-image0-dev libxcb-cursor-dev bison python3 python3-pip python3-lxml python3-pil meson
 ###  2.install vcpkg:
 * git clone https://www.github.com/microsoft/vcpkg.git
 * cd vcpkg

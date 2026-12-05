@@ -25,7 +25,8 @@ namespace cdroid{
 HeaderViewListAdapter::HeaderViewListAdapter(const std::vector<FixedViewInfo*>& headerViewInfos,
             const std::vector<FixedViewInfo*>& footerViewInfos,Adapter* adapter){
     mAdapter = adapter;
-    mIsFilterable =false;// adapter instanceof Filterable;
+    // HeaderViewListAdapter ctor:58 `adapter instanceof Filterable`.
+    mIsFilterable = dynamic_cast<Filterable*>(adapter) != nullptr;
 
     mHeaderViewInfos = headerViewInfos;
 
@@ -36,11 +37,21 @@ HeaderViewListAdapter::HeaderViewListAdapter(const std::vector<FixedViewInfo*>& 
 }
 
 HeaderViewListAdapter::~HeaderViewListAdapter(){
-    for_each(mHeaderViewInfos.begin(),mHeaderViewInfos.end(),[](const FixedViewInfo*f){delete f;});
-    for_each(mFooterViewInfos.begin(),mFooterViewInfos.end(),[](const FixedViewInfo*f){delete f;});
+    /* The FixedViewInfo entries are BORROWED: ListView news them (addHeader/
+     * FooterView) and frees them (~ListView / removeFixedViewInfo) — in AOSP
+     * the wrapper shares ListView's live ArrayList and GC reclaims once.
+     * Deleting here double-freed them the moment the wrapper stopped
+     * leaking (valgrind: Invalid free from ~ListView's identical pass). */
     mHeaderViewInfos.clear();
     mFooterViewInfos.clear();
 }
+Filter* HeaderViewListAdapter::getFilter(){
+    // HeaderViewListAdapter.java:264: pass through to the wrapped adapter
+    // when it is Filterable, null otherwise. Cross-cast Adapter* ->
+    // Filterable* must go through dynamic_cast (multiple-inheritance base).
+    return mIsFilterable ? dynamic_cast<Filterable*>(mAdapter)->getFilter() : nullptr;
+}
+
 int HeaderViewListAdapter::getHeadersCount()const{
     return mHeaderViewInfos.size();
 }
@@ -203,13 +214,13 @@ int HeaderViewListAdapter::getViewTypeCount()const{
     return 1;
 }
 
-void HeaderViewListAdapter::registerDataSetObserver(DataSetObserver* observer) {
+void HeaderViewListAdapter::registerDataSetObserver(const DataSetObserver& observer) {
     if (mAdapter != nullptr) {
         mAdapter->registerDataSetObserver(observer);
     }
 }
 
-void HeaderViewListAdapter::unregisterDataSetObserver(DataSetObserver* observer) {
+void HeaderViewListAdapter::unregisterDataSetObserver(const DataSetObserver& observer) {
     if (mAdapter != nullptr) {
         mAdapter->unregisterDataSetObserver(observer);
     }

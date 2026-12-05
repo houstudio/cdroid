@@ -17,15 +17,16 @@
  *********************************************************************************/
 #ifndef __FASTSCROLLER_H__
 #define __FASTSCROLLER_H__
+#include <core/cdroidefs.h>
 #include <widget/imageview.h>
 #include <widget/textview.h>
 #include <widget/abslistview.h>
 #include <animation/animationset.h>
 #include <view/viewgroupoverlay.h>
+#include <memory>
 
 namespace cdroid{
-
-class FastScroller{
+class CDROID_PUBLIC_API FastScroller{
 private:
     /** Duration of fade-out animation. */
     static constexpr int DURATION_FADE_OUT = 300;
@@ -75,6 +76,15 @@ private:
     Rect mContainerRect;
 
     AbsListView* mList;
+    /* Stale-runnable guard (the AbsListView/PopupWindow mAliveFlag pattern):
+     * a queued mDeferHide outlives this scroller when the host list detaches
+     * (detach clears mAttachInfo, so View::removeCallbacks can no longer
+     * reach the REAL queue the message sits on). This is a NON-View helper's
+     * private token, deliberately NOT the host's base getAliveFlag: a helper
+     * flipping the host's shared token from its own dtor would break the
+     * single-writer rule the base flag follows (the sweep that proposed the
+     * swap was self-rejected on this ground). */
+    std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>(true);
     ViewGroupOverlay* mOverlay;
     TextView* mPrimaryText;
     TextView* mSecondaryText;
@@ -125,11 +135,6 @@ private:
     /** Set containing preview text transition animations. */
     AnimatorSet* mPreviewAnimation;
 
-    /** Whether the primary text is showing. */
-    bool mShowingPrimary;
-
-    /** Whether we're waiting for completion of scrollTo(). */
-    bool mScrollCompleted;
 
     /** The position of the first visible item in the list. */
     int mFirstVisibleItem;
@@ -143,38 +148,35 @@ private:
     /** The current scrollbar position. */
     int mScrollbarPosition;
 
-    /** Whether the list is long enough to need a fast scroller. */
-    bool mLongList;
-
     std::vector<void*> mSections;
-
-    /** Whether this view is currently performing layout. */
-    bool mUpdatingLayout;
-
-    int mState;
-
-    /** Whether the preview image is visible. */
-    bool mShowingPreview;
 
     Adapter* mListAdapter;
     SectionIndexer mSectionIndexer;
 
+    /** Whether the primary text is showing. */
+    bool mShowingPrimary = false;   // Java zero-init default
+    /** Whether we're waiting for completion of scrollTo(). */
+    bool mScrollCompleted;
+    /** Whether the list is long enough to need a fast scroller. */
+    bool mLongList;
+    /** Whether this view is currently performing layout. */
+    bool mUpdatingLayout;
+    /** Whether the preview image is visible. */
+    bool mShowingPreview;
     /** Whether decorations should be laid out from right to left. */
     bool mLayoutFromRight;
-
     /** Whether the fast scroller is enabled. */
     bool mEnabled;
-
     /** Whether the scrollbar and decorations should always be shown. */
     bool mAlwaysShow;
+    /** Whether to precisely match the thumb position to the list. */
+    bool mMatchDragPosition;
 
+    int mState;
     int mOverlayPosition;
 
     /** Current scrollbar style, including inset and overlay properties. */
     int mScrollBarStyle;
-
-    /** Whether to precisely match the thumb position to the list. */
-    bool mMatchDragPosition;
 
     float mInitialTouchY;
     int64_t mPendingDrag = -1;

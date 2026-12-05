@@ -17,10 +17,11 @@
 */
 #ifndef __WEARABLE_RECYCLERVIEW_H__
 #define __WEARABLE_RECYCLERVIEW_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/scrollmanager.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class WearableRecyclerView:public RecyclerView {
+class CDROID_PUBLIC_API WearableRecyclerView:public RecyclerView {
 private:
     static constexpr int NO_VALUE = INT_MIN;
 

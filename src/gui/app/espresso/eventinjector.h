@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_EVENTINJECTOR_H
 #define CDROID_ESPRESSO_EVENTINJECTOR_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.base.EventInjector — sends events on behalf
@@ -24,7 +25,7 @@
 namespace cdroid {
 namespace espresso {
 
-class EventInjector {
+class CDROID_PUBLIC_API EventInjector {
 public:
     virtual ~EventInjector() = default;
 
@@ -38,7 +39,7 @@ public:
 };
 
 /** The default EventInjector — backed by the in-process UiAutomation. */
-class UiAutomationEventInjector : public EventInjector {
+class CDROID_PUBLIC_API UiAutomationEventInjector : public EventInjector {
 public:
     bool injectKeyEvent(KeyEvent& event) override {
         // AOSP Instrumentation.sendKeySync sets the keyboard source at this

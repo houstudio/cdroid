@@ -2,7 +2,7 @@
 # AOSP's own test expectations. Links the androidfw static lib (not cdroid).
 project(androidfw_test CXX)
 
-file(GLOB SRCS CONFIGURE_DEPENDS *.cpp)
+file(GLOB SRCS *.cpp)  # no CONFIGURE_DEPENDS (build-time recheck retired; new file = re-config once)
 
 # restable.cc (the legacy ResTable engine) is fully retired: the AM1
 # retirement converted the reconcile tests to AM2-direct + golden values,

@@ -17,6 +17,8 @@
  *********************************************************************************/
 #ifndef __DRAWABLE_H__
 #define __DRAWABLE_H__
+#include <core/cdroidefs.h>
+#include <core/classloader.h>
 #include <core/canvas.h>
 #include <drawable/stateset.h>
 #include <drawable/colorstatelist.h>
@@ -34,9 +36,10 @@
 namespace cdroid{
 class ColorStateList;
 class Context;
+class Property;
 class Resources;
 
-class Animatable {
+class CDROID_PUBLIC_API Animatable {
 public:
     /** Starts the drawable's animation.  */
     virtual void start()=0;
@@ -47,7 +50,7 @@ public:
     virtual bool isRunning()=0;
 };
 
-class Animatable2:public Animatable{
+class CDROID_PUBLIC_API Animatable2:public Animatable{
 public:
     class AnimationCallback:public EventSet{
     public:
@@ -65,7 +68,7 @@ enum PixelFormat{
     OPAQUE=3
 };
 
-class Drawable{
+class CDROID_PUBLIC_API Drawable{
 public:
     class Callback{
     public:
@@ -84,6 +87,10 @@ public:
         // AOSP ConstantState.canApplyTheme(): false unless a subclass holds
         // unresolved theme attrs.
         virtual bool canApplyTheme(){return false;}
+        /* Memory face for the byte-budgeted DrawableCache LRU: the decoded
+         * pixel payload of this state (base default = the struct itself;
+         * bitmap states override with width*height*4). Coarse on purpose. */
+        virtual uint64_t estimateMemoryBytes()const{ return 64; }
         virtual ~ConstantState();
     };
     enum{
@@ -115,6 +122,31 @@ protected:
      * called only when begin returned non-null, with the same filter. */
     ColorFilter* beginTintGroup(Canvas& canvas, const Rect& clipRect, ColorFilter* filter);
     void endTintGroup(Canvas& canvas, const Rect& filterRect, ColorFilter* filter);
+
+    /* AOSP rides the tint/color filter on the paint's single fill — ColorDrawable
+     * sets it on mPaint then drawRect()s once (ColorDrawable.java:113), and
+     * GradientDrawable only builds an offscreen layer behind useLayer (the
+     * stroke+alpha+filter case, GradientDrawable.java:756). cairo has no paint
+     * filter, so begin/endTintGroup emulate it with a bounds-sized group.
+     * When the content of r is one uniform solid (a rect filled through a SOLID
+     * pattern) and the canvas matrix keeps r's edges on the pixel grid, that
+     * group's output is the single color mode(S, D) repeated — compute it once on
+     * a cached 1x1 probe running this very filter->apply(), then fill r with the
+     * probe pixel as a REPEAT source (premultiplied bits flow untouched; a
+     * set_color() round trip would straighten and re-premultiply them).
+     * Returns false — the caller falls back to begin/endTintGroup — when the
+     * content is not solid or the matrix would antialias the edges (there the
+     * group's mode(S, a*D) and the paint form a*mode(S, D) legitimately differ).
+     * Zero-extent rects draw nothing (handled in place); NEGATIVE-extent rects
+     * flip-fill, byte-matching the group path on the swapped region.
+     * The gate guards r's OWN edges only: under an ambient clip in partial-
+     * coverage pixels (an AA arc clip, e.g. ImageView::setCornerRadii) the two
+     * paths legitimately diverge — this one applies the clip mask once
+     * (AOSP's paint-riding semantics), the group re-applies it three times
+     * (an a^2 falloff the group emulation introduces, not Android).
+     * Thread-safe by construction: the probe surface/context are thread_local. */
+    static bool drawTintedUniformRect(Canvas& canvas, const Rect& r,
+            const Cairo::RefPtr<Cairo::Pattern>& fill, ColorFilter* filter);
     virtual bool onStateChange(const std::vector<int>&/*state*/) { return false; }
     virtual bool onLevelChange(int /*level*/) { return false; }
     virtual bool onLayoutDirectionChanged(int /*layoutDirection*/){return false; }
@@ -122,6 +154,10 @@ protected:
 public:
     Drawable();
     virtual ~Drawable();
+    /* By-name property lookup over Drawable's own registry (the
+     * "drawableAlpha" entry; AOSP animates Drawables with typed Property
+     * objects, so no string-form consumer rides this in-tree). */
+    virtual const Property* ofProperty(const std::string& propertyName) const;
     void setBounds(int x,int y,int w,int h);
     void setBounds(const Rect&r);
     const Rect&getBounds()const;
@@ -191,7 +227,7 @@ protected:
     // (Drawable.java:1609-1615): theme==null takes the theme-less
     // Resources.obtainAttributes — ?attr values stay raw (TYPE_ATTRIBUTE)
     // so extractThemeAttrs() records them as pending for applyTheme().
-    static std::unique_ptr<TypedArray> obtainAttributes(Resources& r,const Resources::Theme* theme,
+    static TypedArrayPtr obtainAttributes(Resources& r,const Resources::Theme* theme,
             const AttributeSet& set,const uint32_t* attrs);
 public:
     virtual void jumpToCurrentState();
@@ -228,4 +264,16 @@ public:
 };
 
 }
+
+/* Self-registration of a drawable class for DrawableInflater's class-name path
+ * (AOSP's Class.forName arm). Each drawable registers itself from its own TU so
+ * no central list has to know every class; the tag table is the tag-name face
+ * of the same ClassLoader<Drawable> registry. */
+#define CDROID_DRAWABLE_REG_CAT_(a, b) a##b
+#define CDROID_DRAWABLE_REG_CAT(a, b) CDROID_DRAWABLE_REG_CAT_(a, b)
+#define REGISTER_DRAWABLE(Class, key)                                                  \
+    static const bool CDROID_DRAWABLE_REG_CAT(cdroid_drawable_registered_, __LINE__) =  \
+        ::cdroid::ClassLoader< ::cdroid::Drawable>::instance().registerFunction(        \
+            key, []() -> ::cdroid::Drawable* { return new Class(); });
+
 #endif

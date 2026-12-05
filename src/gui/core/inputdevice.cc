@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <porting/cdinput.h>
 #include <porting/cdlog.h>
+#include <porting/cdgraph.h>   /* GFXGetDisplaySize: physical axes for input */
 #include <chrono>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -114,8 +115,12 @@ InputDevice::InputDevice(int32_t fdev){
     di.uniqueId= (char*)devInfos.uniqueId;
     mDeviceInfo.initialize(fdev,0,0,di,devInfos.name,0,0);
 
+    /* evdev ranges speak PHYSICAL axes: take the unrotated size straight
+     * from the backend (AOSP keeps InputReader on physical axes too);
+     * Display::getRealSize is rotation-aware and must not feed the touch
+     * matrix. */
     Display display =  WindowManager::getInstance().getDefaultDisplay();
-    display.getRealSize(displaySize);
+    GFXGetDisplaySize(0,(uint32_t*)&displaySize.x,(uint32_t*)&displaySize.y);
     mScreenWidth  = displaySize.x;
     mScreenHeight = displaySize.y;//ScreenSize is screen size in no roration
     if(mPrefs.getSectionCount()==0){
@@ -235,8 +240,19 @@ InputDevice::InputDevice(int32_t fdev){
         }
     }
     mKeyMap = nullptr;
+    /* Pipe-inject devices (INJECTDEV_*) carry FINAL AOSP keycodes in the code
+     * field — the hal-level analog of InputManager.injectInputEvent, whose
+     * finished KeyEvents never cross a scan-code KeyLayoutMap. Binding any .kl
+     * here (a stray Vendor_0010_Productor_0080.kl in the data path once did)
+     * re-reads those codes as evdev scan codes and garbles every injection
+     * (26=POWER became LEFTBRACE; WM_DELETE's power-off died with it). The
+     * .kcm chain below is untouched: injected keys still resolve characters. */
+    const bool finalKeycodeDevice = (fdev==INJECTDEV_KEY)||(fdev==INJECTDEV_TOUCH)
+                                  ||(fdev==INJECTDEV_MOUSE);
     std::string fname=App::getInstance().getDataPath()+getName()+".kl";
-    if(0==access(fname.c_str(),F_OK)){
+    if(finalKeycodeDevice){
+        LOGI("fd[%d] pipe-inject device: no .kl (codes are final AOSP keycodes)",fdev);
+    }else if(0==access(fname.c_str(),F_OK)){
         KeyLayoutMap::load(fname,mKeyMap);
     }else{
         fname = TextUtils::stringPrintf("%s/Vendor_%04x_Productor_%04x.kl",
@@ -294,8 +310,8 @@ KeyCharacterMap* InputDevice::getKeyCharacterMap()const{
 
 void InputDevice::bindDisplay(int32_t id){
     Point displaySize;
-    Display display =  WindowManager::getInstance().getDefaultDisplay();
-    display.getRealSize(displaySize);
+    /* physical axes only — see the ctor note above */
+    GFXGetDisplaySize(0,(uint32_t*)&displaySize.x,(uint32_t*)&displaySize.y);
     mScreenWidth  = displaySize.x;
     mScreenHeight = displaySize.y;//ScreenSize is screen size in no roration
 }
@@ -550,6 +566,16 @@ TouchDevice::TouchDevice(int32_t fd):InputDevice(fd){
     const InputDeviceInfo::MotionRange*rangePressure =  mDeviceInfo.getMotionRange(MotionEvent::AXIS_PRESSURE,0);
     mPressureMin = ISRANGEVALID(rangePressure) ? rangePressure->min : 0;
     mPressureMax = ISRANGEVALID(rangePressure) ? rangePressure->max : 0;
+    /* pthres release threshold (tslib plugins/pthres semantics): a pressure
+     * sample below this value means the contact is GONE even when the
+     * controller never reports BTN_TOUCH=0 / TRACKING_ID=-1 — the finger
+     * slid off the sensor and many panels signal that only as pressure
+     * decay. Default: one above the pressure axis minimum — the tslib
+     * pmin=1 normalization (the axis floor is always "no contact").
+     * Per-device override in the input prefs section, key "pthresMin"
+     * (set it below the axis minimum to disable). Devices with no pressure
+     * axis never send ABS(_MT)_PRESSURE, so they never enter this path. */
+    mPthresMin = mPressureMin + 1;
 
     const std::string section = getName();
     mInvertX = mInvertY = mSwitchXY = false;
@@ -563,6 +589,7 @@ TouchDevice::TouchDevice(int32_t fd):InputDevice(fd){
         mInvertX = mPrefs.getBool(section,"invertX",false);
         mInvertY = mPrefs.getBool(section,"invertY",false);
         mSwitchXY= mPrefs.getBool(section,"switchXY",false);
+        mPthresMin = mPrefs.getInt(section,"pthresMin",mPthresMin);
     }
     mTPWidth = (mMaxX!=mMinX)?std::abs(mMaxX - mMinX):mScreenWidth;
     mTPHeight= (mMaxY!=mMinY)?std::abs(mMaxY - mMinY):mScreenHeight;
@@ -700,6 +727,24 @@ void TouchDevice::setAxisValue(int32_t raw_axis,int32_t value,bool isRelative){
         }mRawCoords[mCurrentIndex].setAxisValue(axis,value);
         break;
     case MotionEvent::AXIS_PRESSURE:
+        if (value < mPthresMin) {
+            /* pthres lift: below-threshold pressure is contact-lost even
+             * when no BTN_TOUCH=0 / TRACKING_ID=-1 ever follows (off-sensor
+             * slide reported as pressure decay). Same state change the
+             * BTN_TOUCH=0 path makes; the UP is emitted at the next
+             * SYN_REPORT carrying this pointer's last x/y (mRawCoords is
+             * slot-fixed and keeps them). Release pressure forced to 0 —
+             * "a release is always pressure 0" (tslib pthres contract). */
+            LOGD("pthres lift: index=%d pressure=%d < pmin=%d",
+                 mCurrentIndex, value, mPthresMin);
+            mRawCoords[mCurrentIndex].setAxisValue(axis, 0.f);
+            mCurrBits.clearBit(mCurrentIndex);
+            mFingerLifted = true;   // a fixed TRACKING_ID must not re-mark it
+            mBtnTouchDown = false;  // cancel the deferred single-touch mark
+            if (mCurrBits.count() == 0)
+                mButtonState &= ~MotionEvent::BUTTON_PRIMARY;
+            break;
+        }
         tmp = std::max(mPressureMax - mPressureMin,1);
         mRawCoords[mCurrentIndex].setAxisValue(axis,float(value - mPressureMin)/tmp);
         break;
@@ -1040,8 +1085,13 @@ int32_t TouchDevice::putEvent(long sec,long usec,int32_t type,int32_t code,int32
                     if(mVirtualScanCode){
                         KeyEvent*k = KeyEvent::obtain(mMoveTime,mMoveTime,KeyEvent::ACTION_UP,mVirtualKeyCode,0/*repeat*/,globalMetaState(),
                             getId()/*deviceId*/,mVirtualScanCode,0/*flags*/,getSources(),mDisplayId);
+                        // Ownership transfers to mEvents (drained by
+                        // InputEventSource). The old recycle() here put the
+                        // SAME pointer into the global pool while mEvents
+                        // still owned it: re-obtain on the reader thread
+                        // created two owners, and pool-cap deletes left
+                        // mEvents dangling (pool x callback audit, UAF #1).
                         mEvents.push_back(k);
-                        k->recycle();
                         LOGD("mVirtualKey=%d/%d ACTION_UP",mVirtualScanCode,mVirtualKeyCode);
                     }
                     mVirtualScanCode = findVirtualKeyHit(outCoords[0].getX(),outCoords[0].getY());
@@ -1051,8 +1101,8 @@ int32_t TouchDevice::putEvent(long sec,long usec,int32_t type,int32_t code,int32
                         }
                         KeyEvent*k = KeyEvent::obtain(mDownTime,mMoveTime,KeyEvent::ACTION_DOWN,mVirtualKeyCode,0/*repeat*/,globalMetaState(),
                             getId()/*deviceId*/,mVirtualScanCode,0/*flags*/,getSources(),mDisplayId);
+                        // Same as above: mEvents owns it — no recycle.
                         mEvents.push_back(k);
-                        k->recycle();
                         LOGD("mVirtualKey=%d/%d ACTION_DOWN %p",mVirtualScanCode,mVirtualKeyCode,k);
                     }
                 }
@@ -1071,8 +1121,8 @@ int32_t TouchDevice::putEvent(long sec,long usec,int32_t type,int32_t code,int32
                 if((action==MotionEvent::ACTION_UP)&&mVirtualScanCode){
                     KeyEvent*k=KeyEvent::obtain(mDownTime,mMoveTime,KeyEvent::ACTION_UP,mVirtualKeyCode,0/*repeat*/,globalMetaState(),
                             getId()/*deviceId*/,mVirtualScanCode,0/*flags*/,getSources(),mDisplayId);
+                    // mEvents owns it — no recycle (audit UAF #1).
                     mEvents.push_back(k);
-                    k->recycle();
                     LOGD("mVirtualKey=%d/%d ACTION_UP %p",mVirtualKeyCode,mVirtualKeyCode,k);
                     mVirtualKeyCode=mVirtualScanCode=0;
                 }
@@ -1341,6 +1391,15 @@ int32_t MouseDevice::putEvent(long sec,long usec,int32_t type,int32_t code,int32
                 mEvent->recycle();
             }
             //LOGD_IF(mPendingAction!=MotionEvent::ACTION_MOVE,"mX=%d,mY=%d Action=%d",mX,mY,mPendingAction);
+            if(mPendingAction==MotionEvent::ACTION_SCROLL) {
+                /*Wheel deltas are per-report (AOSP): zero the scroll axes and
+                  the accumulators once reported — a stale non-zero VSCROLL
+                  would re-brand every later SYN, hover moves included, as an
+                  endless ACTION_SCROLL stream.*/
+                mPointerCoord.setAxisValue(MotionEvent::AXIS_VSCROLL,0);
+                mPointerCoord.setAxisValue(MotionEvent::AXIS_HSCROLL,0);
+                mZ = mDZ = 0;
+            }
             mPendingAction = MotionEvent::ACTION_MOVE;
         }
         break;

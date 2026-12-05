@@ -73,11 +73,28 @@ MotionEvents::DownResultHolder MotionEvents::sendDown(UiController& uiController
 
             return DownResultHolder{motionEvent, longPress};
         } catch (InjectEventSecurityException& e) {
+            // AOSP's finally recycles on every exit — the throw path must too
+            // (a checked-out pool event dropped here is a leak: no GC).
+            if (motionEvent != nullptr) {
+                motionEvent->recycle();
+                motionEvent = nullptr;
+            }
             throw PerformException::Builder()
                     .withActionDescription("Send down motion event")
                     .withViewDescription("unknown")  // likely to be replaced by FailureHandler
                     .withCause(std::current_exception())
                     .build();
+        } catch (...) {
+            // AOSP's finally is exception-agnostic: the in-process seam never
+            // throws the ISE above (eventinjector.h), but AppNotIdleException
+            // (the controller's 60s never-idle expiry) and its runtime_errors
+            // do escape injectMotionEvent/loopMainThreadForAtLeast — recycle
+            // before rethrowing or the checked-out event leaks.
+            if (motionEvent != nullptr) {
+                motionEvent->recycle();
+                motionEvent = nullptr;
+            }
+            throw;
         }
     }
     throw PerformException::Builder()
@@ -106,14 +123,23 @@ bool MotionEvents::sendUp(UiController& uiController, MotionEvent& downEvent,
         if (!injectEventSucceeded) {
             LOGE("Injection of up event failed (corresponding down event: %lld)",
                  (long long)downEvent.getDownTime());
+            motionEvent->recycle();  // AOSP's finally: the failure return recycles too
             return false;
         }
     } catch (InjectEventSecurityException& e) {
+        if (motionEvent != nullptr) {
+            motionEvent->recycle();  // AOSP's finally on the throw path
+        }
         throw PerformException::Builder()
                 .withActionDescription("inject up event")
                 .withViewDescription("unknown")
                 .withCause(std::current_exception())
                 .build();
+    } catch (...) {
+        if (motionEvent != nullptr) {
+            motionEvent->recycle();  // AOSP's finally: recycle on ANY throw path
+        }
+        throw;
     }
     motionEvent->recycle();
     return true;
@@ -134,14 +160,23 @@ void MotionEvents::sendCancel(UiController& uiController, MotionEvent& downEvent
         if (!injectEventSucceeded) {
             LOGE("Injection of cancel event failed (corresponding down event: %lld)",
                  (long long)downEvent.getDownTime());
+            motionEvent->recycle();  // AOSP's finally: the failure return recycles too
             return;
         }
     } catch (InjectEventSecurityException& e) {
+        if (motionEvent != nullptr) {
+            motionEvent->recycle();  // AOSP's finally on the throw path
+        }
         throw PerformException::Builder()
                 .withActionDescription("inject cancel event")
                 .withViewDescription("unknown")
                 .withCause(std::current_exception())
                 .build();
+    } catch (...) {
+        if (motionEvent != nullptr) {
+            motionEvent->recycle();  // AOSP's finally: recycle on ANY throw path
+        }
+        throw;
     }
     motionEvent->recycle();
 }
@@ -161,14 +196,23 @@ bool MotionEvents::sendMovement(UiController& uiController, MotionEvent& downEve
         if (!injectEventSucceeded) {
             LOGE("Injection of motion event failed (corresponding down event: %lld)",
                  (long long)downEvent.getDownTime());
+            motionEvent->recycle();  // AOSP's finally: the failure return recycles too
             return false;
         }
     } catch (InjectEventSecurityException& e) {
+        if (motionEvent != nullptr) {
+            motionEvent->recycle();  // AOSP's finally on the throw path
+        }
         throw PerformException::Builder()
                 .withActionDescription("inject motion event")
                 .withViewDescription("unknown")
                 .withCause(std::current_exception())
                 .build();
+    } catch (...) {
+        if (motionEvent != nullptr) {
+            motionEvent->recycle();  // AOSP's finally: recycle on ANY throw path
+        }
+        throw;
     }
     motionEvent->recycle();
     return true;

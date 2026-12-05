@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __CDROID_PREDICATE_H__
 #define __CDROID_PREDICATE_H__
+#include <core/cdroidefs.h>
 #include <functional>
 namespace cdroid{
 
 template<typename T>
-class Predicate {
+class CDROID_PUBLIC_API Predicate {
 private:
     std::function<bool(const T&)> func_;
 public:

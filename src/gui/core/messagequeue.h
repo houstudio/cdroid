@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __OS_MESSAGE_QUEUE_H__
 #define __OS_MESSAGE_QUEUE_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -38,7 +39,7 @@ namespace cdroid{
  * and cdroid::Looper::drainMessageQueue non-blockingly drains due messages during the periodic
  * main-loop pump.
  */
-class MessageQueue : public LooperCallback{
+class CDROID_PUBLIC_API MessageQueue : public LooperCallback{
 public:
     /** IdleHandler, MessageQueue.java:2281-2290 */
     class IdleHandler{

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PARSEEXCEPTION_H__
 #define __CDROID_PARSEEXCEPTION_H__
+#include <core/cdroidefs.h>
 
 #include <stdexcept>
 #include <string>
@@ -25,7 +26,7 @@ namespace cdroid{
 
 /* java.text.ParseException: thrown by SimpleDateFormat::parse(text) when
    the text cannot be parsed; carries the offset where parsing failed. */
-class ParseException : public std::runtime_error{
+class CDROID_PUBLIC_API ParseException : public std::runtime_error{
 private:
     int mErrorOffset;
 public:

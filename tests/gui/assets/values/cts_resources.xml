@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Values ported from AOSP CTS cts/tests/tests/content/res/values/
+     (strings.xml, resources_test.xml, bools.xml, colors.xml, dimens.xml)
+     for the ResourcesTest port. -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- strings.xml -->
+    <string name="go">Go</string>
+    <string name="id_ok">OK</string>
+    <string name="coerceIntegerToString">100</string>
+    <string name="coerceBooleanToString">true</string>
+    <string name="coerceColorToString">#fff</string>
+    <string name="coerceFloatToString">100.0</string>
+    <string name="coerceDimensionToString">100px</string>
+    <string name="coerceFractionToString">100<xliff:g id="percent">%</xliff:g></string>
+    <string name="formattedStringNone">Format[]</string>
+    <string name="formattedStringOne">Format[<xliff:g id="format">%d</xliff:g>]</string>
+    <string name="formattedStringTwo">Format[<xliff:g id="format">%3$d,%2$s</xliff:g>]</string>
+    <string name="density_string">default</string>
+    <string name="table_layout_first">first</string>
+    <string name="table_layout_second">second</string>
+    <string name="table_layout_third">third</string>
+    <string name="reference">here</string>
+
+    <!-- resources_test.xml -->
+    <dimen name="thumbnail_width">84dp</dimen>
+    <dimen name="thumbnail_height">63dp</dimen>
+    <dimen name="app_icon_size">48px</dimen>
+    <dimen name="toast_y_offset">64dip</dimen>
+    <dimen name="pos_dimen_149">1.49px</dimen>
+    <dimen name="pos_dimen_151">1.51px</dimen>
+    <dimen name="neg_dimen_149">-1.49px</dimen>
+    <dimen name="neg_dimen_151">-1.51px</dimen>
+    <dimen name="frac100perc">100%</dimen>
+    <plurals name="plurals_test">
+        <item quantity="one">A dog</item>
+        <item quantity="other">Some dogs</item>
+    </plurals>
+    <color name="resource_test_color">#003B3B3B</color>
+    <integer name="resource_test_int">10</integer>
+
+    <!-- integers referenced from arrays.xml -->
+    <item type="integer" name="reference">101</item>
+
+    <!-- colors.xml -->
+    <color name="testcolor1">#ff00ff00</color>
+    <color name="testcolor2">#ffff0000</color>
+    <color name="failColor">#ff0000ff</color>
+    <color name="varies_uimode">#0000ff</color>
+
+    <!-- bools.xml -->
+    <bool name="trueRes">true</bool>
+    <bool name="falseRes">false</bool>
+
+    <!-- view res strings.xml:63,147-149,180-185 (UsingViewsTest fixture
+         using_views_layout.xml; id_ok above already serves the layout's
+         @string/id_ok; menu1..menu6 serve menu/menu_regular.xml). -->
+    <string name="id_cancel">Cancel</string>
+    <string name="country">Country:</string>
+    <string name="symbol">Symbol:</string>
+    <string name="country_warning">No such country registered</string>
+    <string name="menu1">menu one</string>
+    <string name="menu2">menu two</string>
+    <string name="menu3">menu three</string>
+    <string name="menu4">menu four</string>
+    <string name="menu5">menu five</string>
+    <string name="menu6">menu six</string>
+</resources>

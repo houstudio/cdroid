@@ -15,11 +15,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <widget/linearlayout.h>
 #include <view/viewstub.h>
 #include <app/alertcontroller.h>
 #include <app/alertdialog.h>
 #include <core/handler.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 namespace cdroid{
@@ -126,6 +129,11 @@ void AlertController::setTitle(const std::string& title) {
 
 /**@see AlertDialog.Builder#setCustomTitle(View)*/
 void AlertController::setCustomTitle(View* customTitleView) {
+    // Same pending-only invariant as setView: setupTitle nulls the field on
+    // transfer, so a non-null old value never entered the window tree.
+    // Same-pointer guard as setView(View*): re-setting the identical view is
+    // a no-op ref change under Java GC, not a transfer of a new object.
+    if (mCustomTitleView != customTitleView) delete mCustomTitleView;
     mCustomTitleView = customTitleView;
 }
 
@@ -137,21 +145,35 @@ void AlertController::setMessage(const std::string& message) {
 }
 
 void AlertController::setView(int layoutResId) {
+    // AOSP keeps the previous custom view alive for GC to reclaim. In this
+    // port the transfer point (setupCustomContent) nulls mView, so a non-null
+    // value here is a view that never reached the window tree — free it.
+    delete mView;
     mView = nullptr;
     mViewLayoutResId = layoutResId;
     mViewSpacingSpecified = false;
 }
 
+
 /**
   * Set the view to display in the dialog.
  */
 void AlertController::setView(View* view) {
+    // Same-pointer guard: AOSP apps legitimately setView the SAME view twice
+    // (deskclock LabelDialogFragment does builder.setView(box) then
+    // dialog.setView(box, padding,...) — one object, two calls). Java's GC
+    // semantics make the second call a no-op ref change; the pending-owning
+    // delete below must not free what is being handed back in (the crash:
+    // second setView deleted the first's pointer, re-hung it dangling, and
+    // show()'s addView aborted with "child already has a parent").
+    if (mView != view) delete mView;  // see setView(int): non-null means still pending
     mView = view;
     mViewLayoutResId = 0;
     mViewSpacingSpecified = false;
 }
 
 void AlertController::setView(View* view, int viewSpacingLeft, int viewSpacingTop, int viewSpacingRight,int viewSpacingBottom){
+    if (mView != view) delete mView;  // same-pointer guard: see setView(View*)
     mView = view;
     mViewLayoutResId = 0;
     mViewSpacingSpecified = true;
@@ -161,7 +183,11 @@ void AlertController::setView(View* view, int viewSpacingLeft, int viewSpacingTo
     mViewSpacingBottom = viewSpacingBottom;
 }
 
-void AlertController::setButton(int whichButton,const std::string&text,DialogInterface::OnClickListener listener){
+void AlertController::setButtonPanelLayoutHint(int hint) {
+    mButtonPanelLayoutHint = hint;
+}
+
+void AlertController::setButton(int whichButton,const std::string&text,const DialogInterface::OnClickListener& listener){
     switch (whichButton) {
 
     case DialogInterface::BUTTON_POSITIVE:
@@ -247,8 +273,11 @@ ViewGroup* AlertController::resolvePanel(View* customPanel,View* defaultPanel){
     // ViewStubs (button bar / title) that must be inflated here before use.
     if(customPanel==nullptr){
         // Inflate the default panel, if needed.
-        if(dynamic_cast<ViewStub*>(defaultPanel)!=nullptr){
-            defaultPanel=((ViewStub*)defaultPanel)->inflate();
+        if(auto* stub = dynamic_cast<ViewStub*>(defaultPanel)){
+            defaultPanel = stub->inflate();
+            /* AOSP relies on GC to reclaim the replaced stub; the port owns
+             * it — delete it here, like the default-panel branch below. */
+            delete stub;
         }
         return (ViewGroup*)defaultPanel;
     }
@@ -261,8 +290,12 @@ ViewGroup* AlertController::resolvePanel(View* customPanel,View* defaultPanel){
         }
     }
     // Inflate the custom panel, if needed.
-    if(dynamic_cast<ViewStub*>(customPanel)!=nullptr){
-        customPanel=((ViewStub*)customPanel)->inflate();
+    if(auto* stub = dynamic_cast<ViewStub*>(customPanel)){
+        customPanel = stub->inflate();
+        /* AOSP relies on GC for the replaced stub; the port owns it. This is
+         * the deskclock TimePicker path — one stub leaked per dialog open
+         * (vg rounds: 5-6 blocks of ~6.4KB each). */
+        delete stub;
     }
     return (ViewGroup*)customPanel;
 }
@@ -373,7 +406,15 @@ void AlertController::setupCustomContent(ViewGroup* customPanel){
 
     if (hasCustomView) {
         FrameLayout* custom = (FrameLayout*) mWindow->findViewById(R::id::custom);
-        custom->addView(customView, new LayoutParams(LayoutParams::MATCH_PARENT, LayoutParams::MATCH_PARENT));
+        /* FrameLayout container: a plain LayoutParams would be converted
+         * (clone installed, this original left caller-owned = leaked 24B per
+         * dialog). Pass the accepted type — the params ride the view. */
+        custom->addView(customView, new FrameLayout::LayoutParams(
+                LayoutParams::MATCH_PARENT, LayoutParams::MATCH_PARENT));
+        // Transferred: from here the window's content tree owns customView
+        // (AOSP keeps mView pointing at the installed view and lets GC sort
+        // it out; nulling here makes "pending" observable for the dtor).
+        mView = nullptr;
 
         if (mViewSpacingSpecified) {
             custom->setPadding(mViewSpacingLeft, mViewSpacingTop, mViewSpacingRight, mViewSpacingBottom);
@@ -393,6 +434,16 @@ void AlertController::setupTitle(ViewGroup* topPanel) {
         LayoutParams* lp = new LayoutParams(LayoutParams::MATCH_PARENT, LayoutParams::WRAP_CONTENT);
 
         topPanel->addView(mCustomTitleView, 0, lp);
+        // addViewInner no longer frees a converted-away params (the
+        // consumptive delete was removed - reviewer 56); when the host
+        // generated its own copy (LinearLayout rejects a plain LayoutParams)
+        // this lp is unreferenced - free it here (AOSP relies on GC).
+        if (mCustomTitleView->getLayoutParams() != lp) {
+            delete lp;
+        }
+        // Transferred: the topPanel tree owns the custom title from here
+        // (see the pending note in setupCustomContent).
+        mCustomTitleView = nullptr;
 
             // Hide the title template
         View* titleTemplate = mWindow->findViewById(R::id::title_template);
@@ -412,6 +463,11 @@ void AlertController::setupTitle(ViewGroup* topPanel) {
             if (mIconId != 0) {
                  mIconView->setImageResource(mIconId);
             } else if (mIcon) {
+                 // Ownership contract (AOSP shares via GC): the ImageView owns
+                 // what it displays — ~AlertController never frees mIcon, and
+                 // callers must not free a drawable after setIcon hands it
+                 // here. The install happens once (mIconView is created with
+                 // the dialog's window).
                  mIconView->setImageDrawable(mIcon);
             } else {
                 // Apply the padding from the icon to ensure the title is
@@ -455,8 +511,17 @@ void AlertController::setupContent(ViewGroup* contentPanel){
             scrollParent->removeViewAt(childIndex);
             delete mScrollView; // AOSP relies on GC; frees the detached subtree
             mScrollView = nullptr;
-            mListView->setMinimumHeight(200); 
-            scrollParent->addView(mListView, childIndex,new LayoutParams(LayoutParams::MATCH_PARENT,LayoutParams::MATCH_PARENT));
+            mListView->setMinimumHeight(200);
+            // The panel type is theme-dependent (material contentPanel is a
+            // FrameLayout, the classic variant a LinearLayout) — follow the
+            // setupTitle contract: if the host generated its own copy this lp
+            // is unreferenced, free it here (AOSP relies on GC).
+            LayoutParams* lp = new LayoutParams(LayoutParams::MATCH_PARENT,
+                                                LayoutParams::MATCH_PARENT);
+            scrollParent->addView(mListView, childIndex, lp);
+            if (mListView->getLayoutParams() != lp) {
+                delete lp;
+            }
             //scrollParent->requestLayout();
         } else {
             contentPanel->setVisibility(View::GONE);
@@ -682,6 +747,17 @@ AlertController::~AlertController() {
     // destructor must not touch mListView — on the dismiss path the tree is
     // already deleted and the pointer is dangling.
     if (mOwnsAdapter) delete mAdapter;  // AOSP relies on GC for the list adapter
+
+    // AOSP lets GC reclaim the pending custom view/title of a dialog that was
+    // constructed but never shown: installContent only runs from onCreate,
+    // i.e. at show time (AlertDialog.java:436-439), so an unshown dialog's
+    // setView payload stays unreferenced by any tree. The transfer points
+    // (setupCustomContent / setupTitle) null these fields, so anything still
+    // set here never left the controller — free it now. After a real show the
+    // fields are null and the window's tree teardown (see ~AlertDialog) owns
+    // the installed views; deleting them there would be a double-free.
+    delete mView;
+    delete mCustomTitleView;
 }
 
 void AlertController::unbindListAdapter() {

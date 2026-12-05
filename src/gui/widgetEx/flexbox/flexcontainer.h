@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FLEX_CONTAINER_H__
 #define __FLEX_CONTAINER_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <widgetEx/flexbox/flexline.h>
 namespace cdroid{

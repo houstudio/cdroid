@@ -6,11 +6,15 @@
  * SupplicantClient::defaultCtrlPath(); WPA_CTRL_PATH overrides it (the
  * mac80211_hwsim bench runs the supplicant at /tmp/wpa-hwsim/wlan0).
  *
- * Threading: WifiManager callbacks arrive on the supplicant monitor thread —
- * every listener marshals through View::post and re-checks mAlive; listeners
- * are removed in onDestroyView.
+ * Threading: onViewCreated installs the main-looper dispatcher on the
+ * WifiManager (its Executor seam) — every listener callback arrives on the
+ * UI thread, like AOSP's broadcast/executor delivery. The View::post hop
+ * and the mAlive re-check inside each listener stay as belt-and-suspenders;
+ * listeners are removed in onDestroyView.
  *********************************************************************************/
 #include <core/app.h>
+#include <core/handler.h>
+#include <core/looper.h>
 #include <cdroid.h>
 #include <fragment/fragment.h>
 #include <fragment/fragmentfactory.h>
@@ -51,6 +55,16 @@ static bool isSecured(const std::string& capabilities) {
         || capabilities.find("SAE") != std::string::npos;
 }
 
+/* Lazy main-looper handler for the wifi-event hop: posting through the
+ * VIEW (root->post) ties the pending runnable to the view's lifetime —
+ * under the purge path (no onDestroyView) the view can be reclaimed while
+ * the fragment token is still true. A process-lifetime handler removes
+ * that dependency; the posted bodies carry their own token guards. */
+static cdroid::Handler& wifiUiHandler() {
+    static cdroid::Handler* const h = new cdroid::Handler(cdroid::Looper::getMainLooper());
+    return *h;
+}
+
 class WifiFragment : public cdroid::Fragment {
 public:
     void onCreate(cdroid::Bundle* savedInstanceState) override {
@@ -67,20 +81,43 @@ public:
     void onViewCreated(cdroid::View* view, cdroid::Bundle*) override {
         cdroid::Fragment::onViewCreated(view, nullptr);
         mRoot = view;
-        mAlive = true;
+        mAlive->store(true);
 
         // The transport binds the library default (SupplicantClient::
         // defaultCtrlPath: WPA_CTRL_PATH if set, else the system socket) and
         // starts the event pump; idempotent.
         WifiManager& wifi = WifiManager::getInstance();
+        /* Executor seam — install BEFORE initialize(): the pump's first
+         * event must not dispatch inline. AOSP delivers the client-facing
+         * wifi callbacks on the main thread (SCAN_RESULTS_AVAILABLE_ACTION
+         * is a broadcast → main-thread onReceive; executor-taking
+         * registrations otherwise). Without this, listeners run on the
+         * supplicant monitor thread — views are not thread-safe and the
+         * listener snapshot races onDestroyView. The Handler is built
+         * lazily on first dispatch: the main looper exists only after App
+         * bootstrap, so a file-scope static would bind a nullptr looper. */
+        wifi.setEventDispatcher([](std::function<void()> runnable) {
+            static cdroid::Handler* const main =
+                    new cdroid::Handler(cdroid::Looper::getMainLooper());
+            main->post(runnable);
+        });
         wifi.initialize();
         /* Listener slots (CallbackBase typedefs — lambdas capturing this,
          * registered as copies). */
-        mNetworkStateListener = [this](const cdroid::WifiInfo&) {
+        /* Each slot captures the liveness token (not just this): the guard
+         * must be readable after the fragment is deleted — a purge path can
+         * skip onDestroyView, and the listener stays registered on a dead
+         * object until the next notify retires it via the token. */
+        mNetworkStateListener = [this, alive = mAlive](const cdroid::WifiInfo&) {
+            if (!alive->load()) return;
             onNetworkStateChanged();
         };
-        mScanResultsListener = [this] { onScanResultsAvailable(); };
-        mWifiStateListener = [this](int wifiState) {
+        mScanResultsListener = [this, alive = mAlive] {
+            if (!alive->load()) return;
+            onScanResultsAvailable();
+        };
+        mWifiStateListener = [this, alive = mAlive](int wifiState) {
+            if (!alive->load()) return;
             onWifiStateChanged(wifiState);
         };
         wifi.addNetworkStateListener(mNetworkStateListener);
@@ -118,27 +155,38 @@ public:
         cdroid::Fragment::onDestroyView();
     }
 
+    ~WifiFragment() override {
+        /* detach() in onDestroyView covers the normal path; a FragmentManager
+         * purge can delete the fragment WITHOUT onDestroyView, leaving the
+         * listeners registered on a dead object (soak48h r3). The destructor
+         * always runs and the members are still valid here — REMOVE the
+         * listeners (root fix) and flip the token (belt for entries already
+         * captured into an in-flight closure). The connect dialog is ours
+         * too (caller-owns contract — see connectTo); dismiss first so the
+         * window stack is freed, then the shell. */
+        detach();
+        if (mConnectDialog != nullptr) mConnectDialog->dismiss();
+        delete mConnectDialog;
+    }
+
     // --- WifiManager listener handlers (monitor/app threads; forwarded
     //     from the slot members wired in onViewCreated) ----------------------
     void onNetworkStateChanged() {
-        cdroid::View* root = mRoot;
-        if (root == nullptr || !mAlive) return;
-        root->post([this]{ if (mAlive) { refreshStatus(); refreshConnectedRow(); } });
+        if (!mAlive->load()) return;
+        wifiUiHandler().post([this, alive = mAlive]{ if (alive->load()) { refreshStatus(); refreshConnectedRow(); } });
     }
 
     void onScanResultsAvailable() {
-        cdroid::View* root = mRoot;
-        if (root == nullptr || !mAlive) return;
-        root->post([this]{ if (mAlive) refreshList(); });
+        if (!mAlive->load()) return;
+        wifiUiHandler().post([this, alive = mAlive]{ if (alive->load()) refreshList(); });
     }
 
     void onWifiStateChanged(int wifiState) {
-        cdroid::View* root = mRoot;
-        if (root == nullptr || !mAlive) return;
-        root->post([this, wifiState]{
-            if (!mAlive) return;
+        if (!mAlive->load()) return;
+        wifiUiHandler().post([this, alive = mAlive, wifiState]{
+            if (!alive->load()) return;
             mSyncingSwitch = true;   /* keep the echo out of the toggle handler */
-            if (mSwitch) mSwitch->setChecked(WifiManager::getInstance().isWifiEnabled());
+            if (mSwitch) mSwitch->setChecked(wifiState == WifiManager::WIFI_STATE_ENABLED);
             mSyncingSwitch = false;
             refreshStatus();
         });
@@ -146,7 +194,7 @@ public:
 
 private:
     void detach() {
-        mAlive = false;
+        mAlive->store(false);
         WifiManager& wifi = WifiManager::getInstance();
         wifi.removeNetworkStateListener(mNetworkStateListener);
         wifi.removeScanResultsListener(mScanResultsListener);
@@ -154,16 +202,16 @@ private:
     }
 
     void doScan() {
-        if (mDetail) mDetail->setText("扫描中…");
+        if (mDetail) mDetail->setText(getContext()->getString(printerdemo::R::string::scan_scanning));
         WifiManager::getInstance().startScan();
-        if (mRoot) mRoot->postDelayed([this]{ if (mAlive) refreshList(); }, 2500);
+        wifiUiHandler().postDelayed([this, alive = mAlive]{ if (alive->load()) refreshList(); }, 2500);
         refreshStatus();
     }
 
     void refreshStatus() {
         WifiManager& wifi = WifiManager::getInstance();
         if (!wifi.isWifiEnabled()) {
-            if (mState) mState->setText("Wi-Fi 已关闭");
+            if (mState) mState->setText(getContext()->getString(printerdemo::R::string::wifi_off));
             if (mDetail) mDetail->setText("");
             return;
         }
@@ -174,7 +222,8 @@ private:
          * every SCANNING/ASSOCIATING event. */
         const bool connected = !ssid.empty() && ssid != WifiManager::UNKNOWN_SSID;
         if (mState) {
-            mState->setText(connected ? "已连接: " + ssid : "Wi-Fi 未连接");
+            mState->setText(connected ? getContext()->getString(printerdemo::R::string::wifi_connected_to, {ssid})
+                                      : getContext()->getString(printerdemo::R::string::wifi_not_connected));
         }
         if (!mDetail) return;
         if (!connected) {
@@ -186,8 +235,8 @@ private:
         }
         std::string detail;
         if (info.getRssi() != cdroid::WifiInfo::INVALID_RSSI)
-            detail += "信号 " + std::to_string(info.getRssi()) + " dBm   ";
-        detail += "状态 " + cdroid::SupplicantState::toString(info.getSupplicantState());
+            detail += getContext()->getString(printerdemo::R::string::wifi_signal) + std::to_string(info.getRssi()) + " dBm   ";
+        detail += getContext()->getString(printerdemo::R::string::wifi_state) + cdroid::SupplicantState::toString(info.getSupplicantState());
         if (const uint32_t ip = (uint32_t)info.getIpAddress())
             detail += "   IP " + cdroid::DhcpInfo::intToStr((int) ip);
         if (!info.getBSSID().empty())
@@ -205,13 +254,22 @@ private:
     void refreshList() {
         if (mList == nullptr) return;
         refreshStatus();
+        /* Removal does NOT delete (the port's removal-keeps-ownership
+         * convention): this page news every row TextView, so it owns them —
+         * collect, detach, then free, or each refresh leaks the whole old
+         * list (vg: 2KB+ direct per churn, the biggest wifi-page family). */
+        std::vector<cdroid::View*> oldRows;
+        for (int i = 0; i < mList->getChildCount(); i++) {
+            oldRows.push_back(mList->getChildAt(i));
+        }
         mList->removeAllViews();
+        for (cdroid::View* row : oldRows) delete row;
         cdroid::Context* ctx = getContext();
 
         const std::vector<ScanResult> results = WifiManager::getInstance().getScanResults();
         if (results.empty()) {
             auto* empty = new cdroid::TextView(ctx);
-            empty->setText("(无扫描结果 — 点“扫描”)");
+            empty->setText(getContext()->getString(printerdemo::R::string::wifi_no_results));
             empty->setTextSize(13);
             empty->setPadding(28, 20, 28, 20);
             mList->addView(empty);
@@ -222,11 +280,9 @@ private:
         std::sort(sorted.begin(), sorted.end(),
                   [](const ScanResult& a, const ScanResult& b){ return a.level > b.level; });
         const std::string cur = unquoted(WifiManager::getInstance().getConnectionInfo().getSSID());
-        bool first = true;
         for (const ScanResult& r : sorted) {
             const std::string ssid = unquoted(r.SSID);
             if (ssid.empty()) continue;   // hidden APs — out of scope for the trial
-            first = false;
             auto* row = new cdroid::TextView(ctx);
             row->setText((ssid == cur ? "✓ " : "") + ssid
                          + (isSecured(r.capabilities) ? "  🔒" : "")
@@ -248,8 +304,10 @@ private:
      * caller (UI) thread, so a stack-local value is enough. */
     WifiManager::ActionListener connectListener() {
         WifiManager::ActionListener listener;
-        listener.onSuccess = [this] { toast("已连接"); };
-        listener.onFailure = [this](int) { toast("连接失败"); };
+        /* connect() answers synchronously today; guard anyway — the async
+         * connect flow is a declared TODO and would outlive the fragment. */
+        listener.onSuccess = [this, alive = mAlive] { if (alive->load()) toast(getContext()->getString(printerdemo::R::string::wifi_connected)); };
+        listener.onFailure = [this, alive = mAlive](int) { if (alive->load()) toast(getContext()->getString(printerdemo::R::string::wifi_connect_failed)); };
         return listener;
     }
 
@@ -258,24 +316,35 @@ private:
         config.SSID = quoted(ssid);
         if (!secured) {
             WifiManager::getInstance().connect(config, connectListener());
-            toast("连接 " + ssid + " …");
+            toast(getContext()->getString(printerdemo::R::string::wifi_connecting, {ssid}));
             return;
         }
         cdroid::Context* ctx = getContext();
         auto* input = new cdroid::EditText(ctx);
-        input->setHint("密码");
-        cdroid::AlertDialog::Builder(ctx)
-            .setTitle("连接 " + ssid)
+        input->setHint(ctx->getString(printerdemo::R::string::wifi_password));
+        /* The port's Dialog contract is caller-owns (AOSP leans on GC):
+         * Builder::show() returns the dialog, and dropping it leaked one
+         * AlertController per secured-row tap (vg pd30: all 4 definite-lost
+         * blocks). Retire any predecessor (dismiss first: only
+         * dismiss()->close() frees the window stack) and hold the new one
+         * until the next connect or teardown. */
+        if (mConnectDialog != nullptr) mConnectDialog->dismiss();
+        delete mConnectDialog;
+        mConnectDialog = cdroid::AlertDialog::Builder(ctx)
+            .setTitle(ctx->getString(printerdemo::R::string::wifi_connecting, {ssid}))
             .setView(input)
-            .setPositiveButton("连接", [this, input, ssid](cdroid::DialogInterface&, int){
+            .setPositiveButton(ctx->getString(printerdemo::R::string::common_connect), [this, alive = mAlive, input, ssid](cdroid::DialogInterface&, int){
+                /* The dialog outlives the fragment: a purge/destroy while it
+                 * is up must retire the connect, not run on freed memory. */
+                if (!alive->load()) return;
                 const std::string psk = input->getText();
                 WifiConfiguration cfg;
                 cfg.SSID = quoted(ssid);
                 cfg.preSharedKey = quoted(psk);
                 WifiManager::getInstance().connect(cfg, connectListener());
-                toast("连接 " + ssid + " …");
+                toast(getContext()->getString(printerdemo::R::string::wifi_connecting, {ssid}));
             })
-            .setNegativeButton("取消", [](cdroid::DialogInterface&, int){})
+            .setNegativeButton(ctx->getString(printerdemo::R::string::common_cancel), [](cdroid::DialogInterface&, int){})
             .show();
     }
 
@@ -284,7 +353,11 @@ private:
             cdroid::Toast::makeText(ctx, text, cdroid::Toast::LENGTH_SHORT)->show();
     }
 
-    std::atomic<bool> mAlive { false };
+    /* Liveness TOKEN: the shared_ptr control block outlives the object, so
+     * listener copies can test aliveness after the fragment is deleted. */
+    std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(false);
+    /** The connect-password dialog (caller-owns contract; see connectTo). */
+    cdroid::AlertDialog* mConnectDialog = nullptr;
     WifiManager::NetworkStateListener mNetworkStateListener;
     WifiManager::ScanResultsListener mScanResultsListener;
     WifiManager::WifiStateListener mWifiStateListener;

@@ -5,6 +5,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_VISIBILITYPROPAGATION_H__
 #define __CDROID_TRANSITION_VISIBILITYPROPAGATION_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -19,7 +20,7 @@ class View;
  * Base class for TransitionPropagations that care about View visibility and the center
  * position of the View. Ported from android-36 android.transition.VisibilityPropagation.
  */
-class VisibilityPropagation: public TransitionPropagation {
+class CDROID_PUBLIC_API VisibilityPropagation: public TransitionPropagation {
   public:
     void captureValues(TransitionValues* values) override;
     std::vector<std::string> getPropagationProperties() override;

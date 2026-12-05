@@ -9,6 +9,7 @@
  *********************************************************************************/
 #ifndef __CDROID_VIEW_GHOSTVIEW_H__
 #define __CDROID_VIEW_GHOSTVIEW_H__
+#include <core/cdroidefs.h>
 
 #include <cairomm/matrix.h>
 #include <view/view.h>
@@ -21,7 +22,7 @@ class Canvas;
 /**
  * A View that draws another View in an overlay. @hide. Ported from android-36 android.view.GhostView.
  */
-class GhostView: public View{
+class CDROID_PUBLIC_API GhostView: public View{
 public:
     /** Adds a GhostView for {@code view} to {@code viewGroup}'s overlay, using the given matrix. */
     static GhostView* addGhost(View* view, ViewGroup* viewGroup, const Cairo::Matrix* matrix);

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_SCREEN_H__
 #define __CDROID_PREFERENCE_SCREEN_H__
+#include <core/cdroidefs.h>
 
 #include <preference/preferencegroup.h>
 
@@ -29,7 +30,7 @@ class PreferenceManager;
  * represents a settings screen. This is the root component of your Preference
  * hierarchy.
  */
-class PreferenceScreen final : public PreferenceGroup {
+class CDROID_PUBLIC_API PreferenceScreen final : public PreferenceGroup {
 public:
     PreferenceScreen(Context& context, const AttributeSet& attrs);
 

@@ -1,24 +1,35 @@
 #include <view/pointericon.h>
+#include <map>
+#include <memory>
 #include <porting/cdlog.h>
 #include <drawable/animationdrawable.h>
 #include <core/xmlpullparser.h>
 #include <content/typedarray.h>
 #include <widget/framework_styleable.h>
+#include <widget/internal_R.h>
 #include <stdexcept>
 
 namespace cdroid{
 using namespace cdroid::internal;
 
-PointerIcon* PointerIcon::gNullIcon = new PointerIcon(TYPE_NULL);
-SparseArray<PointerIcon*> PointerIcon::gSystemIcons;
 bool PointerIcon::sUseLargeIcons = false;
+
+PointerIcon* PointerIcon::nullIconOwner() {
+    static std::unique_ptr<PointerIcon> instance(new PointerIcon(TYPE_NULL));
+    return instance.get();
+}
+
+std::map<int, std::unique_ptr<PointerIcon>>& PointerIcon::systemIconOwners() {
+    static std::map<int, std::unique_ptr<PointerIcon>> cache;
+    return cache;
+}
 
 PointerIcon::PointerIcon(int type) {
     mType = type;
 }
 
 PointerIcon* PointerIcon::getNullIcon() {
-    return gNullIcon;
+    return nullIconOwner();
 }
 
 PointerIcon* PointerIcon::getDefaultIcon(Context* context) {
@@ -26,46 +37,32 @@ PointerIcon* PointerIcon::getDefaultIcon(Context* context) {
 }
 
 PointerIcon* PointerIcon::getSystemIcon(Context* context, int type) {
+    // android-36 PointerIcon.java:250-272 — the public face no longer
+    // resolves a theme resource per type (the system does that side via the
+    // @hide getLoadedSystemIcon and caches across apps), so this is a pure
+    // type-keyed cache-and-create. That per-type singleton identity is what
+    // makes CTS's getSystemIcon(TYPE_X) == resolved-icon assertions work;
+    // the former android-12-shaped body collapsed every type onto gNullIcon.
     if (context == nullptr) {
-        throw std::runtime_error("context must not be null");
+        throw std::invalid_argument("context must not be null");
+    }
+    if (type == TYPE_CUSTOM) {
+        throw std::invalid_argument("cannot get system icon for TYPE_CUSTOM");
     }
 
-    if (type == TYPE_NULL) {
-        return gNullIcon;
+    auto& cache = systemIconOwners();
+    auto it = cache.find(type);
+    if (it == cache.end()) {
+        // direct new (member context): the ctor is private and
+        // make_unique constructs from outside the class.
+        it = cache.emplace(type, std::unique_ptr<PointerIcon>(new PointerIcon(type))).first;
     }
-
-    PointerIcon* icon = gSystemIcons.get(type);
-    if (icon != nullptr) {
-        return icon;
-    }
-
-    std::string typeIndex = getSystemIconTypeIndex(type);
-    if (typeIndex.empty()) {
-        typeIndex = getSystemIconTypeIndex(TYPE_DEFAULT);
-    }
-
-    //const int defStyle = sUseLargeIcons ? com.android.internal.R.style.LargePointer : com.android.internal.R.style.Pointer;
-    //TypedArray a = context.obtainStyledAttributes(nullptr, com.android.internal.R.styleable.Pointer,0, defStyle);
-    const int resourceId = 0;// = a.getResourceId(typeIndex, -1);
-
-    if (resourceId == 0) {
-        LOGW("Missing theme resources for pointer icon type %d",type);
-        return type == TYPE_DEFAULT ? gNullIcon : getSystemIcon(context, TYPE_DEFAULT);
-    }
-
-    icon = new PointerIcon(type);
-    /*if ((resourceId & 0xff000000) == 0x01000000) {
-        icon->mSystemIconResourceId = resourceId;
-    } else */{
-        icon->loadResource(context, resourceId);
-    }
-    gSystemIcons.append(type, icon);
-    return icon;
+    return it->second.get();
 }
 
 void PointerIcon::setUseLargeIcons(bool use) {
     sUseLargeIcons = use;
-    gSystemIcons.clear();
+    systemIconOwners().clear();   // the unique_ptr owners free the cached icons
 }
 
 PointerIcon* PointerIcon::create(Bitmap bitmap, float hotSpotX, float hotSpotY) {
@@ -217,63 +214,74 @@ void PointerIcon::validateHotSpot(Bitmap bitmap, float hotSpotX, float hotSpotY)
     }
 }
 
-std::string PointerIcon::getSystemIconTypeIndex(int type) {
+// android-36 PointerIcon.getSystemIconTypeIndex (:613-648): the TYPE_* to
+// Pointer-pointerIcon* attr mapping (the port keys the styled-attribute
+// lookup by attr id directly — the array-slot indirection collapses).
+static uint32_t getSystemIconTypeIndex(int type) {
     switch (type) {
-#if 0
-    case TYPE_ARROW:
-        return com.android.internal.R.styleable.Pointer_pointerIconArrow;
-    case TYPE_SPOT_HOVER:
-        return com.android.internal.R.styleable.Pointer_pointerIconSpotHover;
-    case TYPE_SPOT_TOUCH:
-        return com.android.internal.R.styleable.Pointer_pointerIconSpotTouch;
-    case TYPE_SPOT_ANCHOR:
-        return com.android.internal.R.styleable.Pointer_pointerIconSpotAnchor;
-    case TYPE_HAND:
-        return com.android.internal.R.styleable.Pointer_pointerIconHand;
-    case TYPE_CONTEXT_MENU:
-        return com.android.internal.R.styleable.Pointer_pointerIconContextMenu;
-    case TYPE_HELP:
-        return com.android.internal.R.styleable.Pointer_pointerIconHelp;
-    case TYPE_WAIT:
-        return com.android.internal.R.styleable.Pointer_pointerIconWait;
-    case TYPE_CELL:
-        return com.android.internal.R.styleable.Pointer_pointerIconCell;
-    case TYPE_CROSSHAIR:
-        return com.android.internal.R.styleable.Pointer_pointerIconCrosshair;
-    case TYPE_TEXT:
-        return com.android.internal.R.styleable.Pointer_pointerIconText;
-    case TYPE_VERTICAL_TEXT:
-        return com.android.internal.R.styleable.Pointer_pointerIconVerticalText;
-    case TYPE_ALIAS:
-        return com.android.internal.R.styleable.Pointer_pointerIconAlias;
-    case TYPE_COPY:
-        return com.android.internal.R.styleable.Pointer_pointerIconCopy;
-    case TYPE_ALL_SCROLL:
-        return com.android.internal.R.styleable.Pointer_pointerIconAllScroll;
-    case TYPE_NO_DROP:
-        return com.android.internal.R.styleable.Pointer_pointerIconNodrop;
-    case TYPE_HORIZONTAL_DOUBLE_ARROW:
-        return com.android.internal.R.styleable.Pointer_pointerIconHorizontalDoubleArrow;
-    case TYPE_VERTICAL_DOUBLE_ARROW:
-        return com.android.internal.R.styleable.Pointer_pointerIconVerticalDoubleArrow;
-    case TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW:
-        return com.android.internal.R.styleable.
-                Pointer_pointerIconTopRightDiagonalDoubleArrow;
-    case TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW:
-        return com.android.internal.R.styleable.
-                Pointer_pointerIconTopLeftDiagonalDoubleArrow;
-    case TYPE_ZOOM_IN:
-        return com.android.internal.R.styleable.Pointer_pointerIconZoomIn;
-    case TYPE_ZOOM_OUT:
-        return com.android.internal.R.styleable.Pointer_pointerIconZoomOut;
-    case TYPE_GRAB:
-        return com.android.internal.R.styleable.Pointer_pointerIconGrab;
-    case TYPE_GRABBING:
-        return com.android.internal.R.styleable.Pointer_pointerIconGrabbing;
-#endif
-    default:
-        return "";
+    case PointerIcon::TYPE_ARROW:            return (uint32_t)cdroid::internal::R::attr::pointerIconArrow;
+    case PointerIcon::TYPE_SPOT_HOVER:       return (uint32_t)cdroid::internal::R::attr::pointerIconSpotHover;
+    case PointerIcon::TYPE_SPOT_TOUCH:       return (uint32_t)cdroid::internal::R::attr::pointerIconSpotTouch;
+    case PointerIcon::TYPE_SPOT_ANCHOR:      return (uint32_t)cdroid::internal::R::attr::pointerIconSpotAnchor;
+    case PointerIcon::TYPE_HAND:             return (uint32_t)cdroid::internal::R::attr::pointerIconHand;
+    case PointerIcon::TYPE_CONTEXT_MENU:     return (uint32_t)cdroid::internal::R::attr::pointerIconContextMenu;
+    case PointerIcon::TYPE_HELP:             return (uint32_t)cdroid::internal::R::attr::pointerIconHelp;
+    case PointerIcon::TYPE_WAIT:             return (uint32_t)cdroid::internal::R::attr::pointerIconWait;
+    case PointerIcon::TYPE_CELL:             return (uint32_t)cdroid::internal::R::attr::pointerIconCell;
+    case PointerIcon::TYPE_CROSSHAIR:        return (uint32_t)cdroid::internal::R::attr::pointerIconCrosshair;
+    case PointerIcon::TYPE_TEXT:             return (uint32_t)cdroid::internal::R::attr::pointerIconText;
+    case PointerIcon::TYPE_VERTICAL_TEXT:    return (uint32_t)cdroid::internal::R::attr::pointerIconVerticalText;
+    case PointerIcon::TYPE_ALIAS:            return (uint32_t)cdroid::internal::R::attr::pointerIconAlias;
+    case PointerIcon::TYPE_COPY:             return (uint32_t)cdroid::internal::R::attr::pointerIconCopy;
+    case PointerIcon::TYPE_ALL_SCROLL:       return (uint32_t)cdroid::internal::R::attr::pointerIconAllScroll;
+    case PointerIcon::TYPE_NO_DROP:          return (uint32_t)cdroid::internal::R::attr::pointerIconNodrop;
+    case PointerIcon::TYPE_HORIZONTAL_DOUBLE_ARROW:
+        return (uint32_t)cdroid::internal::R::attr::pointerIconHorizontalDoubleArrow;
+    case PointerIcon::TYPE_VERTICAL_DOUBLE_ARROW:
+        return (uint32_t)cdroid::internal::R::attr::pointerIconVerticalDoubleArrow;
+    case PointerIcon::TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW:
+        return (uint32_t)cdroid::internal::R::attr::pointerIconTopRightDiagonalDoubleArrow;
+    case PointerIcon::TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW:
+        return (uint32_t)cdroid::internal::R::attr::pointerIconTopLeftDiagonalDoubleArrow;
+    case PointerIcon::TYPE_ZOOM_IN:          return (uint32_t)cdroid::internal::R::attr::pointerIconZoomIn;
+    case PointerIcon::TYPE_ZOOM_OUT:         return (uint32_t)cdroid::internal::R::attr::pointerIconZoomOut;
+    case PointerIcon::TYPE_GRAB:             return (uint32_t)cdroid::internal::R::attr::pointerIconGrab;
+    case PointerIcon::TYPE_GRABBING:         return (uint32_t)cdroid::internal::R::attr::pointerIconGrabbing;
+    case PointerIcon::TYPE_HANDWRITING:      return (uint32_t)cdroid::internal::R::attr::pointerIconHandwriting;
+    default: return 0;
     }
+}
+
+// android-36 PointerIcon.java:280-333 (@hide) — the system-side loader.
+PointerIcon* PointerIcon::getLoadedSystemIcon(Context* context, int type,
+        bool useLargeIcons, float pointerScale) {
+    if (type == TYPE_NOT_SPECIFIED) {
+        throw std::logic_error("Cannot load icon for type TYPE_NOT_SPECIFIED");
+    }
+    if (type == TYPE_CUSTOM) {
+        throw std::invalid_argument("Custom icons must be loaded when they're created");
+    }
+    uint32_t attr = getSystemIconTypeIndex(type);
+    if (attr == 0) {
+        attr = getSystemIconTypeIndex(TYPE_DEFAULT);   // AOSP: < 0 -> DEFAULT slot
+    }
+    // The vector-cursor aconfig arms fold onto the legacy styles (both flags
+    // default off in the port); pointerScale rides the loadResource face's
+    // fixed density (no per-scale mintikin plumbing).
+    (void)useLargeIcons;
+    (void)pointerScale;
+    const uint32_t attrs[] = {attr, 0};
+    auto a = context->obtainStyledAttributes(attrs);
+    const int resourceId = a ? a->getResourceId(0, -1) : -1;
+    if (resourceId == -1) {
+        LOGW("Missing theme resources for pointer icon type %d", type);
+        return type == TYPE_DEFAULT
+                ? getSystemIcon(context, TYPE_NULL)
+                : getLoadedSystemIcon(context, TYPE_DEFAULT, useLargeIcons, pointerScale);
+    }
+    PointerIcon* icon = new PointerIcon(type);
+    icon->loadResource(context, resourceId);
+    return icon;
 }
 
 }/*endof namespace*/

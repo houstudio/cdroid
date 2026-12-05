@@ -1,11 +1,12 @@
 #ifndef __DATEPICKER_CALENDAR_DELEGATE_H__
 #define __DATEPICKER_CALENDAR_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <widget/datepicker.h>
 #include <widget/daypickerview.h>
 #include <widget/viewanimator.h>
 #include <widget/yearpickerview.h>
 namespace cdroid{
-class DatePickerCalendarDelegate:public DatePicker::AbstractDatePickerDelegate {
+class CDROID_PUBLIC_API DatePickerCalendarDelegate:public DatePicker::AbstractDatePickerDelegate {
 private:
     static constexpr int USE_LOCALE = 0;
 

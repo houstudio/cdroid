@@ -17,6 +17,7 @@
 */
 #ifndef __MULTI_PAGE_UI_H__
 #define __MULTI_PAGE_UI_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/multipagepresenter.h>
 #include <widget/adapter.h>
 namespace cdroid{
@@ -28,7 +29,7 @@ class WearableNavigationDrawerAdapter;
 
 /** Handles view logic for the multi page style WearableNavigationDrawerView.
  *  androidx.wear.internal.widget.drawer.MultiPageUi.java (lines 43-171). */
-class MultiPageUi : public MultiPagePresenter::Ui {
+class CDROID_PUBLIC_API MultiPageUi : public MultiPagePresenter::Ui {
 private:
     /** Borrowed — set by MultiPagePresenter's constructor via initialize. */
     WearableNavigationDrawerPresenter* mPresenter = nullptr;

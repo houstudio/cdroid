@@ -106,10 +106,18 @@ static std::string hexArray(const std::vector<int>& array) {
     return sb + "}";
 }
 
+// Directions stores <= MAX_INLINE_RUNS*2 ints inline (the rest in mDirections),
+// so comparisons materialize the live storage through the runs() view.
+static std::vector<int> runsAsVector(const Directions* d) {
+    const auto r = d->runs();
+    return std::vector<int>(r.data, r.data + r.size());
+}
+
 static void expectDirections(const char* msg, const std::vector<int>& expectedDirs,
         const Directions* result) {
-    EXPECT_TRUE(expectedDirs == result->mDirections) << msg << ": expected: "
-        << hexArray(expectedDirs) << " got: " << hexArray(result->mDirections);
+    const std::vector<int> got = runsAsVector(result);
+    EXPECT_TRUE(expectedDirs == got) << msg << ": expected: "
+        << hexArray(expectedDirs) << " got: " << hexArray(got);
 }
 
 TEST(StaticLayoutDirectionsTest, testDirections) {
@@ -119,10 +127,11 @@ TEST(StaticLayoutDirectionsTest, testDirections) {
         Layout* l = b.build();
         const Directions* result = l->getLineDirections(0);
         ASSERT_TRUE(result != nullptr);
+        const std::vector<int> got = runsAsVector(result);
         // One assertion per text, tagged with the case index and text.
-        EXPECT_TRUE(expected[i] == result->mDirections)
+        EXPECT_TRUE(expected[i] == got)
             << "[" << i << "] '" << TextUtils::utf16_utf8(texts[i]) << "', expected: "
-            << hexArray(expected[i]) << " != got: " << hexArray(result->mDirections);
+            << hexArray(expected[i]) << " != got: " << hexArray(got);
     }
 }
 

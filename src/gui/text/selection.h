@@ -1,10 +1,11 @@
 #ifndef __SELECTION_H__
 #define __SELECTION_H__
+#include <core/cdroidefs.h>
 #include <text/editable.h>
 #include <text/textwatcher.h>
 namespace cdroid{
 class Layout;   // used only as Layout* in the move/extend signatures below
-class Selection {
+class CDROID_PUBLIC_API Selection {
 private:
     static constexpr char16_t PARAGRAPH_SEPARATOR = '\n';
     Selection()=default;
@@ -20,12 +21,17 @@ private:
 public:
     class MemoryTextWatcher:public TextWatcher {
     public:
-        /*void beforeTextChanged(CharSequence& s, int start, int count, int after)override {}
-        void onTextChanged(CharSequence& s, int start, int before, int count)override {}
-        void afterTextChanged(Editable& s)override {
-            s.removeSpan(SELECTION_MEMORY);
-            s.removeSpan(this);
-        }*/
+        MemoryTextWatcher() {
+            // AOSP afterTextChanged: drop the memory marker and detach this
+            // watcher. Detach only — the SSB dispatch iterates a snapshot of
+            // watcher pointers, so `delete this` mid-dispatch would be a
+            // use-after-free; the detached object is a NoCopySpan the
+            // container never frees either (AOSP leans on GC here).
+            afterTextChanged = [this](Editable& s) {
+                s.removeSpan(SELECTION_MEMORY);
+                s.removeSpan(this);
+            };
+        }
     };
 public:
     /**

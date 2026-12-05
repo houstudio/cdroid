@@ -1,6 +1,8 @@
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/abslistview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <widget/checkable.h>
 #include <widget/recyclebin.h>
@@ -35,7 +37,6 @@ void AbsListView::initAbsListView() {
     setFocusableInTouchMode(true);
     setWillNotDraw(false);
     setAlwaysDrawnWithCacheEnabled(false);
-    mDataSetObserver = nullptr;
     mScrollingCacheEnabled   = false;
     mFastScrollAlwaysVisible = false;
     setScrollingCacheEnabled(true);
@@ -56,6 +57,7 @@ void AbsListView::initAbsListView() {
     mIsChildViewEnabled= false;
     mHasPerformedLongPress = false;
     mVelocityScale = 1.0f;
+    mOverscrollMax = 0;
     mReportChildrenToContentCaptureOnNextUpdate = true;
     mLastScrollState = OnScrollListener::SCROLL_STATE_IDLE;
     mScrollConsumed[0]= mScrollConsumed[1] = 0;
@@ -72,9 +74,11 @@ void AbsListView::initAbsListView() {
     mGlobalLayoutListener =[this](){
         onGlobalLayout();
     };
-    mAliveFlag = std::make_shared<bool>(true);
-    mTouchModeChangeListener=[this, flag = mAliveFlag](bool isInTouchMode){
-        if (!*flag) return;   // stale registration: the list is destroyed
+    /* The View-level alive flag (flipped in ~View) retires the listener
+     * copies the tree observers keep when this list dies. */
+    mTouchModeChangeListener=[this, alive = getAliveFlag()](bool isInTouchMode){
+        const auto flag = alive.lock();
+        if (!flag || !*flag) return;   // stale registration
         onTouchModeChanged(isInTouchMode);
     };
 
@@ -141,7 +145,8 @@ void AbsListView::readAbsListViewAttrs(const AttributeSet* atts) {
 }
 
 AbsListView::~AbsListView() {
-    *mAliveFlag = false;   // stale listener copies become no-ops
+    // Stale listener copies become no-ops via the View-level alive flag
+    // (flipped at the top of ~View).
     // Death-belt (same pattern as ~TextView's preDraw unregister): paths that
     // delete the tree without the detach dispatch leave the tree-observer
     // touchMode listener registered — it fired on a freed ListView
@@ -171,7 +176,6 @@ AbsListView::~AbsListView() {
     delete mEdgeGlowTop;
     delete mEdgeGlowBottom;
     delete mPositionScroller;
-    delete mDataSetObserver;
 
     delete mPendingCheckForLongPress;
     delete mPendingCheckForTap;
@@ -183,9 +187,21 @@ AbsListView::~AbsListView() {
 
 View* AbsListView::getAccessibilityFocusedChild(View* focusedView) {
     ViewGroup* viewParent = focusedView->getParent();
-    while (/*(viewParent instanceof View) && */(viewParent != this)) {
+    // AOSP guards the walk with (viewParent instanceof View): Java's tree top
+    // has a ViewRootImpl as parent, which is a ViewParent but not a View. Our
+    // getParent() returns null at the tree top instead, so instanceof becomes
+    // a null check. Without it the walk runs past the root and derefs null
+    // when the a11y focus host lives outside this list (concurrent a11y focus
+    // + real touch crashed here; vg hunt2-f200 stack).
+    while ((viewParent != nullptr) && (viewParent != this)) {
         focusedView = viewParent;
         viewParent = viewParent->getParent();
+    }
+
+    if (viewParent == nullptr) {
+        // Walked to the tree top without meeting this list: the host is not
+        // our descendant (AOSP: !(viewParent instanceof View) -> null).
+        return nullptr;
     }
 
     return focusedView;
@@ -507,6 +523,11 @@ int AbsListView::getCacheColorHint()const {
     return mCacheColorHint;
 }
 
+int AbsListView::getSolidColor()const {
+    // AOSP 12:6372 / 36:6635 — ungated, unlike isOpaque()'s caching clause.
+    return mCacheColorHint;
+}
+
 void AbsListView::setCacheColorHint(int color) {
     if (color != mCacheColorHint) {
         mCacheColorHint = color;
@@ -579,10 +600,14 @@ int AbsListView::getCheckedItemPosition()const {
 }
 
 int AbsListView::getCheckedItemPositions(SparseBooleanArray&array) {
-    if (mChoiceMode != CHOICE_MODE_NONE) {
-        return mCheckStates->size();
+    array.clear();
+    if (mChoiceMode == CHOICE_MODE_NONE || mCheckStates == nullptr) {
+        return 0;
     }
-    return 0;
+    for (size_t i = 0; i < mCheckStates->size(); ++i) {
+        array.put(mCheckStates->keyAt(i), mCheckStates->valueAt(i));
+    }
+    return (int)array.size();
 }
 
 int AbsListView::getCheckedItemIds(std::vector<long>&ids)const {
@@ -656,8 +681,10 @@ void AbsListView::positionSelectorLikeTouch(int position, View* sel, float x, fl
 void AbsListView::positionSelectorLikeFocus(int position, View* sel) {
     if ((mSelector != nullptr) && (mSelectorPosition != position) && (position != INVALID_POSITION)) {
         const Rect& bounds = mSelectorRect;
-        const float x = (bounds.left + bounds.width)/2;
-        const float y = (bounds.top  + bounds.height)/2;
+        // AOSP exactCenterX/Y: left + width/2 (a center, not the midpoint of
+        // left and width — those differ once left != 0).
+        const float x = bounds.left + bounds.width / 2.f;
+        const float y = bounds.top + bounds.height / 2.f;
         positionSelector(position, sel, true, x, y);
     } else {
         positionSelector(position, sel);
@@ -1010,16 +1037,25 @@ void AbsListView::setFilterText(const std::string& filterText) {
         // be ready to bring up a window yet
         mTextFilter->setText(filterText);
         //mTextFilter->setSelection(filterText.length());
-        if (dynamic_cast<Filterable*>(mAdapter)) {
+        /* The old `((Filterable*) mAdapter)` was a C-style CROSS-cast — no
+         * static inheritance relation, so it degrades to reinterpret_cast
+         * with no this-adjustment to the second base (UB the moment
+         * ArrayAdapter implements Filterable). Reuse the checked pointer. */
+        if (Filterable* filterable = dynamic_cast<Filterable*>(mAdapter)) {
             // if mPopup is non-null, then onTextChanged will do the filtering
             if (mPopup == nullptr) {
-                Filter* f = ((Filterable*) mAdapter)->getFilter();
-                f->filter(filterText);
+                Filter* f = filterable->getFilter();
+                // android-36 AbsListView.setFilterText passes `this` — the
+                // list IS the FilterListener, so the completion count is
+                // delivered to onFilterComplete (the listener-less overload
+                // starved it and the filtered count never published).
+                f->filter(filterText, [this](int count) { onFilterComplete(count); });
             }
             // Set filtered to true so we will display the filter window when our main
             // window is ready
             mFiltered = true;
-            mDataSetObserver->clearSavedState();
+            // (AdapterDataSetObserver::clearSavedState was an empty no-op;
+            // dropped with the observer class)
         }
     }
 }
@@ -1078,8 +1114,11 @@ void AbsListView::onTextChanged(const std::string& s, int start, int before, int
             dismissPopup();
             mFiltered = false;
         }
-        if (dynamic_cast<Filterable*>(mAdapter)) {
-            Filter* f = ((Filterable*)mAdapter)->getFilter();
+        if (Filterable* filterable = dynamic_cast<Filterable*>(mAdapter)) {
+            Filter* f = filterable->getFilter(); // cross-cast fix, see setFilterText
+            // TODO(text-filter): when this dormant path is wired up, hold a
+            // liveness token in the listener (bare `this` dangles if the
+            // view dies mid-round; AOSP is GC-pinned) — see AutoCompleteTextView.
             // Filter should not be null when we reach this part
             if (f != nullptr) {
                 f->filter(s, [this](int count){onFilterComplete(count);});
@@ -1112,18 +1151,21 @@ Drawable*AbsListView::getSelector() {
 }
 
 void AbsListView::setSelector(Drawable*sel) {
-    if (mSelector != nullptr) {
+    /* Identity-guarded (survey latent-UAF + null-deref): setSelector(getSelector())
+     * must not free what it re-installs, and sel==null skips the padding read. */
+    if (mSelector != nullptr && mSelector != sel) {
         mSelector->setCallback(nullptr);
         unscheduleDrawable(*mSelector);
+        delete mSelector;
     }
-    delete mSelector;
     mSelector = sel;
     Rect padding;
-    sel->getPadding(padding);
-    mSelectionLeftPadding  = padding.left;
-    mSelectionTopPadding   = padding.top;
-    mSelectionRightPadding = padding.width;
-    mSelectionBottomPadding= padding.height;
+    if (sel != nullptr && sel->getPadding(padding)) {
+        mSelectionLeftPadding  = padding.left;
+        mSelectionTopPadding   = padding.top;
+        mSelectionRightPadding = padding.width;
+        mSelectionBottomPadding= padding.height;
+    }
     sel->setCallback(this);
     updateSelectorState();
 }
@@ -1341,7 +1383,9 @@ void AbsListView::confirmCheckedPositionsById() {
                 if (id == searchId) {
                     found = true;
                     mCheckStates->put(searchPos, true);
-                    mCheckedIdStates->put(checkedIndex, searchPos);
+                    // AOSP setValueAt(checkedIndex, searchPos): update THIS
+                    // entry's value (key stays `id`) — not an index-keyed put.
+                    mCheckedIdStates->put(id, searchPos);
                     break;
                 }
             }
@@ -1728,8 +1772,8 @@ int AbsListView::getDistance(const Rect& source,const Rect& dest, int direction)
         dY = dest.top + dest.height / 2;
         break;
     default:
-        throw "direction must be one of {FOCUS_UP, FOCUS_DOWN, FOCUS_LEFT, FOCUS_RIGHT, "
-        "FOCUS_FORWARD, FOCUS_BACKWARD}.";
+        throw std::invalid_argument("direction must be one of {FOCUS_UP, FOCUS_DOWN, FOCUS_LEFT, FOCUS_RIGHT, "
+                "FOCUS_FORWARD, FOCUS_BACKWARD}.");
     }
     const int deltaX = dX - sX;
     const int deltaY = dY - sY;
@@ -1857,8 +1901,14 @@ void AbsListView::draw(Canvas& canvas) {
             canvas.rectangle(translateX, translateY + height - mEdgeGlowBottom->getMaxHeight(),
                     width, mEdgeGlowBottom->getMaxHeight());
             canvas.clip();
-            canvas.translate(width, edgeY);
-            canvas.rotate_degrees(180);//, width, 0);
+            // AOSP: translate(-width + translateX, edgeY) then rotate(180)
+            // about the point (width, 0) — decomposed into three primitives
+            // for this canvas API.
+            const int edgeX = - width + translateX;
+            canvas.translate(edgeX, edgeY);
+            canvas.translate(width, 0);
+            canvas.rotate_degrees(180);
+            canvas.translate(-width, 0);
             mEdgeGlowBottom->setSize(width, height);
             if (mEdgeGlowBottom->draw(canvas)) {
                 invalidateEdgeEffects();//BottomGlow();
@@ -2126,7 +2176,20 @@ void AbsListView::setSelectedChildViewEnabled(bool selectedChildViewEnabled){
     mIsChildViewEnabled = selectedChildViewEnabled;
 }
 
+/* AOSP 31+ TYPE_STRETCH overscroll (see ScrollView for the mechanism note). */
+float AbsListView::getOverscrollStretchOffset() {
+    if (!shouldDisplayEdgeEffects()) return 0;
+    if (mEdgeGlowTop->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
+    if (!mEdgeGlowTop->isFinished() && mEdgeGlowTop->getDistance() > 0)
+        return mEdgeGlowTop->dampStretchVector(mEdgeGlowTop->getDistance()) * getHeight();
+    if (!mEdgeGlowBottom->isFinished() && mEdgeGlowBottom->getDistance() > 0)
+        return -mEdgeGlowBottom->dampStretchVector(mEdgeGlowBottom->getDistance()) * getHeight();
+    return 0;
+}
+
 void AbsListView::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) canvas.save(), canvas.translate(0, stretch);
     const bool clipToPadding = (mGroupFlags & CLIP_TO_PADDING_MASK) == CLIP_TO_PADDING_MASK;
     if (clipToPadding) {
         canvas.save();
@@ -2146,6 +2209,10 @@ void AbsListView::dispatchDraw(Canvas& canvas) {
     if (clipToPadding) {
         canvas.restore();
         mGroupFlags |= CLIP_TO_PADDING_MASK;
+    }
+    if (stretch != 0) {
+        canvas.restore();
+        postInvalidateOnAnimation();
     }
 }
 
@@ -2167,9 +2234,8 @@ void AbsListView::onAttachedToWindow() {
     if (mTextFilterEnabled && mPopup  && !mGlobalLayoutListenerAddedFilter) {
         treeObserver->addOnGlobalLayoutListener(mGlobalLayoutListener);
     }
-    if (mAdapter && (mDataSetObserver==nullptr)) {
-        mDataSetObserver = new AdapterDataSetObserver(this);
-        mAdapter->registerDataSetObserver(mDataSetObserver);
+    if (mAdapter && !static_cast<bool>(mDataSetObserver)) {   // registered once per adapter
+        registerAdapterObserver(mAdapter);
 
         // Data may have changed while we were detached. Refresh.
         mDataChanged = true;
@@ -2205,11 +2271,10 @@ void AbsListView::onDetachedFromWindow() {
         mGlobalLayoutListenerAddedFilter = false;
     }
 
-    if (mAdapter && mDataSetObserver) {
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
-        mDataSetObserver = nullptr;
-    }
+    // Contract unregister: the adapter outlives this view; the observer is
+    // AdapterView's value member (this also closes the old dangling entry a
+    // bare object-delete left in a surviving adapter's observable).
+    if (mAdapter) unregisterAdapterObserver();
 
     /*if (mScrollStrictSpan != nullptr) {
         mScrollStrictSpan.finish();
@@ -2237,7 +2302,17 @@ void AbsListView::onDetachedFromWindow() {
 
     if (mTouchModeReset != nullptr) {
         removeCallbacks(mTouchModeReset);
-        mTouchModeReset();
+        // The lambda's first act is `mTouchModeReset = nullptr`. With the
+        // queue's ref already dropped, the member is the LAST owner and that
+        // self-null frees the functor WHILE it is executing — the capture
+        // reads below it then hit freed memory (vg: read inside a freed
+        // _Sp_counted_ptr_inplace<std::function> block; the SetItemChecked
+        // flake). Hold a local ref across the run: the member clear still
+        // happens (inside the lambda), the functor lives until the run
+        // returns. Same self-null from the LOOPER path is safe — the queue
+        // holds its own ref during dispatch.
+        Runnable reset = mTouchModeReset;
+        reset();
     }
     mIsDetaching = false;
 }
@@ -2318,11 +2393,16 @@ void AbsListView::dismissPopup() {
 }
 
 void AbsListView::showPopup() {
+    // android-36 AbsListView.showPopup: createTextFilter(true) BEFORE
+    // positioning — the commented-out call left mPopup null and
+    // positionPopup dereferenced it (SIGSEGV on the filter round).
     if (getWindowVisibility() == View::VISIBLE) {
-        //createTextFilter(true);
-        positionPopup();
-        // Make sure we get focus if we are showing the popup
-        checkFocus();
+        createTextFilter(true);
+        if (mPopup != nullptr) {
+            positionPopup();
+            // Make sure we get focus if we are showing the popup
+            checkFocus();
+        }
     }
 }
 
@@ -2332,6 +2412,7 @@ void AbsListView::positionPopup() {
     getLocationOnScreen(xy);
     // TODO: The 20 below should come from the theme
     // TODO: And the gravity should be defined in the theme as well
+    if (mPopup == nullptr) return;   // createTextFilter declined (no stage)
     int bottomGap = screenHeight - xy[1] - getHeight() + (int) (mDensityScale * 20);
     if (!mPopup->isShowing()) {
         mPopup->showAtLocation(this, Gravity::BOTTOM|Gravity::CENTER_HORIZONTAL,xy[0], bottomGap);
@@ -2397,7 +2478,7 @@ bool AbsListView::performItemClick(View& view, int position, long id) {
                     mCheckedIdStates->put(mAdapter->getItemId(position), position);
                 }
                 mCheckedItemCount = 1;
-            } else if ((mCheckStates!=nullptr) || !mCheckStates->valueAt(0)) {
+            } else if (mCheckStates->size() == 0 || !mCheckStates->valueAt(0)) {
                 mCheckedItemCount = 0;
             }
             checkedStateChanged = true;
@@ -2501,8 +2582,14 @@ bool AbsListView::onKeyUp(int keyCode, KeyEvent& event) {
                 && mAdapter && (mSelectedPosition < mAdapter->getCount()) ) {
             View* view = getChildAt(mSelectedPosition - mFirstPosition);
             if (view) {
+                // AOSP relies on GC between these two lines: performItemClick's side
+                // effects (a Spinner's click closes its dropdown; the rows die with it)
+                // can free `view` before the unpress. The alive flag is the port's
+                // substitute — materialize it BEFORE the call, check after (~View flips it).
+                auto alive = view->getAliveFlag();
                 performItemClick(*view, mSelectedPosition, mSelectedRowId);
-                view->setPressed(false);
+                auto flag = alive.lock();
+                if (flag && *flag) view->setPressed(false);
             }
             setPressed(false);
             return true;
@@ -2527,7 +2614,7 @@ int AbsListView::pointToPosition(int x, int y) {
     for (int i = count - 1; i >= 0; i--) {
         View* child = getChildAt(i);
         if (child->getVisibility() == View::VISIBLE) {
-            child->getHitRect(frame);
+            child->getHitRect(&frame);
             if (frame.contains(x, y)) {
                 return mFirstPosition + i;
             }
@@ -2791,13 +2878,13 @@ bool AbsListView::onTouchEvent(MotionEvent& ev) {
     }
     }
 
-    vtev->recycle();
     if (mVelocityTracker)
-        mVelocityTracker->addMovement(*vtev);
+        mVelocityTracker->addMovement(*vtev);   // AOSP: sample BEFORE recycle returns the event to the pool
+    vtev->recycle();
     return true;
 }
 
-void AbsListView::addTouchables(std::vector<View*>& views) {
+void AbsListView::addTouchables(std::vector<View*>& views) const {
     const int count = getChildCount();
     const int firstPosition = mFirstPosition;
     if (mAdapter == nullptr) {
@@ -3050,7 +3137,7 @@ void AbsListView::scrollIfNeeded(int x, int y, MotionEvent* vtev) {
                         }
                         invalidateTopGlow();
                     } else if (rawDeltaY < 0) {
-                        mEdgeGlowBottom->onPullDistance(deltaDistance,1.f - displacement);
+                        mEdgeGlowBottom->onPullDistance(-deltaDistance,1.f - displacement);
                         if (!mEdgeGlowTop->isFinished()) {
                             mEdgeGlowTop->onRelease();
                         }
@@ -3195,8 +3282,8 @@ void AbsListView::onTouchDown(MotionEvent& ev) {
                 mTouchMode = TOUCH_MODE_DOWN;
 
                 // FIXME Debounce
-                mPendingCheckForTap->x= x;
-                mPendingCheckForTap->y= y;
+                mPendingCheckForTap->x= ev.getX();   // AOSP keeps the float
+                mPendingCheckForTap->y= ev.getY();
                 mPendingCheckForTap->postDelayed(ViewConfiguration::getTapTimeout());
             }
         }
@@ -3323,7 +3410,12 @@ void AbsListView::onTouchUp(MotionEvent&ev) {
 
             const float x = ev.getX();
             const float y = ev.getY();
-            const bool inList = x > mListPadding.left && x < getWidth() - mListPadding.width;
+            /* AOSP: x < getWidth() - mListPadding.right. This class stores the
+             * RIGHT padding in the Rect::width slot (onMeasure writes it field
+             * by field), so the accessor is the honest read — the raw field
+             * name reads like a width and has been mistaken for one. */
+            const bool inList = x > getListPaddingLeft()
+                    && x < getWidth() - getListPaddingRight();
             if (inList && !child->hasExplicitFocusable()) {
                 mPerformClick->mClickMotionPosition = mMotionPosition;
                 mPerformClick->rememberWindowAttachCount();
@@ -3350,11 +3442,37 @@ void AbsListView::onTouchUp(MotionEvent&ev) {
                         if (mTouchModeReset != nullptr) {
                             removeCallbacks(mTouchModeReset);
                         }
-                        mTouchModeReset =[this,child]() {
+                        // AOSP captures the child strongly and the GC keeps it
+                        // alive across the 64ms window (and the detach-time
+                        // run). A raw View* can dangle: resetList() DELETES
+                        // the old children on a data change, and the posted
+                        // runnable firing afterwards touched the freed view
+                        // (setPressed on a corpse; SetItemChecked flake).
+                        // Capture the position only and re-resolve at run
+                        // time — the same pattern PerformClick below already
+                        // uses ("re-resolves the row by position").
+                        const int motionPosition = mMotionPosition;
+                        mTouchModeReset =[this,motionPosition]() {
                             mTouchModeReset = nullptr;
                             mTouchMode = TOUCH_MODE_REST;
-                            child->setPressed(false);
+                            View* child = getChildAt(motionPosition - mFirstPosition);
+                            if (child != nullptr) {
+                                child->setPressed(false);
+                            }
                             setPressed(false);
+                            if (mDataChanged) {
+                                /* AOSP's vsync-aligned traversal always runs
+                                 * before this 64ms post, so a pending data
+                                 * change is already laid out and mDataChanged
+                                 * is false here. CDROID has no real VSYNC —
+                                 * the Choreographer traversal can still sit
+                                 * behind this runnable in the queue — so
+                                 * settle the pending change first (the UP
+                                 * branch above runs the same layoutChildren).
+                                 * PerformClick re-resolves the row by position,
+                                 * so a recycled child is safe. */
+                                layoutChildren();
+                            }
                             if (!mDataChanged && !mIsDetaching && isAttachedToWindow()) {
                                 mPerformClick->run();
                             }
@@ -3379,7 +3497,11 @@ void AbsListView::onTouchUp(MotionEvent&ev) {
             const int firstChildTop = getChildAt(0)->getTop();
             const int lastChildBottom = getChildAt(childCount - 1)->getBottom();
             const int contentTop = mListPadding.top;
-            const int contentBottom = getHeight() - mListPadding.width;
+            /* AOSP: getHeight() - mListPadding.bottom. This class keeps the
+             * BOTTOM padding in the Rect::height slot (onMeasure writes it
+             * field by field), so `height` is the bottom term; the width slot
+             * is the RIGHT padding and was a wrong read here. */
+            const int contentBottom = getHeight() - mListPadding.height;
             if ((mFirstPosition == 0) && (firstChildTop >= contentTop) &&
                     (mFirstPosition + childCount < mItemCount) &&
                     (lastChildBottom <= getHeight() - contentBottom) ) {
@@ -4085,7 +4207,10 @@ void AbsListView::PositionScroller::doScroll() {
         const int lastViewHeight = lastView->getHeight();
         const int lastViewTop = lastView->getTop();
         const int lastViewPixelsShowing = listHeight - lastViewTop;
-        const int extraScroll = (lastPos < childCount - 1) ?
+        // AOSP android-36: the comparison is against mItemCount (the TOTAL
+        // item count), not childCount — a full last screen still scrolls on
+        // while more items remain below.
+        const int extraScroll = (lastPos < mLV->mItemCount - 1) ?
                     std::max(mLV->mListPadding.height, mExtraScroll) : mLV->mListPadding.height;
 
         const int scrollBy = lastViewHeight - lastViewPixelsShowing + extraScroll;
@@ -4745,5 +4870,149 @@ bool AbsListView::ListItemAccessibilityDelegate::performAccessibilityAction(View
     }
     return false;
 }
-}//namespace
 
+// ---- AbsListView.SavedState (AOSP AbsListView.java:1797-1887) -------------
+
+AbsListView::SavedState::SavedState(Parcel& in)
+    : View::BaseSavedState(in) {
+    selectedId = in.readLong();
+    firstId = in.readLong();
+    viewTop = in.readInt();
+    position = in.readInt();
+    height = in.readInt();
+    filter = in.readString();
+    inActionMode = in.readByte() != 0;
+    checkedItemCount = in.readInt();
+    checkState = in.readSparseBooleanArray();
+    const int N = in.readInt();
+    if (N > 0) {
+        checkIdState = new LongSparseArray<int>();
+        for (int i = 0; i < N; i++) {
+            const int64_t key = in.readLong();
+            const int value = in.readInt();
+            checkIdState->put(key, value);
+        }
+    }
+}
+
+AbsListView::SavedState::~SavedState() {
+    delete checkState;
+    delete checkIdState;
+}
+
+void AbsListView::SavedState::writeToParcel(Parcel& out, int flags) {
+    View::BaseSavedState::writeToParcel(out, flags);
+    out.writeLong(selectedId);
+    out.writeLong(firstId);
+    out.writeInt(viewTop);
+    out.writeInt(position);
+    out.writeInt(height);
+    out.writeString(filter);
+    out.writeByte(inActionMode ? 1 : 0);
+    out.writeInt(checkedItemCount);
+    out.writeSparseBooleanArray(checkState);   // AOSP passes the nullable field
+    const int N = checkIdState ? (int)checkIdState->size() : 0;
+    out.writeInt(N);
+    for (int i = 0; i < N; i++) {
+        out.writeLong(checkIdState->keyAt(i));
+        out.writeInt(checkIdState->valueAt(i));
+    }
+}
+
+// AOSP AbsListView.onSaveInstanceState (:1889+).
+Parcelable* AbsListView::onSaveInstanceState() {
+    dismissPopup();
+
+    Parcelable* superState = AdapterView::onSaveInstanceState();
+
+    SavedState* ss = new SavedState(superState);
+    ss->setParcelName("android.widget.AbsListView$SavedState");
+
+    const bool haveChildren = getChildCount() > 0 && mItemCount > 0;
+    const int64_t selId = getSelectedItemId();
+    ss->selectedId = selId;
+    ss->height = getHeight();
+
+    if (selId >= 0) {
+        // Remember the selection.
+        ss->position = getSelectedItemPosition();
+        View* v = getChildAt(ss->position - mFirstPosition);
+        ss->viewTop = v ? v->getTop() : 0;
+        ss->firstId = -1;
+    } else if (haveChildren && mFirstPosition > 0) {
+        // Remember the first child.
+        ss->firstId = mAdapter->getItemId(mFirstPosition);
+        View* v = getChildAt(0);
+        ss->viewTop = v ? v->getTop() : 0;
+        int firstPos = mFirstPosition;
+        if (firstPos >= mItemCount) firstPos = mItemCount - 1;
+        ss->position = firstPos;
+    } else {
+        ss->viewTop = 0;
+        ss->firstId = AdapterView::INVALID_POSITION;
+        ss->position = 0;
+    }
+    if (mFiltered && mTextFilter != nullptr) {
+        ss->filter = ((EditText*)mTextFilter)->getText().toUTF8();
+    }
+    ss->inActionMode = mChoiceMode == CHOICE_MODE_MULTIPLE_MODAL && mChoiceActionMode != nullptr;
+    if (mCheckStates != nullptr) {
+        ss->checkState = new SparseBooleanArray(*mCheckStates);
+    }
+    if (mCheckedIdStates != nullptr) {
+        auto* idState = new LongSparseArray<int>();
+        for (size_t i = 0; i < mCheckedIdStates->size(); i++) {
+            idState->put(mCheckedIdStates->keyAt(i), mCheckedIdStates->valueAt(i));
+        }
+        ss->checkIdState = idState;
+    }
+    ss->checkedItemCount = mCheckedItemCount;
+    return ss;
+}
+
+// AOSP AbsListView.onRestoreInstanceState (:1937+).
+void AbsListView::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP throws; be lenient)
+        AdapterView::onRestoreInstanceState(state);
+        return;
+    }
+    View::BaseSavedState* superState = dynamic_cast<View::BaseSavedState*>(ss->getSuperState());
+    if (superState != nullptr) View::onRestoreInstanceState(*superState);
+    mDataChanged = true;
+    mSyncHeight = ss->height;
+    if (ss->selectedId >= 0) {
+        mNeedSync = true;
+        mSyncRowId = ss->selectedId;
+        mSyncPosition = ss->position;
+        mSpecificTop = ss->viewTop;
+        mSyncMode = SYNC_SELECTED_POSITION;
+    } else if (ss->firstId >= 0) {
+        setSelectedPositionInt(AdapterView::INVALID_POSITION);
+        setNextSelectedPositionInt(AdapterView::INVALID_POSITION);
+        mSelectorPosition = AdapterView::INVALID_POSITION;
+        mNeedSync = true;
+        mSyncRowId = ss->firstId;
+        mSyncPosition = ss->position;
+        mSpecificTop = ss->viewTop;
+        mSyncMode = SYNC_FIRST_POSITION;
+    }
+    setFilterText(ss->filter);
+
+    if (ss->checkState != nullptr) {
+        delete mCheckStates;
+        mCheckStates = new SparseBooleanArray(*ss->checkState);
+    }
+    if (ss->checkIdState != nullptr) {
+        delete mCheckedIdStates;
+        mCheckedIdStates = new LongSparseArray<int>(*ss->checkIdState);
+    }
+    mCheckedItemCount = ss->checkedItemCount;
+
+    requestLayout();   // AOSP AbsListView.java:1984 — the next layout applies the sync
+}
+
+// AOSP AbsListView.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(AbsListView::SavedState, AbsListViewSavedState,
+        "android.widget.AbsListView$SavedState")
+}//namespace

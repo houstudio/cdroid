@@ -15,20 +15,34 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/bitmapdrawable.h>
-#include <image-decoders/imagedecoder.h>
+#include <core/memorytag.h>   // BitmapState pixel accounting (memlimiter P0)
+#include <codecs/imagedecoder.h>
 #include <content/typedarray.h>
 #include <core/context.h>
 #include <content/typedvalue.h>
 #include <content/asset.h>
 #include <text/textutils.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <fstream>
 #include <app.h>
 #include <cdlog.h>
 
 using namespace Cairo;
+
+// memlimiter P0: the bitmap-pixels tag. Allocations charge by surface pointer
+// (RefPtr-shared pixels charge once per pixel allocation; state copies take
+// references — MemoryTagBySurface's contract).
+static cdroid::MemoryTag* bitmapPixelsTag() {
+    static cdroid::MemoryTag* tag = cdroid::MemoryTagRegistry::findOrCreate("drawable.bitmap");
+    return tag;
+}
+static uint64_t surfaceBytes(const cdroid::RefPtr<Cairo::ImageSurface>& bmp) {
+    return (bmp && bmp->get_data()) ? (uint64_t)bmp->get_stride() * bmp->get_height() : 0;
+}
 namespace cdroid{
 using namespace cdroid::internal;
 
@@ -53,6 +67,8 @@ BitmapDrawable::BitmapState::BitmapState(){
 BitmapDrawable::BitmapState::BitmapState(RefPtr<ImageSurface>bitmap)
     :BitmapState(){
     mBitmap = bitmap;
+    MemoryTagBySurface::charge(bitmapPixelsTag(), mBitmap ? mBitmap->cobj() : nullptr,
+            surfaceBytes(mBitmap));
     /* Untagged surfaces (runtime-baked, or decoders that don't stamp —
      * JPEG/GIF) resolve in getTransparency via a one-time pixel scan, so
      * an opaque JPEG keeps the OPAQUE fast path while a baked ring is
@@ -91,6 +107,7 @@ BitmapDrawable::BitmapState::BitmapState(const BitmapState&bitmapState){
 }
 
 BitmapDrawable::BitmapState::~BitmapState(){
+    MemoryTagBySurface::release(bitmapPixelsTag(), mBitmap ? mBitmap->cobj() : nullptr);
     mBitmap = nullptr;
     LOGV("%p %s",this,mResource.c_str());
 }
@@ -101,6 +118,13 @@ BitmapDrawable* BitmapDrawable::BitmapState::newDrawable(){
 
 Drawable* BitmapDrawable::BitmapState::newDrawable(Resources* res){
     return new BitmapDrawable(shared_from_this(), res);
+}
+
+uint64_t BitmapDrawable::BitmapState::estimateMemoryBytes()const{
+    if (mBitmap && mBitmap->get_data()) {
+        return (uint64_t)mBitmap->get_stride() * mBitmap->get_height();
+    }
+    return (uint64_t)sizeof(BitmapState);
 }
 
 int BitmapDrawable::BitmapState::getChangingConfigurations()const{
@@ -162,6 +186,8 @@ RefPtr<ImageSurface> BitmapDrawable::getBitmap()const{
 
 void BitmapDrawable::setBitmap(RefPtr<ImageSurface>bmp){
     mBitmapState->mBitmap = bmp;
+    MemoryTagBySurface::charge(bitmapPixelsTag(), bmp ? bmp->cobj() : nullptr,
+            surfaceBytes(bmp));
     mBitmapState->mTransparency = ImageDecoder::getTransparency(bmp);
     // Density rides the Bitmap in AOSP, so a bitmap swap brings its own; the
     // ImageSurface stand-in carries none — never keep the previous bitmap's
@@ -537,13 +563,24 @@ void BitmapDrawable::draw(Canvas&canvas){
                         (double)source->get_height() / std::max(1, mBitmapHeight));
         pat->set_matrix(patMatrix);
         if(mBitmapState->mTileModeX!=TileMode::DISABLED){
-            RefPtr<Surface> subs = ImageSurface::create(Surface::Format::ARGB32,mBounds.width,mBitmapHeight);
-            RefPtr<Cairo::Context> subcanvas = Cairo::Context::create(subs);
-            subcanvas->rectangle(0,0,mBounds.width,mBitmapHeight);
-            setPatternByTileMode(pat,mBitmapState->mTileModeX);
-            subcanvas->set_source(pat);
-            subcanvas->fill();
-
+            /* Memoized strip: rebuild only when bitmap/tile-modes/dims change
+             * (was a full strip surface + context per draw). */
+            BitmapState::TileStripMemo& memo = mBitmapState->mTileStripMemo;
+            if (!memo.strip || memo.from != source.get()
+                    || memo.keyW != mBounds.width || memo.keyH != mBitmapHeight
+                    || memo.modeX != mBitmapState->mTileModeX
+                    || memo.modeY != mBitmapState->mTileModeY) {
+                memo.strip = ImageSurface::create(Surface::Format::ARGB32,mBounds.width,mBitmapHeight);
+                RefPtr<Cairo::Context> subcanvas = Cairo::Context::create(memo.strip);
+                subcanvas->rectangle(0,0,mBounds.width,mBitmapHeight);
+                setPatternByTileMode(pat,mBitmapState->mTileModeX);
+                subcanvas->set_source(pat);
+                subcanvas->fill();
+                memo.from = source.get();
+                memo.keyW = mBounds.width; memo.keyH = mBitmapHeight;
+                memo.modeX = mBitmapState->mTileModeX; memo.modeY = mBitmapState->mTileModeY;
+            }
+            RefPtr<ImageSurface>& subs = memo.strip;
             RefPtr<SurfacePattern>pats= SurfacePattern::create(subs);
             canvas.set_source(pats);
             if( (mBounds.height>mBitmapHeight) && (mBitmapState->mTileModeY==TileMode::DISABLED) )
@@ -552,14 +589,22 @@ void BitmapDrawable::draw(Canvas&canvas){
             canvas.rectangle(mBounds.left,mBounds.top,mBounds.width,mBounds.height);
             canvas.fill();
         }else{
-            RefPtr<Surface> subs = ImageSurface::create(Surface::Format::ARGB32,mBitmapWidth,mBounds.height);
-            RefPtr<Cairo::Context> subcanvas = Cairo::Context::create(subs);
-           
-            subcanvas->rectangle(0,0,mBitmapWidth,mBounds.height);
-            setPatternByTileMode(pat,mBitmapState->mTileModeY);
-            subcanvas->set_source(pat);
-            subcanvas->fill();
-
+            BitmapState::TileStripMemo& memo = mBitmapState->mTileStripMemo;
+            if (!memo.strip || memo.from != source.get()
+                    || memo.keyW != mBitmapWidth || memo.keyH != mBounds.height
+                    || memo.modeX != mBitmapState->mTileModeX
+                    || memo.modeY != mBitmapState->mTileModeY) {
+                memo.strip = ImageSurface::create(Surface::Format::ARGB32,mBitmapWidth,mBounds.height);
+                RefPtr<Cairo::Context> subcanvas = Cairo::Context::create(memo.strip);
+                subcanvas->rectangle(0,0,mBitmapWidth,mBounds.height);
+                setPatternByTileMode(pat,mBitmapState->mTileModeY);
+                subcanvas->set_source(pat);
+                subcanvas->fill();
+                memo.from = source.get();
+                memo.keyW = mBitmapWidth; memo.keyH = mBounds.height;
+                memo.modeX = mBitmapState->mTileModeX; memo.modeY = mBitmapState->mTileModeY;
+            }
+            RefPtr<ImageSurface>& subs = memo.strip;
             RefPtr<SurfacePattern>pats = SurfacePattern::create(subs); 
             canvas.set_source(pats);
             if( (mBounds.width>mBitmapWidth) && (mBitmapState->mTileModeX==TileMode::DISABLED))
@@ -641,10 +686,14 @@ void BitmapDrawable::draw(Canvas&canvas){
         if(getOpacity()==PixelFormat::OPAQUE && !tintFilter){
             canvas.set_operator(Cairo::Context::Operator::SOURCE);
         }
-        Cairo::RefPtr<SurfacePattern>spat = canvas.get_source_for_surface();
-        if(spat){
-            spat->set_filter(filterMode);
-            spat->set_dither(ditherMode);
+        // Inline what get_source_for_surface()+set_filter/set_dither wrap: the
+        // cairomm helper cost a wrapper + control-block malloc per draw.
+        cairo_pattern_t* src = cairo_get_source(canvas.cobj());
+        if (cairo_pattern_get_type(src) == CAIRO_PATTERN_TYPE_SURFACE) {
+            cairo_pattern_set_filter(src, (cairo_filter_t)filterMode);
+#if (CAIRO_VERSION_MINOR>=18)
+            cairo_pattern_set_dither(src, (cairo_dither_t)ditherMode);
+#endif
         }
         canvas.paint_with_alpha(alpha);
     }
@@ -789,5 +838,10 @@ void BitmapDrawable::inflate(Resources&r,XmlPullParser&parser,const AttributeSet
     mTintFilter = updateTintFilter(mTintFilter, mBitmapState->mTint, mBitmapState->mTintMode);
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(BitmapDrawable, "bitmap")
+
 }
+
 

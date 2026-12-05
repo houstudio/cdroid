@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_DATA_STORE_H__
 #define __CDROID_PREFERENCE_DATA_STORE_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <set>
@@ -31,7 +32,7 @@ namespace cdroid {
  * By default, all "put" methods throw std::logic_error (the C++ counterpart
  * of AOSP's UnsupportedOperationException).
  */
-class PreferenceDataStore {
+class CDROID_PUBLIC_API PreferenceDataStore {
 public:
     virtual ~PreferenceDataStore() = default;
 

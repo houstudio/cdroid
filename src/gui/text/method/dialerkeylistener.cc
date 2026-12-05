@@ -72,4 +72,7 @@ int DialerKeyListener::lookup(const KeyEvent& event, Spannable& content) {
     return number;
 }
 
+REGISTER_KEYLISTENER(DialerKeyListener, "android.text.method.DialerKeyListener")
+
 } // namespace cdroid
+

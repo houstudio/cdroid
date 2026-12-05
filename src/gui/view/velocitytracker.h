@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VELOCITY_TRACKER_H__
 #define __VELOCITY_TRACKER_H__
+#include <core/cdroidefs.h>
 #include <unordered_map>
 #include <array>
 #include <memory>
@@ -30,7 +31,7 @@ class VelocityTrackerImpl;
 
 ////////////VelocityTracker.java///////////////////////////
 //frameworks/base/core/jni/android_view_VelocityTracker.cpp
-class VelocityTracker{
+class CDROID_PUBLIC_API VelocityTracker{
 public:
     /**
      * Use the default Velocity Tracker Strategy. Different axes may use different default
@@ -136,7 +137,7 @@ public:
     float getAxisVelocity(int axis,int pointerId);
 };
 
-struct VelocityTracker::Estimator {
+struct CDROID_PUBLIC_API VelocityTracker::Estimator {
     static constexpr size_t MAX_DEGREE = 4;
     // Estimator time base.
     nsecs_t time;
@@ -153,7 +154,7 @@ struct VelocityTracker::Estimator {
 };
 
 /*Contains all available velocity data from a VelocityTracker.*/
-struct VelocityTracker::ComputedVelocity {
+struct CDROID_PUBLIC_API VelocityTracker::ComputedVelocity {
     bool getVelocity(int32_t axis, int32_t id,float&outVelocity) const;
     inline void addVelocity(int32_t axis, int32_t id, float velocity) {
         mVelocities[axis][id] = velocity;
@@ -162,7 +163,7 @@ private:
     std::unordered_map<int32_t /*axis*/, std::unordered_map<int32_t /*pointerId*/, float /*velocity*/>> mVelocities;
 };
 
-class VelocityTracker::VelocityTrackerState {
+class CDROID_PUBLIC_API VelocityTracker::VelocityTrackerState {
 public:
     explicit VelocityTrackerState(int strategy);
     ~VelocityTrackerState();
@@ -180,7 +181,7 @@ private:
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
 
-class VelocityTrackerStrategy {
+class CDROID_PUBLIC_API VelocityTrackerStrategy {
 protected:
     VelocityTrackerStrategy() { }
 public:
@@ -190,7 +191,7 @@ public:
     virtual bool getEstimator(int32_t pointerId, VelocityTracker::Estimator* outEstimator) const = 0;
 };
 
-class LeastSquaresVelocityTrackerStrategy : public VelocityTrackerStrategy {
+class CDROID_PUBLIC_API LeastSquaresVelocityTrackerStrategy : public VelocityTrackerStrategy {
 public:
     enum Weighting {
         // No weights applied.  All data points are equally reliable.
@@ -229,7 +230,7 @@ private:
     std::unordered_map<int32_t/*pointerId*/,std::array<Movement,HISTORY_SIZE>>mMovements;
 };
 
-class IntegratingVelocityTrackerStrategy : public VelocityTrackerStrategy {
+class CDROID_PUBLIC_API IntegratingVelocityTrackerStrategy : public VelocityTrackerStrategy {
 public:
     // Degree must be 1 or 2.
     IntegratingVelocityTrackerStrategy(uint32_t degree);
@@ -259,7 +260,7 @@ private:
 /*
  * Velocity tracker strategy used prior to ICS.
  */
-class LegacyVelocityTrackerStrategy : public VelocityTrackerStrategy {
+class CDROID_PUBLIC_API LegacyVelocityTrackerStrategy : public VelocityTrackerStrategy {
 public:
     LegacyVelocityTrackerStrategy();
     ~LegacyVelocityTrackerStrategy() override;
@@ -286,7 +287,7 @@ private:
     std::unordered_map<int32_t /*pointerId*/, std::array<Movement, HISTORY_SIZE>> mMovements;
 };
 
-class ImpulseVelocityTrackerStrategy : public VelocityTrackerStrategy {
+class CDROID_PUBLIC_API ImpulseVelocityTrackerStrategy : public VelocityTrackerStrategy {
 public:
     ImpulseVelocityTrackerStrategy(bool deltaValues);
     virtual ~ImpulseVelocityTrackerStrategy();

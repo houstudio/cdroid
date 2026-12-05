@@ -78,6 +78,12 @@ SET(WIDGETEX_SOURCES
     widgetEx/recyclerview/gapworker.cc
     #widgetEx/recyclerview/carousellayoutmanager.cc
     widgetEx/recyclerview/adapterhelper.cc
+    widgetEx/recyclerview/diffutil.cc
+    widgetEx/recyclerview/listupdatecallback.cc
+    widgetEx/recyclerview/viewtypestorage.cc
+    widgetEx/recyclerview/nestedadapterwrapper.cc
+    widgetEx/recyclerview/concatadaptercontroller.cc
+    widgetEx/recyclerview/concatadapter.cc
     widgetEx/viewgrouputils.cc
     widgetEx/tablayout/tablayout.cc
 )

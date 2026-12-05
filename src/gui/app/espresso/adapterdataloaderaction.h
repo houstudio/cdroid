@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ADAPTERDATALOADERACTION_H
 #define CDROID_ESPRESSO_ADAPTERDATALOADERACTION_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.AdapterDataLoaderAction —
@@ -18,7 +19,7 @@ class View;
 
 namespace espresso {
 
-class AdapterDataLoaderAction : public ViewAction {
+class CDROID_PUBLIC_API AdapterDataLoaderAction : public ViewAction {
 public:
     /**
      * AOSP's @Nullable Integer atPosition maps to a (value, has) pair —

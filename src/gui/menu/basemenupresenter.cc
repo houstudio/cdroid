@@ -93,7 +93,14 @@ void BaseMenuPresenter::addItemView(View* itemView, int childIndex) {
 }
 
 bool BaseMenuPresenter::filterLeftoverView(ViewGroup* parent, int childIndex) {
+    // AOSP drops the leftover view here and GC reclaims it. CDROID has no GC,
+    // and a swept leftover has no other owner: subclasses that recycle or
+    // protect their special button (ActionMenuPresenter/IconMenuPresenter)
+    // early-return false BEFORE delegating here, so the sweep's removal is
+    // the ownership point — free it.
+    View* leftover = parent->getChildAt(childIndex);
     parent->removeViewAt(childIndex);
+    delete leftover;
     return true;
 }
 

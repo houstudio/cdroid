@@ -26,12 +26,13 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_POSITION_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_POSITION_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/motion/motionkey.h>
 
 namespace cdroid {
 
-class MotionKeyPosition : public MotionKey {
+class CDROID_PUBLIC_API MotionKeyPosition : public MotionKey {
   public:
     static constexpr int KEY_TYPE = 2;
     static constexpr int TYPE_CARTESIAN = 0;

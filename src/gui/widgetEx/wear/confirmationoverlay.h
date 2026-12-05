@@ -1,5 +1,6 @@
 #ifndef __CONFIRMATION_OVERLAY_H__
 #define __CONFIRMATION_OVERLAY_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 /**
  * Displays a full-screen confirmation animation with optional text and then hides it.
@@ -37,7 +38,7 @@
  * </pre>
  */
 namespace cdroid{
-class ConfirmationOverlay {
+class CDROID_PUBLIC_API ConfirmationOverlay {
 public:
     /**
      * Interface for listeners to be notified when the {@link ConfirmationOverlay} animation has

@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __MENU_ITEM_HOVER_LISTENER_H__
 #define __MENU_ITEM_HOVER_LISTENER_H__
+#include <core/cdroidefs.h>
 #include <functional>
 namespace cdroid{
 class MenuBuilder;
 class MenuItem;
-struct MenuItemHoverListener {
+struct CDROID_PUBLIC_API MenuItemHoverListener {
     /**
      * Called when hover exits a menu item.
      * <p>

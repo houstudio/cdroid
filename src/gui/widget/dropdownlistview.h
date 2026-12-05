@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __DROPDOWN_LISTVIEW_H__
 #define __DROPDOWN_LISTVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/listview.h>
 #include <widget/autoscrollhelper.h>
 namespace cdroid{
 
-class DropDownListView:public ListView{
+class CDROID_PUBLIC_API DropDownListView:public ListView{
 private:
     bool mListSelectionHidden;
     bool mHijackFocus;

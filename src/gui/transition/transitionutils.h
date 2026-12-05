@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITIONUTILS_H__
 #define __CDROID_TRANSITION_TRANSITIONUTILS_H__
+#include <core/cdroidefs.h>
 
 #include <animation/animator.h>
 #include <cairomm/surface.h>
@@ -37,7 +38,7 @@ class ViewGroup;
  * methods (Bitmap/drawable/View copying, color utils, etc.) are deferred to the
  * ChangeBounds/Crossfade batch.
  */
-class TransitionUtils {
+class CDROID_PUBLIC_API TransitionUtils {
   public:
     /** Combine two animators into an AnimatorSet that plays them together (null-safe). */
     static Animator* mergeAnimators(Animator* animator1, Animator* animator2);

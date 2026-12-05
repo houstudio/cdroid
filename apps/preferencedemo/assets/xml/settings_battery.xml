@@ -2,46 +2,46 @@
 <!-- Port of AOSP 12 Settings res/xml/power_usage_summary.xml fragments. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="battery_screen"
-    android:title="Battery">
+    android:title="@string/power_usage_summary_title">
 
     <Preference
         android:key="battery_level"
-        android:title="Battery level"
-        android:summary="86% &#8212; about 14 hr left"
+        android:title="@string/battery_level_title"
+        android:summary="@string/prefdemo_86_8212_about_14_hr_left"
         android:selectable="false" />
 
-    <PreferenceCategory android:title="Power management">
+    <PreferenceCategory android:title="@string/prefdemo_power_management">
 
         <SwitchPreference
             android:key="battery_saver"
-            android:title="Battery Saver"
+            android:title="@string/battery_saver"
             android:summaryOff="Off"
             android:defaultValue="false" />
 
         <Preference
             android:key="battery_saver_pct"
-            android:title="Set a schedule"
+            android:title="@string/battery_saver_schedule_settings_title"
             android:dependency="battery_saver" />
 
         <SwitchPreference
             android:key="adaptive_battery"
-            android:title="Adaptive Battery"
-            android:summary="Limit battery for apps you don't use often"
+            android:title="@string/prefdemo_adaptive_battery"
+            android:summary="@string/prefdemo_limit_battery_for_apps_you_don_t_use_oft"
             android:defaultValue="true" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Battery share">
+    <PreferenceCategory android:title="@string/prefdemo_battery_share">
 
         <SwitchPreference
             android:key="battery_share"
-            android:title="Reverse wireless charging"
+            android:title="@string/prefdemo_reverse_wireless_charging"
             android:summaryOff="Off"
             android:defaultValue="false" />
 
         <Preference
             android:key="battery_share_pct"
-            android:title="Battery share limit"
+            android:title="@string/prefdemo_battery_share_limit"
             android:dependency="battery_share" />
 
     </PreferenceCategory>

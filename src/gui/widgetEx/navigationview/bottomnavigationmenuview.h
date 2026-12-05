@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __BOTTOM_NAVIGATION_MENU_VIEW_H__
 #define __BOTTOM_NAVIGATION_MENU_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.bottomnavigation.BottomNavigationMenuView
 // - the concrete menu view for BottomNavigationView: the classic equal-width
 // measure pass and, with ITEM_ICON_GRAVITY_TOP + shifting + horizontal
@@ -25,7 +26,7 @@
 
 namespace cdroid{
 
-class BottomNavigationMenuView : public NavigationBarMenuView {
+class CDROID_PUBLIC_API BottomNavigationMenuView : public NavigationBarMenuView {
 private:
     int mInactiveItemMaxWidth;
     int mInactiveItemMinWidth;

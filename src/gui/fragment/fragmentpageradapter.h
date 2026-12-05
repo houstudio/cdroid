@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENT_PAGER_ADAPTER_H__
 #define __FRAGMENT_PAGER_ADAPTER_H__
+#include <core/cdroidefs.h>
 
 #include <widget/adapter.h>
 #include <fragment/fragment.h>
@@ -42,7 +43,7 @@ namespace cdroid{
  *
  * @deprecated Use {@link viewpager2.widget.ViewPager2} instead.
  */
-class FragmentPagerAdapter:public PagerAdapter{
+class CDROID_PUBLIC_API FragmentPagerAdapter:public PagerAdapter{
 public:
     /** @deprecated Use {@link #BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT} instead. */
     static constexpr int BEHAVIOR_SET_USER_VISIBLE_HINT = 0;

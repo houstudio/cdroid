@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __BOTTOM_NAVIGATION_ITEM_VIEW_H__
 #define __BOTTOM_NAVIGATION_ITEM_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.bottomnavigation.BottomNavigationItemView
 // - the concrete item for BottomNavigationMenuView. Material selects the item
 // layout and default margin resources; CDROID builds the item in code, so only
@@ -25,7 +26,7 @@
 
 namespace cdroid{
 
-class BottomNavigationItemView : public NavigationBarItemView {
+class CDROID_PUBLIC_API BottomNavigationItemView : public NavigationBarItemView {
 public:
     BottomNavigationItemView(Context* context, const AttributeSet* attrs = nullptr);
 };

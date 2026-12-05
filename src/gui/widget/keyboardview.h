@@ -1,5 +1,6 @@
 #ifndef __KEYBOARD_VIEW_H__
 #define __KEYBOARD_VIEW_H__
+#include <core/cdroidefs.h>
 
 #include <widget/edittext.h>
 #include <vector>
@@ -13,7 +14,7 @@ namespace cdroid{
 
 class PopupWindow;
 
-class KeyboardView:public View{
+class CDROID_PUBLIC_API KeyboardView:public View{
 public:
     class  OnKeyboardActionListener {
     public:
@@ -41,6 +42,16 @@ public:
         /* Sends a sequence of characters to the listener.
          * @param text the sequence of characters to be displayed. */
         std::function<void(std::string&text)>onText;
+
+        /* Container-level long-press interception: consulted BEFORE the
+         * popupCharacters mini-keyboard path, so a host (the IME opening the
+         * input-method picker from the globe/space keys) can consume a long
+         * press even when the key declares no popup of its own. AOSP hosts
+         * do this by overriding the protected onLongPress in a subclass;
+         * CDROID's IMEWindow owns the KeyboardView, so the seam is a
+         * listener instead. Return true when consumed (the key is then
+         * aborted, like a popup long-press). */
+        std::function<bool(int primaryCode)>onKeyLongPress;
 
         /* Called when the user quickly moves the finger from right to left. */
         std::function<void()>swipeLeft;
@@ -120,8 +131,20 @@ private:
     PopupWindow* mPopupKeyboard = nullptr;
     View* mMiniKeyboardContainer = nullptr;
     KeyboardView* mMiniKeyboard = nullptr;
-    std::map<Keyboard::Key*, View*> mMiniKeyboardCache;
+    /* Keyed by the key's popupCharacters STRING, not the Key*: setKeyboard
+     * (layout switch / 123-ABC) frees the old Keyboard and all its Keys, so
+     * Key*-keyed entries dangled -- freed-address reuse could false-hit and
+     * show a stale popup for a different key (a cached German "ßš" popping on
+     * the French s). The string key also lets identical popups (the German
+     * and French e both declare "éèêë") share one cached container. */
+    std::map<std::string, View*> mMiniKeyboardCache;
     std::vector<Keyboard::Key*>mKeys;
+    /* u16: pool-native, per-flip zero transcode - case-adjusted label/hint
+     * per key, parallel to mKeys (same indices). Rebuilt on setKeyboard /
+     * setShifted / setImeAction, the only doors that morph key text; onDraw
+     * then matches keys to text with no utf8<->utf16 traffic at all. */
+    std::vector<std::u16string> mKeyLabels;
+    std::vector<std::u16string> mKeyHints;
     OnKeyboardActionListener mKeyboardActionListener;
     int  mVerticalCorrection;
     int  mProximityThreshold;
@@ -190,6 +213,7 @@ private:
 private:
     void init();
     std::string adjustCase(const std::string& label);
+    void rebuildKeyLabelCache();
     void computeProximityThreshold(Keyboard* keyboard);
     std::string getPreviewText(Keyboard::Key* key);
     void showPreview(int keyIndex);
@@ -252,7 +276,7 @@ public:
  * ExploreByTouchHelper pattern SimpleMonthView uses. The virtual view id is
  * the key index in the current keyboard.
  */
-class KeyboardView::KeyboardViewTouchHelper:public ExploreByTouchHelper {
+class CDROID_PUBLIC_API KeyboardView::KeyboardViewTouchHelper:public ExploreByTouchHelper {
 private:
     KeyboardView* mHost;
     Rect mTempRect;

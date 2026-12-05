@@ -30,12 +30,13 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_TYPED_VALUES_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_TYPED_VALUES_H
+#include <core/cdroidefs.h>
 
 #include <string>
 
 namespace cdroid {
 
-struct TypedValues {
+struct CDROID_PUBLIC_API TypedValues {
     static constexpr const char* S_CUSTOM = "CUSTOM";
     static constexpr int BOOLEAN_MASK = 1;
     static constexpr int INT_MASK     = 2;

@@ -17,17 +17,19 @@
  *********************************************************************************/
 #ifndef __BADGE_DRAWABLE_H__
 #define __BADGE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <core/parcel.h>
 #include <core/parcelable.h>
 #include <text/textpaint.h>
 #include <drawable/gradientdrawable.h>
 #include <drawable/badgestate.h>
+#include <content/Locale.h>
 namespace cdroid{
 class View;
 class TextPaint;
 class Layout;
 class FrameLayout;
-class BadgeDrawable:public Drawable{// implements TextDrawableDelegate {
+class CDROID_PUBLIC_API BadgeDrawable:public Drawable{// implements TextDrawableDelegate {
 private:
     static constexpr int DEFAULT_MAX_BADGE_CHARACTER_COUNT = 4;
     static constexpr int BADGE_NUMBER_NONE = -1;
@@ -53,7 +55,18 @@ private:
     float mHalfBadgeHeight;
 
     int mMaxBadgeNumber;
-    
+    // Formatted-number cache: material constructs NumberFormat per call (GC
+    // eats it) and freezes the badge's locale at construction — formatting
+    // once per number/max change (TextClock formatter-cache discipline) has
+    // the same construction-frozen observable behavior, minus the per-frame
+    // construction+format+transcode of draw/measure.
+    // material master freezes the badge's numberLocale at construction
+    // (BadgeState.numberLocale); the number text localizes with THIS locale
+    // for the drawable's lifetime, not the process default at recompute time.
+    Locale mNumberLocale;
+    mutable std::u16string mCachedNumberBadgeText;
+    mutable bool mNumberBadgeTextDirty = true;
+
     TextPaint mTextPaint;
     BadgeState* mState;
     View* mAnchorView;
@@ -87,9 +100,9 @@ private:
     float getRightCutoff(float ancestorWidth, float totalAnchorXOffset) const;
     void drawBadgeContent(Canvas& canvas);
     bool hasBadgeContent()const;
-    std::string getBadgeContent()const;
-    std::string getTextBadgeText()const;
-    std::string getNumberBadgeText()const;
+    std::u16string getBadgeContentU16()const;   // internal u16 helpers (accessor convention)
+    std::u16string getTextBadgeTextU16()const;
+    std::u16string getNumberBadgeTextU16()const;
     void updateMaxBadgeNumber();
 public:
     /** The badge is positioned along the top and end edges of its anchor view */
@@ -150,8 +163,10 @@ public:
     void setNumber(int number);
     void clearNumber();
     bool hasText()const;
-    std::string getText()const;
-    void setText(const std::string&);
+    const std::u16string& getTextU16()const;
+    std::string getText()const;   // boundary conversion
+    void setText(const std::u16string&);
+    void setText(const std::string&);   // boundary conversion
     void clearText();
   
     int getMaxCharacterCount() const;

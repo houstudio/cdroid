@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/timezone.h>
 #include <chinesecalendar.h>
 #include <climits>
 
@@ -416,7 +417,7 @@ void ChineseCalendar::computeFields() {
         millisecond += 1000LL;
         seconds -= 1;
     }
-    int64_t localSeconds = seconds + getTimeZone();
+    int64_t localSeconds = seconds + getTimeZone().getRawOffset() / 1000;
     time_t localTime = static_cast<time_t>(localSeconds);
     struct tm tn;
     gmtime_r(&localTime, &tn);
@@ -428,7 +429,7 @@ void ChineseCalendar::computeFields() {
     internalSet(MINUTE, tn.tm_min);
     internalSet(SECOND, tn.tm_sec);
     internalSet(MILLISECOND, millisecond);
-    internalSet(ZONE_OFFSET, getTimeZone());
+    internalSet(ZONE_OFFSET, getTimeZone().getRawOffset());
     internalSet(DST_OFFSET, 0);
     mLeapMonth = leap;
     computeWeekFields();

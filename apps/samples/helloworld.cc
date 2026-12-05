@@ -5,6 +5,7 @@
 #include <core/bundle.h>
 #include <core/process.h>
 #include <view/asyncinflater.h>
+using namespace cdroid;
 //#include <mgl2/mgl.h>
 int main(int argc,const char*argv[]){
 #if defined(__linux__)||defined(__unix__)

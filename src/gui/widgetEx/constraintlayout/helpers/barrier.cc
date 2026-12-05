@@ -23,13 +23,14 @@
 
 #include <porting/cdlog.h>
 #include <view/view.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widgetEx/widgetex_styleable.h>
 
-DECLARE_WIDGET2(Barrier, "androidx.constraintlayout.widget.Barrier");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Barrier, "androidx.constraintlayout.widget.Barrier");
 
 // out-of-line definitions (odr-used as runtime args / defaults)
 constexpr int Barrier::LEFT;

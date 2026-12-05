@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __GESTURE_INSTANCE_H__
 #define __GESTURE_INSTANCE_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <gesture/learner.h>
 #include <gesture/instancelearner.h>
 #include <gesture/gesturestore.h>
 namespace cdroid{
-class Instance {
+class CDROID_PUBLIC_API Instance {
 private:
     static constexpr int SEQUENCE_SAMPLE_SIZE = 16;
     static constexpr int PATCH_SAMPLE_SIZE = 16;

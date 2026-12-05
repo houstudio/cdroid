@@ -53,6 +53,14 @@ public:
     FatalMessage(const std::string& file, const int line, const std::string& function,int signal);
     virtual ~FatalMessage();
 };
+// Hot-path gate: true iff a message of this level from this file would be
+// emitted — the same verdict ~LogMessage reaches, computed with no heap
+// allocation (module table empty => one integer compare). LOG_PRINTF checks
+// this before constructing a LogMessage, so a suppressed verbose log costs
+// nothing instead of two splitFileName strings plus an ostringstream per
+// call; this mirrors the C-side LogPrintf, which has always suppressed
+// before formatting.
+bool LogEnabled(int level, const char* file);
 }//namespace cdlog
 
 #define LOG(level)        cdlog::LogMessage(__FILE__,__LINE__,__FUNCTION__,LOG_##level).messageStream()
@@ -60,7 +68,8 @@ public:
 #endif /*endof __cplusplus*/
 
 #ifdef __cplusplus
-    #define LOG_PRINTF(level,...) cdlog::LogMessage(__FILE__,__LINE__,__FUNCTION__,level).messageSave(__VA_ARGS__)
+    #define LOG_PRINTF(level,...) do{ if(cdlog::LogEnabled(level,__FILE__)) \
+        cdlog::LogMessage(__FILE__,__LINE__,__FUNCTION__,level).messageSave(__VA_ARGS__); }while(0)
 #else
     #define LOG_PRINTF(level,...) LogPrintf(level,__FILE__,__FUNCTION__,__LINE__,__VA_ARGS__)
 #endif

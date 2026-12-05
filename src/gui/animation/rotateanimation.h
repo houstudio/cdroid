@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ROTATE_ANIMATION_H__
 #define __ROTATE_ANIMATION_H__
+#include <core/cdroidefs.h>
 
 #include <animation/animation.h>
 namespace cdroid{
 
-class RotateAnimation:public Animation{
+class CDROID_PUBLIC_API RotateAnimation:public Animation{
 private:
     float mFromDegrees;
     float mToDegrees;

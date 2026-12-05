@@ -1,5 +1,6 @@
 #ifndef __TEXTLAYOUT_TEXT_UTILS_H__
 #define __TEXTLAYOUT_TEXT_UTILS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <stdio.h>
@@ -8,10 +9,11 @@
 #include <text/charsequence.h>
 #include <text/textdirectionheuristics.h>
 namespace cdroid{
+class Context;   // fwd: listEllipsize takes a Context* (header stays light)
 class CharSequence;
 class Spanned;
 class Spannable;
-class TextUtils {
+class CDROID_PUBLIC_API TextUtils {
 private:
     static constexpr int LINE_FEED_CODE_POINT = 10;
     static constexpr int NBSP_CODE_POINT = 160;
@@ -56,8 +58,15 @@ public:
 
     using EllipsizeCallback =std::function<void(int,int)>;//void ellipsized(int start, int end);
     enum TruncateAt {
-        NONE=0,
-        START,
+        /* AOSP's TruncateAt (TextUtils.java:1320) has NO "none" member —
+         * "no ellipsis" is expressed ONLY as a null reference there (and XML
+         * ellipsize="none" just leaves the field unset). The port cannot put
+         * null in an enum, so NONE is valued -1: it IS the null sentinel
+         * (TextView's six null-compare sites and the CTS getEllipsize()
+         * null assertion both speak (TruncateAt)-1). 0 is deliberately NOT
+         * a member so zero-initialization can never masquerade as a value. */
+        NONE = -1,
+        START = 1,
         MIDDLE,
         END,
         MARQUEE,
@@ -78,6 +87,9 @@ public:
     static bool isEmpty(const std::string&);
     static std::string trim(std::string&);
     static long strtol(const std::string&value);
+    // Integer.parseInt translated: whole-string base-10 parse; throws
+    // std::invalid_argument where Java throws NumberFormatException.
+    static int parseInt(const std::string& value);
     static std::string& replace(std::string&str,const std::string&sfind,const std::string&sreplace);
     static bool startWith(const std::string&str,const std::string&head);
     static bool endWith(const std::string&str,const std::string&tail);
@@ -86,7 +98,7 @@ public:
     static void stringAppendF(std::string& dst, const char* format, ...);
     static std::string formatTime(const std::string& fmt, int64_t seconds);
 
-    static std::string getEllipsisString(TextUtils::TruncateAt method);
+    static const std::u16string& getEllipsisString(TextUtils::TruncateAt method);
     static void getChars(const CharSequence* s, int start, int end, char16_t* dest, int destoff);
 
     static int indexOf(const CharSequence* s, char16_t ch) {
@@ -106,7 +118,7 @@ public:
 
     static bool regionMatches(const CharSequence* one, int toffset,const CharSequence* two, int ooffset, int len);
 
-    static std::string substring(const CharSequence* source, int start, int end);
+    static std::u16string substring(const CharSequence* source, int start, int end);
     static std::vector<std::string> split(const std::string& text, const std::string& delim);
     static std::vector<std::string> split(const std::string& text,int delim);
     static int getTrimmedLength(const CharSequence* s);
@@ -135,6 +147,12 @@ public:
     // v1: locale-insensitive (no Turkish i->I handling); length-changing uppercase
     // (e.g. ss->SS) keeps the TEXT correct but does not reposition copied spans.
     static CharSequence* toUpperCase(const CharSequence* source, bool copySpans);
+    /* AOSP TextUtils.toUpperCase(Locale, CharSequence, boolean) (:1261): the
+     * locale drives the SpecialCasing conditional mappings (Turkish/Azerbaijani
+     * dotted-i). Locale wiring now exists; the old locale-less face delegates
+     * here with nullptr (locale-neutral mapping). */
+    static CharSequence* toUpperCase(const Locale* locale, const CharSequence* source,
+            bool copySpans);
 
     static CharSequence* ellipsize(CharSequence* text, TextPaint& p, float avail, TruncateAt where) {
         return ellipsize(text, p, avail, where, false, nullptr);
@@ -148,7 +166,7 @@ public:
 
     static CharSequence* ellipsize(CharSequence* text, TextPaint& paint, float avail, TruncateAt where,
             bool preserveLength,const EllipsizeCallback& callback,
-            const TextDirectionHeuristic* textDir,const std::string& ellipsis);
+            const TextDirectionHeuristic* textDir,const std::u16string& ellipsis);
 
     static CharSequence* commaEllipsize(CharSequence* text,TextPaint& p, float avail,
             const std::string& oneMore, const std::string& more) {
@@ -157,6 +175,15 @@ public:
 
     static CharSequence* commaEllipsize(CharSequence* text, TextPaint& p, float avail,
             const std::string& oneMore, const std::string& more, const TextDirectionHeuristic* textDir);
+
+    // AOSP TextUtils.listEllipsize (android-36:1509): join as many elements
+    // as fit avail, bidi-wrapping each piece (BidiFormatter.unicodeWrap,
+    // locale from the context; default formatter for a null context); when
+    // elements are dropped, close with the moreId plural or an ellipsis.
+    // Returns "" when even the shortest form doesn't fit.
+    static std::u16string listEllipsize(Context* context,
+            const std::vector<CharSequence*>& elements, const std::u16string& separator,
+            TextPaint& paint, float avail, int moreId);
 
     static bool couldAffectRtl(char16_t c);
 

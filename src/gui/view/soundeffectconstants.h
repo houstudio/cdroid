@@ -17,8 +17,9 @@
  *********************************************************************************/
 #ifndef __SOUND_EFFECT_CONSTANTS_H__
 #define __SOUND_EFFECT_CONSTANTS_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class SoundEffectConstants {
+class CDROID_PUBLIC_API SoundEffectConstants {
 private:
     static int sLastNavigationRepeatSoundEffectId;
     SoundEffectConstants() {}

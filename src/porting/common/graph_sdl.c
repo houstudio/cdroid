@@ -102,11 +102,9 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
     return 0;
 }
 
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
-}
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    if (op == GOP_SRC_OVER) return E_ERROR;   /* no blending fill on this backend */
     FBSURFACE*ngs=(FBSURFACE*)surface;
     GFXRect rec= {0,0,0,0};
     rec.w=ngs->width;
@@ -155,7 +153,22 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
     return E_OK;
 }
 
-int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect*srcrect) {
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+    /* Scaling: SDL_BlitScaled handles it natively (SDL2).
+     * GFXBlitOpt.filter approximates: SDL2's software scaled blit is
+     * point-sampled, so GFX_SCALE_NEAREST (the dim tile's flat fill) is
+     * satisfied by the default path; BILINEAR rides the same sampler. The
+     * capability gate above passes a NEAREST opt (op/alpha are defaults). */
+
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
+           ))
+        return E_ERROR;   /* no scaler on this backend */
+    (void)opt;
     FBSURFACE*ndst=(FBSURFACE*)dstsurface;
     FBSURFACE*nsrc=(FBSURFACE*)srcsurface;
     GFXRect rs= {0,0};
@@ -186,7 +199,13 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
     GFXRect rd=rs;
     rd.x = dx;
     rd.y = dy;
-    SDL_BlitSurface(nsrc->surface,(const SDL_Rect *)&rs,ndst->surface,(const SDL_Rect *)&rd);
+    if (dstrect && (dstrect->w != rs.w || dstrect->h != rs.h)) {
+        rd.w = dstrect->w;
+        rd.h = dstrect->h;
+        SDL_BlitScaled(nsrc->surface,(const SDL_Rect *)&rs,ndst->surface,(const SDL_Rect *)&rd);
+    } else {
+        SDL_BlitSurface(nsrc->surface,(const SDL_Rect *)&rs,ndst->surface,(const SDL_Rect *)&rd);
+    }
     if(ndst->ishw)
         SDL_UpdateWindowSurface(sdlWindow);
     return 0;

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __HAPTICK_SCROLL_FEEDBACK_PROVIDER_H__
 #define __HAPTICK_SCROLL_FEEDBACK_PROVIDER_H__
+#include <core/cdroidefs.h>
 #include <view/scrollfeedbackprovider.h>
 
 namespace cdroid{
-class HapticScrollFeedbackProvider:public ScrollFeedbackProvider {
+class CDROID_PUBLIC_API HapticScrollFeedbackProvider:public ScrollFeedbackProvider {
 private:
     static constexpr int TICK_INTERVAL_NO_TICK = 0;
     static constexpr bool INITIAL_END_OF_LIST_HAPTICS_ENABLED = false;

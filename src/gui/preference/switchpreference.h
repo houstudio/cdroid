@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_SWITCH_PREFERENCE_H__
 #define __CDROID_SWITCH_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/twostatepreference.h>
 #include <widget/compoundbutton.h>
@@ -32,7 +33,7 @@ class View;
  * two-state toggleable option. This preference will save a boolean value to
  * SharedPreferences.
  */
-class SwitchPreference : public TwoStatePreference {
+class CDROID_PUBLIC_API SwitchPreference : public TwoStatePreference {
 public:
     SwitchPreference(Context& context);
     SwitchPreference(Context& context, const AttributeSet& attrs);

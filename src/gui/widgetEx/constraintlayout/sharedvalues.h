@@ -27,6 +27,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_SHARED_VALUES_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_SHARED_VALUES_H
+#include <core/cdroidefs.h>
 
 #include <unordered_map>
 #include <vector>
@@ -35,7 +36,7 @@
 
 namespace cdroid {
 
-class SharedValues {
+class CDROID_PUBLIC_API SharedValues {
 public:
     static constexpr int UNSET = -1;
 

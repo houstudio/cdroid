@@ -17,11 +17,12 @@
 */
 #ifndef __CIRCUAR_PROGRESS_LAYOUT_H__
 #define __CIRCUAR_PROGRESS_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widgetEx/wear/circularprogressdrawable.h>
 namespace cdroid{
 class CircularProgressLayoutController;
-class CircularProgressLayout:public FrameLayout {
+class CDROID_PUBLIC_API CircularProgressLayout:public FrameLayout {
 private:
     static constexpr long DEFAULT_UPDATE_INTERVAL = 1000 / 60;
     static constexpr float DEFAULT_ROTATION = 0.75f;

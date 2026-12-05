@@ -185,7 +185,7 @@ void ViewTransitionController::touchEvent(const MotionEvent& evt) {
             for (View* v : mRelatedViews) {
                 if (!vt->matchesView(v)) continue;
                 Rect rec;
-                v->getHitRect(rec);
+                v->getHitRect(&rec);
                 if (rec.contains((int) x, (int) y)) {
                     std::vector<View*> views = { v };
                     vt->applyTransition(this, mMotionLayout, currentId, current, views);

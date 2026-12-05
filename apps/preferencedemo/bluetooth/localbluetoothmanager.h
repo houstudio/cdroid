@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+#include <core/callbackbase.h>
+
 #include <bluetoothadapter.h>
 #include <bluetoothdevice.h>
 
@@ -29,17 +31,19 @@ class CachedBluetoothDeviceManager;
 class LocalBluetoothManager;
 class LocalBluetoothProfileManager;
 
-/** SettingsLib BluetoothCallback: default-empty methods, AOSP shape. */
-class BluetoothCallback {
+/** SettingsLib BluetoothCallback as the CDROID standard play: EventSet +
+ *  std::function slots (default-empty like AOSP's no-op methods) with value
+ *  semantics — register a copy, unregister by identity (==). The old
+ *  interface-you-inherit + raw-pointer registration could not be held or
+ *  removed by the app, which left the fragment purge path dangling (P13). */
+class BluetoothCallback : public cdroid::EventSet {
 public:
-    virtual ~BluetoothCallback() = default;
-    virtual void onBluetoothStateChanged(int bluetoothState) {}
-    virtual void onScanningStateChanged(bool started) {}
-    virtual void onDeviceAdded(CachedBluetoothDevice* cachedDevice) {}
-    virtual void onDeviceDeleted(CachedBluetoothDevice* cachedDevice) {}
-    virtual void onDeviceBondStateChanged(CachedBluetoothDevice* cachedDevice,
-                                          int bondState) {}
-    virtual void onDeviceAttributesChanged(CachedBluetoothDevice* cachedDevice) {}
+    std::function<void(int)> onBluetoothStateChanged;
+    std::function<void(bool)> onScanningStateChanged;
+    std::function<void(CachedBluetoothDevice*)> onDeviceAdded;
+    std::function<void(CachedBluetoothDevice*)> onDeviceDeleted;
+    std::function<void(CachedBluetoothDevice*, int)> onDeviceBondStateChanged;
+    std::function<void(CachedBluetoothDevice*)> onDeviceAttributesChanged;
 };
 
 /** SettingsLib LocalBluetoothAdapter: the adapter surface the Settings UI
@@ -71,8 +75,8 @@ private:
  *  fan-out on the main looper + CachedBluetoothDeviceManager bookkeeping. */
 class BluetoothEventManager {
 public:
-    void registerCallback(BluetoothCallback* callback);
-    void unregisterCallback(BluetoothCallback* callback);
+    void registerCallback(const BluetoothCallback& callback);
+    void unregisterCallback(const BluetoothCallback& callback);
 
 private:
     friend class LocalBluetoothManager;
@@ -99,7 +103,7 @@ private:
     cdroid::BluetoothAdapter::ConnectionStateListener mConnectionListener;
 
     CachedBluetoothDeviceManager* mDeviceManager;
-    std::vector<BluetoothCallback*> mCallbacks;   // main thread only
+    std::vector<BluetoothCallback> mCallbacks;   // main thread only
 };
 
 /** SettingsLib LocalBluetoothManager: process singleton. */

@@ -47,6 +47,10 @@ private:
     std::vector<MenuItemController*> mControllers;
 
 public:
+    // The manager owns every controller added to it (upstream leans on GC);
+    // each add site hands over freshly-constructed controllers.
+    ~OptionsMenuManager();
+
     OptionsMenuManager& addMenuItemController(const std::vector<MenuItemController*>& controllers);
 
     void onCreateOptionsMenu(Menu& menu);

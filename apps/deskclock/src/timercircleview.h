@@ -33,6 +33,11 @@ private:
     data::Timer mTimer;
     bool mHasTimer = false;
 
+    /** Re-arms the running ring REDRAW_PERIOD_RUNNING after each draw
+     *  (upstream re-invalidates every frame; see onDraw). */
+    Runnable mRedrawRunnable;
+    static constexpr int64_t REDRAW_PERIOD_RUNNING = 1000;
+
 public:
     TimerCircleView(Context* context, const AttributeSet* attrs);
 

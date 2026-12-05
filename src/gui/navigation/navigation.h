@@ -15,12 +15,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <widget/cdwindow.h>
 namespace cdroid{
 class NavController;
+class NavDirections;
 
-class Navigation {
+class CDROID_PUBLIC_API Navigation {
 private:
     // No instances. Static utilities only.
     Navigation();
@@ -78,6 +80,17 @@ public:
      * @return a new click listener for setting on an arbitrary view
      */
     static View::OnClickListener createNavigateOnClickListener(int resId, Bundle* args);
+
+    /**
+     * Create an {@link android.view.View.OnClickListener} for navigating
+     * via a {@link NavDirections} object (the safe-args entry point).
+     *
+     * @param directions the directions to navigate with when the view is clicked
+     *                   (BORROWED for the lifetime of the listener — it forwards the action id
+     *                   and arguments on every click)
+     * @return a new click listener for setting on an arbitrary view
+     */
+    static View::OnClickListener createNavigateOnClickListener(NavDirections* directions);
 
     /**
      * Associates a NavController with the given View, allowing developers to use

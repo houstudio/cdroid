@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nested nav graph for the Detail page's right pane. Its startDestination (sub_a) auto-loads
+     when the nested NavHostFragment resumes; left-panel buttons navigate sub_a/sub_b/sub_c and
+     "Pop right" pops this nested back stack. -->
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/detail_nav_graph"
+    app:startDestination="sub_a">
+    <fragment
+        android:id="@+id/sub_a"
+        android:name="SubAFragment"
+        android:label="Sub A"
+        app:route="sub_a" />
+    <fragment
+        android:id="@+id/sub_b"
+        android:name="SubBFragment"
+        android:label="Sub B"
+        app:route="sub_b" />
+    <fragment
+        android:id="@+id/sub_c"
+        android:name="SubCFragment"
+        android:label="Sub C"
+        app:route="sub_c" />
+</navigation>

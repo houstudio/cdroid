@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <stack>
 #include <fstream>
@@ -625,6 +626,19 @@ Drawable* VectorDrawable::VectorDrawableState::newDrawable() {
 
 Drawable* VectorDrawable::VectorDrawableState::newDrawable(Resources* res) {
     return new VectorDrawable(shared_from_this(), res);
+}
+
+// The raster caches ride the state's Tree: both slots' live pixels (4B/px),
+// falling back to the object shell when no bake has happened yet. AOSP has no
+// byte accounting on VectorDrawable (GC + the registerNativeAllocation hook);
+// the DrawableCache byte budget (f9144fca4) is the port's GC substitute, and
+// the 64B base default was hiding every VD's multi-MB rasters from it.
+uint64_t VectorDrawable::VectorDrawableState::estimateMemoryBytes() const {
+    // The draw() accounting path keeps these at the LAST baked sizes; a VD
+    // that has never drawn reports the shell only.
+    const uint64_t rasterBytes = (uint64_t)(mLastHWCachePixelCount * 4)
+            + (uint64_t)(mLastSWCachePixelCount * 4);
+    return sizeof(VectorDrawableState) + rasterBytes;
 }
 
 int VectorDrawable::VectorDrawableState::getChangingConfigurations() const{
@@ -1613,4 +1627,9 @@ void VectorDrawable::VFullPath::setTrimPathOffset(float trimPathOffset) {
     }
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(VectorDrawable, "vector")
+
 }/*endof namespace*/
+

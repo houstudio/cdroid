@@ -1,8 +1,9 @@
 #ifndef __ACCESSIBILITY_EVENT_H__
 #define __ACCESSIBILITY_EVENT_H__
+#include <core/cdroidefs.h>
 #include <view/accessibility/accessibilityrecord.h>
 namespace cdroid{
-class AccessibilityEvent:public AccessibilityRecord{
+class CDROID_PUBLIC_API AccessibilityEvent:public AccessibilityRecord{
 private:
     static constexpr bool Debug = false;
     static constexpr int MAX_POOL_SIZE = 10;
@@ -218,6 +219,32 @@ public:
      * (see {@link android.view.View#setStateDescription}).
      */
     static constexpr int CONTENT_CHANGE_TYPE_STATE_DESCRIPTION = 0x00000040;
+
+    /* AccessibilityEvent.java:733/742/753 — the drag segment (1<<7..1<<9). */
+    static constexpr int CONTENT_CHANGE_TYPE_DRAG_STARTED = 1 << 7;
+    static constexpr int CONTENT_CHANGE_TYPE_DRAG_DROPPED = 1 << 8;
+    static constexpr int CONTENT_CHANGE_TYPE_DRAG_CANCELLED = 1 << 9;
+
+    /**
+     * Change type for {@link #TYPE_WINDOW_CONTENT_CHANGED} event:
+     * The source node changed its content validity
+     * (see AccessibilityNodeInfo#setContentInvalid).
+     */
+    static constexpr int CONTENT_CHANGE_TYPE_CONTENT_INVALID = 1 << 10;
+
+    /**
+     * Change type for {@link #TYPE_WINDOW_CONTENT_CHANGED} event:
+     * The source node changed its erroneous content's error message
+     * (see AccessibilityNodeInfo#setError).
+     */
+    static constexpr int CONTENT_CHANGE_TYPE_ERROR = 1 << 11;
+
+    /**
+     * Change type for {@link #TYPE_WINDOW_CONTENT_CHANGED} event:
+     * The source node changed its enabled state
+     * (see {@link android.view.View#setEnabled}).
+     */
+    static constexpr int CONTENT_CHANGE_TYPE_ENABLED = 1 << 12;
 
     /**
      * Change type for {@link #TYPE_WINDOWS_CHANGED} event:

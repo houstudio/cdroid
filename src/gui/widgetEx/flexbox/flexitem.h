@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FLEX_ITEM_H__
 #define __FLEX_ITEM_H__
+#include <core/cdroidefs.h>
 #include <climits>
 #include <view/view.h>
 namespace cdroid{

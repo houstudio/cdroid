@@ -1,19 +1,22 @@
 #ifndef __CDROID_PAINT_H__
 #define __CDROID_PAINT_H__
+#include <core/cdroidefs.h>
 #include <memory>
 #include <string>
 #include <vector>
 #include <cairomm/pattern.h>
 #include <core/rect.h>
+#include <content/LocaleList.h>
+#include <utils/StrongPointer.h>   // sp<Typeface> mTypeface — the field needs the complete template
+#include <core/typeface.h>          // complete Typeface: the sp slot's incStrong/decStrong instantiate here
 namespace minikin{
     class MinikinPaint;
 }
 namespace cdroid{
 class CharSequence;
-class Typeface;
 class Canvas;
 class Path;
-class Paint{
+class CDROID_PUBLIC_API Paint{
 public:
     enum StartHyphenEdit{
         START_HYPHEN_EDIT_NO_EDIT = 0x00,
@@ -67,8 +70,25 @@ private:
     // (getTypeface() keeps the contract) while text ops resolve the default
     // typeface. Every mTypeface consumer goes through here.
     Typeface* effectiveTypeface() const;
-    Typeface*mTypeface;
+    // AOSP Paint.syncTextLocalesWithMinikin (Paint.java:1849): register
+    // mTextLocales with minikin and keep MinikinPaint.localeListId in sync.
+    void syncTextLocalesWithMinikin();
+    // AOSP Paint.mTypeface is a STRONG Java reference (GC keeps the face
+    // alive while the Paint holds it). The sp slot is the port's translation:
+    // a face set into a Paint survives cache eviction; the object dies with
+    // its last holder. Raw in/out on the public API (128 app call sites
+    // compile unchanged).
+    sp<Typeface> mTypeface;
+    // AOSP Paint.mFontVariationSettings — stored verbatim; empty = null.
+    std::string mFontVariationSettings;
     std::shared_ptr<minikin::MinikinPaint>mMinikinPaint;
+    // Lazy MinikinPaint: AOSP news it in the ctor, but here every Paint pays
+    // the block up front while paints that never measure text (the common
+    // color/stroke-only case) never read it. mp() materializes it on first
+    // text use, seeded exactly like the old ctor (size 12 / scaleX 1 / skewX 0
+    // / process-default localeListId).
+    minikin::MinikinPaint& mp() const;
+    void ensureMinikinPaint();
     int mColor;
     int mAlpha;
     Cairo::RefPtr<Cairo::Pattern> mShader;
@@ -77,6 +97,9 @@ private:
     int mEndHyphenEdit;
     Style mStyle=FILL;
     bool mAntialias;
+    // android-36 mFlags — the flag word getFlags/setFlags expose (kept
+    // orthogonal to the typed accessors; renderers consult the typed ones).
+    int mFlags;
     bool mFakeBoldText;
     bool mStrikeThruText;
     bool mUnderlineText;
@@ -87,6 +110,8 @@ private:
     float mWordSpace;
     float mLetterSpacing;
     std::string mFontFeatureSettings;
+    LocaleList mTextLocales;   // AOSP Paint.mLocales (Paint.java:99); ctor seeds
+                               // it from LocaleList::getAdjustedDefault()
     bool mElegantTextHeight = false;   // stored; minikin's MinikinPaint has no
                                        // `elegant` field in this version, so not yet
                                        // propagated to layout (CJK elegant height).
@@ -105,17 +130,50 @@ private:
     float mStrikeThruPosition;
     float mStrikeThruThickness;
 public:
+    // android-36 Paint.java:170-277 — the public flag-constant set.
+    static constexpr int ANTI_ALIAS_FLAG          = 0x01;
+    static constexpr int FILTER_BITMAP_FLAG       = 0x02;
+    static constexpr int DITHER_FLAG              = 0x04;
+    static constexpr int UNDERLINE_TEXT_FLAG      = 0x08;
+    static constexpr int STRIKE_THRU_TEXT_FLAG    = 0x10;
+    static constexpr int FAKE_BOLD_TEXT_FLAG      = 0x20;
+    static constexpr int LINEAR_TEXT_FLAG         = 0x40;
+    static constexpr int SUBPIXEL_TEXT_FLAG       = 0x80;
+    static constexpr int DEV_KERN_TEXT_FLAG       = 0x100;
+    static constexpr int LCD_RENDER_TEXT_FLAG     = 0x200;
+    static constexpr int EMBEDDED_BITMAP_TEXT_FLAG= 0x400;
+    static constexpr int AUTO_HINTING_TEXT_FLAG   = 0x800;
+    // android-36 Paint.java:359 — silently OR'd into every flags-based
+    // construction (hence a fresh TextView paint reads as the CTS's
+    // DEV_KERN|EMBEDDED_BITMAP|ANTI_ALIAS|FILTER_BITMAP).
+    static constexpr int HIDDEN_DEFAULT_PAINT_FLAGS =
+            DEV_KERN_TEXT_FLAG | EMBEDDED_BITMAP_TEXT_FLAG | FILTER_BITMAP_FLAG;
+
     Paint();
     Paint(int flags);
     Paint(const Paint&);
     virtual ~Paint();
-    Typeface* getTypeface()const{return mTypeface;}
-    void setTypeface(Typeface*face);
-    minikin::MinikinPaint* getMinikinPaint()const{return mMinikinPaint.get();}
+    sp<Typeface> getTypeface()const{return mTypeface;}
+    // AOSP Paint.setTypeface(Typeface): the param IS the strong reference —
+    // a Java caller's field keeps the face alive. The sp param is the port
+    // translation (raw args keep compiling through sp's implicit ctor).
+    void setTypeface(sp<Typeface>face);
+    /* AOSP Paint.setFontVariationSettings(String)/getFontVariationSettings
+     * (Paint.java:2101/:2153): the settings string is stored verbatim; an
+     * empty string IS the null default (AOSP's nullIfEmpty). Returns false
+     * when NO axis of the string is declared by the current typeface — the
+     * settings then stay untouched; malformed strings throw (the parser's
+     * IllegalArgumentException). Derives the typeface with the SUPPORTED
+     * axes via Typeface.createFromTypefaceWithVariation; a later
+     * setTypeface() clears the settings (AOSP contract — the face is the
+     * variation carrier). */
+    bool setFontVariationSettings(const std::string& fontVariationSettings);
+    const std::string& getFontVariationSettings()const{ return mFontVariationSettings; }
+    minikin::MinikinPaint* getMinikinPaint()const{return &mp();}
     virtual void set(const Paint&);
     bool hasEqualAttributes(const Paint&other)const;
-    void setFlags(int v){}
-    int getFlags()const{return 0;}
+    void setFlags(int v){ mFlags = v; }
+    int getFlags()const{ return mFlags; }
     Style getStyle()const{return mStyle;}
     void setStyle(Style v){mStyle=v;}
     void setFakeBoldText(bool v){mFakeBoldText=v;}
@@ -165,6 +223,16 @@ public:
     float getLetterSpacing()const{return mLetterSpacing;}
     void setFontFeatureSettings(const std::string& settings);   // defined in paint.cc (propagates to minikin)
     std::string getFontFeatureSettings()const{return mFontFeatureSettings;}
+    Locale getTextLocale()const;                     // AOSP Paint.java:1780
+    const LocaleList& getTextLocales()const;         // AOSP Paint.java:1790
+    void setTextLocale(const Locale& locale);        // AOSP Paint.java:1802
+    void setTextLocales(const LocaleList& locales);  // AOSP Paint.java:1840
+    // AOSP Paint.getFontMetricsForLocale (Paint.java:2453, FLAG_FIX_LINE_
+    // HEIGHT_FOR_LOCALE). Native seam: the vendored minikin (A14) has no
+    // locale-reserved variant of the metrics walk, so this fills from the
+    // same path as getFontMetricsInt (the paint's own typeface) — the
+    // reserved-vs-fallback distinction is deferred with that upgrade.
+    void getFontMetricsForLocale(FontMetrics& metrics)const;
     float getWordSpacing()const{return mWordSpace;}
     void setWordSpacing(float v);   // defined in paint.cc (propagates to minikin)
     void setElegantTextHeight(bool v){ mElegantTextHeight=v; }   // see mElegantTextHeight note

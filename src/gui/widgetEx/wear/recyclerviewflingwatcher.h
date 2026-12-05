@@ -17,6 +17,7 @@
 */
 #ifndef __RECYCLER_VIEW_FLING_WATCHER_H__
 #define __RECYCLER_VIEW_FLING_WATCHER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/flingwatcherfactory.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
@@ -24,7 +25,7 @@ namespace cdroid{
 // Ported from androidx.wear.widget.drawer.RecyclerViewFlingWatcher
 // (RecyclerViewFlingWatcher.java:36-89). Upstream "extends OnScrollListener" becomes a
 // by-value OnScrollListener member wired back to this class (value-semantics listener model).
-class RecyclerViewFlingWatcher: public FlingWatcherFactory::FlingWatcher{
+class CDROID_PUBLIC_API RecyclerViewFlingWatcher: public FlingWatcherFactory::FlingWatcher{
 private:
     FlingWatcherFactory::FlingListener& mListener;
     RecyclerView* mRecyclerView; /* borrowed; upstream WeakReference<RecyclerView> */

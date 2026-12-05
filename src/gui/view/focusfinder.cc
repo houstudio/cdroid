@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <view/focusfinder.h>
 #include <view/viewconfiguration.h>
+#include <algorithm>
 
 namespace cdroid {
 
@@ -25,7 +26,19 @@ FocusFinder&FocusFinder::getInstance(){
     return mInst;
 }
 
-FocusFinder::FocusFinder(){
+// android-36 FocusFinder.java:58-63: the focus comparator follows
+// nextFocusForwardId, the cluster comparator follows nextClusterForwardId.
+FocusFinder::FocusFinder()
+    : mUserSpecifiedFocusComparator([](View* root, View* view) -> View* {
+        return isValidId(view->getNextFocusForwardId())
+                ? view->findUserSetNextFocus(root, View::FOCUS_FORWARD) : nullptr;
+    })
+    , mUserSpecifiedClusterComparator([](View* root, View* view) -> View* {
+        return isValidId(view->getNextClusterForwardId())
+                ? view->findUserSetNextKeyboardNavigationCluster(root, View::FOCUS_FORWARD)
+                : nullptr;
+    })
+{
 }
 
 View* FocusFinder::findNextFocus(ViewGroup* root, View* focused, int direction) {
@@ -193,9 +206,17 @@ View* FocusFinder::findNextFocus(ViewGroup* root, View* focused,Rect* focusedRec
 View* FocusFinder::findNextKeyboardNavigationCluster(View* root,View* currentCluster,
         std::vector<View*>& clusters,int direction) {
         // Note: This sort is stable.
-    /*mUserSpecifiedClusterComparator.setFocusables(clusters, root);
-    Collections.sort(clusters, mUserSpecifiedClusterComparator);
-    mUserSpecifiedClusterComparator.recycle();*/
+    mUserSpecifiedClusterComparator.setFocusables(clusters, root);
+    try {
+        std::stable_sort(clusters.begin(), clusters.end(),
+                [this](View* first, View* second) {
+                    return mUserSpecifiedClusterComparator(first, second);
+                });
+    } catch (...) {
+        mUserSpecifiedClusterComparator.recycle();
+        throw;
+    }
+    mUserSpecifiedClusterComparator.recycle();
     const int count = (int)clusters.size();
 
     switch (direction) {
@@ -212,23 +233,33 @@ View* FocusFinder::findNextKeyboardNavigationCluster(View* root,View* currentClu
 View* FocusFinder::findNextFocusInRelativeDirection(std::vector<View*>& focusables, ViewGroup* root,
         View* focused,const Rect* focusedRect, int direction) {
         // Note: This sort is stable.
-    /*mUserSpecifiedFocusComparator.setFocusables(focusables, root);
-    Collections.sort(focusables, mUserSpecifiedFocusComparator);
-    mUserSpecifiedFocusComparator.recycle();*/
+    mUserSpecifiedFocusComparator.setFocusables(focusables, root);
+    try {
+        std::stable_sort(focusables.begin(), focusables.end(),
+                [this](View* first, View* second) {
+                    return mUserSpecifiedFocusComparator(first, second);
+                });
+    } catch (...) {
+        mUserSpecifiedFocusComparator.recycle();
+        throw;
+    }
+    mUserSpecifiedFocusComparator.recycle();
 
     const int count = (int)focusables.size();
-    if(count<2){
+    if (count < 2) {
         return nullptr;
     }
-    bool looped[1];
+    View* next = nullptr;
+    bool looped[1] = {false};
     switch (direction) {
-    case View::FOCUS_FORWARD : return getNextFocusable(focused, focusables, count,looped);
-    case View::FOCUS_BACKWARD: return getPreviousFocusable(focused, focusables, count,looped);
+    case View::FOCUS_FORWARD : next = getNextFocusable(focused, focusables, count, looped);   break;
+    case View::FOCUS_BACKWARD: next = getPreviousFocusable(focused, focusables, count, looped); break;
+    default: break;
     }
     if (root != nullptr && root->mAttachInfo != nullptr && root == root->getRootView()) {
         root->mAttachInfo->mNextFocusLooped = looped[0];
     }
-    return focusables.at(count - 1);
+    return next != nullptr ? next : focusables.at(count - 1);
 }
 
 void FocusFinder::setFocusBottomRight(ViewGroup* root, Rect& focusedRect)const{
@@ -295,17 +326,20 @@ View* FocusFinder::getNextFocusable(View* focused,std::vector<View*>& focusables
 }
 
 View* FocusFinder::getPreviousFocusable(View* focused,std::vector<View*>& focusables, int count,bool*outLooped) {
+    if (count < 2) {
+        return nullptr;
+    }
     if (focused != nullptr) {
         auto position = std::find(focusables.begin(),focusables.end(),focused);
-        if (position!=focusables.end()) {
-            return *position;
+        // android-36 FocusFinder.java:406-409: position > 0 -> get(position - 1).
+        // (The old code returned *position, i.e. the CURRENT view, making
+        // FOCUS_BACKWARD navigation a no-op.)
+        if (position != focusables.end() && position > focusables.begin()) {
+            return *(position - 1);
         }
     }
     outLooped[0] = true;
-    if (!focusables.empty()) {
-        return focusables.at(count - 1);
-    }
-    return nullptr;
+    return focusables.at(count - 1);
 }
 
 View* FocusFinder::getNextKeyboardNavigationCluster(View* root,View* currentCluster,std::vector<View*>&clusters,int count) {
@@ -336,9 +370,12 @@ View* FocusFinder::getPreviousKeyboardNavigationCluster(View*root,View*currentCl
     }
 
     auto position =std::find(clusters.begin(),clusters.end(),currentCluster);
-    if (position !=clusters.end()) {
-        // Return the previous non-default cluster if we can find it.
-        return *position;
+    if (position !=clusters.end() && position > clusters.begin()) {
+        // Return the previous non-default cluster if we can find it
+        // (android-36 FocusFinder.java:449-452 - the old code returned
+        // *position, i.e. the CURRENT cluster, making backward cluster
+        // navigation a no-op).
+        return *(position - 1);
     }
 
     // The current cluster is the first one. The previous one is the default one, i.e.
@@ -589,6 +626,106 @@ void FocusFinder::sort(std::vector<View*>&views, int start, int end, ViewGroup* 
     if ((sweepIdx - rowStart) > 1) {
         std::sort(views.begin()+rowStart,views.begin()+sweepIdx, mSidesComparator);
     }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// FocusFinder::UserSpecifiedFocusComparator
+// (android-36 FocusFinder.java:892-996)
+///////////////////////////////////////////////////////////////////////////////
+
+View* FocusFinder::UserSpecifiedFocusComparator::nextFocus(View* view) const {
+    auto it = mNextFoci.find(view);
+    return it != mNextFoci.end() ? it->second : nullptr;
+}
+
+View* FocusFinder::UserSpecifiedFocusComparator::headOf(View* view) const {
+    auto it = mHeadsOfChains.find(view);
+    return it != mHeadsOfChains.end() ? it->second : nullptr;
+}
+
+void FocusFinder::UserSpecifiedFocusComparator::recycle() {
+    mRoot = nullptr;
+    mHeadsOfChains.clear();
+    mIsConnectedTo.clear();
+    mOriginalOrdinal.clear();
+    mNextFoci.clear();
+}
+
+void FocusFinder::UserSpecifiedFocusComparator::setFocusables(
+        const std::vector<View*>& focusables, View* root) {
+    mRoot = root;
+    for (size_t i = 0; i < focusables.size(); ++i) {
+        mOriginalOrdinal[focusables.at(i)] = (int)i;
+    }
+
+    for (int i = (int)focusables.size() - 1; i >= 0; i--) {
+        View* view = focusables.at(i);
+        View* next = mNextFocusGetter(mRoot, view);
+        if (next != nullptr && mOriginalOrdinal.count(next) > 0) {
+            mNextFoci[view] = next;
+            mIsConnectedTo.insert(next);
+        }
+    }
+
+    for (int i = (int)focusables.size() - 1; i >= 0; i--) {
+        View* view = focusables.at(i);
+        View* next = nextFocus(view);
+        if (next != nullptr && mIsConnectedTo.count(view) == 0) {
+            setHeadOfChain(view);
+        }
+    }
+}
+
+void FocusFinder::UserSpecifiedFocusComparator::setHeadOfChain(View* head) {
+    for (View* view = head; view != nullptr; view = nextFocus(view)) {
+        View* otherHead = headOf(view);
+        if (otherHead != nullptr) {
+            if (otherHead == head) {
+                return; // This view has already had its head set properly
+            }
+            // A hydra -- multi-headed focus chain (e.g. A->C and B->C)
+            // Use the one we've already chosen instead and reset this chain.
+            view = head;
+            head = otherHead;
+        }
+        mHeadsOfChains[view] = head;
+    }
+}
+
+bool FocusFinder::UserSpecifiedFocusComparator::operator()(View* first, View* second) const {
+    if (first == second) {
+        return false;
+    }
+    // Order between views within a chain is immaterial -- next/previous is
+    // within a chain is handled elsewhere.
+    View* firstHead = headOf(first);
+    View* secondHead = headOf(second);
+    if (firstHead == secondHead && firstHead != nullptr) {
+        if (first == firstHead) {
+            return true;  // first is the head, it should be first
+        } else if (second == firstHead) {
+            return false; // second is the head, it should be first
+        } else if (nextFocus(first) != nullptr) {
+            return true;  // first is not the end of the chain
+        } else {
+            return false; // first is end of chain
+        }
+    }
+    bool involvesChain = false;
+    if (firstHead != nullptr) {
+        first = firstHead;
+        involvesChain = true;
+    }
+    if (secondHead != nullptr) {
+        second = secondHead;
+        involvesChain = true;
+    }
+
+    if (involvesChain) {
+        // keep original order between chains
+        return mOriginalOrdinal.at(first) < mOriginalOrdinal.at(second);
+    }
+    return false;
 }
 
 }//namespace

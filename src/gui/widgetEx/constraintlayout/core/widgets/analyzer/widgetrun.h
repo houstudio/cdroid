@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_WIDGET_RUN_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_WIDGET_RUN_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/widgets/analyzer/dependency.h>
 #include <widgetEx/constraintlayout/core/widgets/analyzer/dependencynode.h>
@@ -39,7 +40,7 @@ class RunGroup;
 class DimensionDependency;
 class DependencyNode;
 
-class WidgetRun : public Dependency {
+class CDROID_PUBLIC_API WidgetRun : public Dependency {
 public:
     enum class RunType { NONE, START, END, CENTER };
 

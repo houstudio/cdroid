@@ -17,10 +17,11 @@
 */
 #ifndef __WEARABLE_LINEAR_LAYOUTMANAGER_H__
 #define __WEARABLE_LINEAR_LAYOUTMANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
 namespace cdroid{
 class CurvingLayoutCallback;
-class WearableLinearLayoutManager:public LinearLayoutManager {
+class CDROID_PUBLIC_API WearableLinearLayoutManager:public LinearLayoutManager {
 public:
     DECLARE_UIEVENT(void,LayoutCallback,View&,RecyclerView&);
 private:

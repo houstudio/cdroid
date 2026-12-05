@@ -1,5 +1,6 @@
 #ifndef __ACTIVITYFACTORY_H__
 #define __ACTIVITYFACTORY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * CDROID Activity-instantiation registry — the className -> Window* factory that backs
  * Context.startActivity (the seam androidx ActivityNavigator ends in). Mirrors the
@@ -15,7 +16,7 @@
 namespace cdroid{
 class Window;
 
-class ActivityFactory{
+class CDROID_PUBLIC_API ActivityFactory{
 public:
     virtual ~ActivityFactory() = default;
     static void registerActivity(const std::string& className, std::function<Window*()> ctor);

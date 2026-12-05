@@ -10,6 +10,7 @@
 #include <algorithm>
 
 #include <porting/cdlog.h>
+#include <core/systemclock.h>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -133,23 +134,77 @@ bool RingtoneBackend::open(const std::string& path) {
 bool RingtoneBackend::play() {
     if (mPcm.empty()) return false;
     std::lock_guard<std::mutex> lock(mStreamMutex);
-    if (!mAudio) mAudio = std::make_shared<RtAudio>();
+    if (!mAudio) {
+        mAudio = std::make_shared<RtAudio>();
+        // Without a callback RtAudio prints every buffer-level error straight
+        // to stderr — a VMware/virtual-audio host underruns each period, so
+        // one alarm flooded the log. Log the first of each kind, stay quiet
+        // after that.
+        mAudio->setErrorCallback([](RtAudioErrorType type, const std::string& text){
+            static RtAudioErrorType last = RTAUDIO_NO_ERROR;
+            if (type != last) {
+                last = type;
+                LOGW("ringtone: RtAudio error %d: %s", (int)type, text.c_str());
+            }
+        });
+    }
+    // No-output latch (leak case 8): a failed open already proved there is
+    // no device; skip the re-probe storm. Headless hosts escalate the
+    // window (see mNoOutputStrikes) — a flat one-minute latch still paid
+    // one libasound probe residue per ring event (~40KB/h on the soak host).
+    if (mNoOutputUntilMs != 0 && SystemClock::elapsedRealtime() < mNoOutputUntilMs) {
+        LOGE("ringtone: no output device (latched)");
+        return false;
+    }
+    mNoOutputUntilMs = 0;
     if (!mAudio->isStreamOpen()) {
         RtAudio::StreamParameters params;
-        params.deviceId = mAudio->getDefaultOutputDevice();
+        // Probe once per backend (see the header note); every re-probe leaks
+        // an ALSA config-parse residue behind libasound.
+        if (!mDeviceIdValid) {
+            mDeviceId = mAudio->getDefaultOutputDevice();
+            mDeviceIdValid = true;
+            if (mDeviceId == 0) {
+                // The probe found no output device at all: headless host.
+                // Escalate 60s -> 5min -> 30min -> process lifetime — such a
+                // host never grows audio, so every post-backoff re-probe is
+                // pure retained residue.
+                constexpr int64_t kBackoffMs[] = { 60'000, 5 * 60'000, 30 * 60'000 };
+                constexpr int kSteps = (int)(sizeof(kBackoffMs) / sizeof(kBackoffMs[0]));
+                const int s = std::min(mNoOutputStrikes, kSteps - 1);
+                ++mNoOutputStrikes;
+                mDeviceIdValid = false;   // post-backoff retry re-probes (hotplug)
+                if (mNoOutputStrikes > kSteps) {
+                    mNoOutputUntilMs = INT64_MAX;
+                    LOGE("ringtone: no output device — latched for process lifetime");
+                } else {
+                    mNoOutputUntilMs = SystemClock::elapsedRealtime() + kBackoffMs[s];
+                    LOGE("ringtone: no output device — backoff %lldms", (long long)kBackoffMs[s]);
+                }
+                return false;
+            }
+        }
+        params.deviceId = mDeviceId;
         params.nChannels = OUT_CHANNELS;
         params.firstChannel = 0;
-        unsigned int bufferFrames = 512;
+        // 1024 frames (~23ms @44.1k): enough slack for valgrind's feeder
+        // slowdown without inflating the ring latency.
+        unsigned int bufferFrames = 1024;
         mAudio->openStream(&params, nullptr, RTAUDIO_SINT16, mSampleRate,
                 &bufferFrames, &RingtoneBackend::audioCallback, this);
     }
     if (mAudio->isStreamOpen()) {
         mCursor = 0;
+        mNoOutputStrikes = 0;   // a live stream proved output exists again
         if (!mAudio->isStreamRunning()) mAudio->startStream();
         mPlaying = true;
         return true;
     }
     LOGE("ringtone: RtAudio open failed (no output device?)");
+    // The cached device id just failed to open: drop it so the post-latch
+    // retry re-probes (a USB/audio-device hotplug changes the right answer).
+    mDeviceIdValid = false;
+    mNoOutputUntilMs = SystemClock::elapsedRealtime() + 60'000;
     return false;
 }
 
@@ -160,6 +215,14 @@ void RingtoneBackend::stop() {
         if (mAudio->isStreamRunning()) mAudio->abortStream();
         if (mAudio->isStreamOpen()) mAudio->closeStream();
     }
+    // Release the decoded buffer with the stream (AOSP MediaPlayer semantics:
+    // stop frees the decoder's resources). mPcm.clear() would KEEP the
+    // capacity — after the longest ringtone has played once, ~2.9MB stays
+    // resident forever; swap-to-empty returns it and the next open()
+    // re-decodes. Past closeStream() the RtAudio callback is gone, so the
+    // buffer has no concurrent reader under this lock.
+    std::vector<int16_t>().swap(mPcm);
+    mCursor = 0;
 }
 
 int32_t RingtoneBackend::audioCallback(void* outputBuffer, void* /*inputBuffer*/,

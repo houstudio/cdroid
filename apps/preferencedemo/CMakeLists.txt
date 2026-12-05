@@ -16,22 +16,31 @@ include_directories(
    ${CMAKE_SOURCE_DIR}/src/bluetooth  # cdblue (connected devices screen)
 )
 
-add_executable(preferencedemo
-    main.cc
-    bluetooth/localbluetoothmanager.cc
-    bluetooth/localbluetoothprofilemanager.cc
-    bluetooth/cachedbluetoothdevice.cc
-    bluetooth/cachedbluetoothdevicemanager.cc
-    bluetooth/bluetoothutils.cc
-    bluetooth/bluetoothdevicepreference.cc
-    bluetooth/bluetoothprogresscategory.cc
-    bluetooth/devicelistpreferencefragment.cc
-)
+# cdblue/BlueZ is Linux-only; on Android the connected-devices screens stay
+# out (main.cc's bluetooth wiring is not android-gated yet — deferred)
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    set(PREFDEMO_BT_SRCS "")
+else()
+    set(PREFDEMO_BT_SRCS
+        bluetooth/localbluetoothmanager.cc
+        bluetooth/localbluetoothprofilemanager.cc
+        bluetooth/cachedbluetoothdevice.cc
+        bluetooth/cachedbluetoothdevicemanager.cc
+        bluetooth/bluetoothutils.cc
+        bluetooth/bluetoothdevicepreference.cc
+        bluetooth/bluetoothprogresscategory.cc
+        bluetooth/devicelistpreferencefragment.cc
+        bluetoothscreen.cc)
+endif()
+add_cdroid_executable(preferencedemo main.cc settingsfragment.cc networkscreen.cc prefdialogfragments.cc ${PREFDEMO_BT_SRCS})
 
 # App pak: the settings preference XMLs + value arrays, compiled to binary
 # AXML/arsc (aapt2, -I framework.apk + widgetex.apk) and loaded at runtime
 # as preferencedemo.pak beside the binary.
-CreatePAK(preferencedemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/preferencedemo.pak ${PROJECT_SOURCE_DIR}/R.h EMBED_EXE)
+CreatePAK(preferencedemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/preferencedemo.pak ${PROJECT_SOURCE_DIR}/R.h RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
 
-target_link_libraries(preferencedemo PRIVATE cdroid cdnet cdblue)
+target_link_libraries(preferencedemo PRIVATE cdroid cdnet)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+    target_link_libraries(preferencedemo PRIVATE cdblue)
+endif()
 install(TARGETS preferencedemo DESTINATION bin)

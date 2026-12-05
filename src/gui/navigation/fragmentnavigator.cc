@@ -16,6 +16,11 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <navigation/fragmentnavigator.h>
+#include <lifecycle/lifecycleeventobserver.h>
+#include <lifecycle/lifecycleowner.h>
+#include <core/handler.h>
+#include <algorithm>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <navigation/navigatorstate.h>
 #include <fragment/fragment.h>
@@ -27,7 +32,53 @@ namespace cdroid{
 
 FragmentNavigator::FragmentNavigator(FragmentManager* fm, int containerId)
     : mFragmentManager(fm), mContainerId(containerId){
-    mName = "fragment";
+    mName = kNavigatorName;
+}
+
+FragmentNavigator::~FragmentNavigator(){
+    // Observer copies may outlive this navigator inside their fragments' registries; lowering
+    // the token turns every surviving copy into a no-op (EventSet copies share identity, not
+    // lifetime).
+    mAlive->store(false);
+    mTransitionObservers.clear();
+}
+
+void FragmentNavigator::attachTransitionObservers(NavBackStackEntry* entry, Fragment* fragment){
+    // androidx attachObservers (:274-282), on the value-semantic observer face: the fragment's
+    // lifecycle settles the transition. ON_RESUME completes the enter (androidx
+    // fragmentViewObserver's ON_RESUME branch requires the entry on the back stack; this port
+    // rides the fragment lifecycle — the legacy setCustomAnimations do not gate the view
+    // lifecycle). ON_DESTROY completes every in-progress entry bound to the dying fragment
+    // (androidx fragmentObserver :95-111; the fragment's tag IS the entry id — covers both
+    // the popped entry and the replaced outgoing one).
+    if(!entry || !fragment) return;
+    const std::string id = entry->getId();
+    auto alive = mAlive;
+    NavBackStackEntry* observed = entry;
+    lifecycle::LifecycleEventObserver observer;
+    observer.onStateChanged = [alive, this, observed, id]
+            (lifecycle::LifecycleOwner&, lifecycle::Lifecycle::Event event){
+        if(!alive->load()) return;
+        NavigatorState* state = getState();
+        if(!state) return;
+        if(event == lifecycle::Lifecycle::Event::ON_RESUME){
+            const auto& stack = state->getBackStack();
+            if(std::find(stack.begin(), stack.end(), observed) != stack.end()){
+                state->markTransitionComplete(observed);
+            }
+        }else if(event == lifecycle::Lifecycle::Event::ON_DESTROY){
+            const std::vector<NavBackStackEntry*> inProgress(
+                    state->getTransitionsInProgress().begin(),
+                    state->getTransitionsInProgress().end());
+            for(NavBackStackEntry* e : inProgress){
+                if(e->getId() == id) state->markTransitionComplete(e);
+            }
+            mTransitionObservers.erase(id);   // the registry never dispatches past DESTROYED
+        }
+    };
+    fragment->getLifecycle().addObserver(observer);
+    mTransitionObservers[id] = observer;   // master copy (EventSet identity); removal unused —
+                                           // the registry dies with its fragment
 }
 
 NavDestination* FragmentNavigator::createDestination(){
@@ -69,7 +120,13 @@ void FragmentNavigator::navigate(NavBackStackEntry* entry, NavOptions* navOption
                               && (mSavedIds.erase(entry->getId()) > 0);
     if(restoreState){
         if(mFragmentManager) mFragmentManager->restoreBackStack(entry->getId());
-        if(getState()) getState()->push(entry);
+        // androidx :441: restore goes through pushWithTransition too; the completion observer
+        // binds to the RESTORED fragment (same tag = entry id).
+        if(mFragmentManager){
+            if(Fragment* restored = mFragmentManager->findFragmentByTag(entry->getId()))
+                attachTransitionObservers(entry, restored);
+        }
+        if(getState()) getState()->pushWithTransition(entry);
         return;
     }
     FragmentFactory factory;
@@ -83,7 +140,9 @@ void FragmentNavigator::navigate(NavBackStackEntry* entry, NavOptions* navOption
         const int exit = navOptions->getExitAnim();
         const int popEnter = navOptions->getPopEnterAnim();
         const int popExit = navOptions->getPopExitAnim();
-        if(enter != 0 || exit != 0 || popEnter != 0 || popExit != 0){
+        // androidx gates on != -1 (the "none" sentinel), not != 0 — a ported -1 must not be
+        // treated as a real animation resource id.
+        if(enter != -1 || exit != -1 || popEnter != -1 || popExit != -1){
             t->setCustomAnimations(enter, exit, popEnter, popExit);
         }
     }
@@ -94,9 +153,11 @@ void FragmentNavigator::navigate(NavBackStackEntry* entry, NavOptions* navOption
         t->addToBackStack(entry->getId());
     }
     t->commit();
-    // androidx :469 — push the entry onto this navigator's state (drives the NavController back
-    // queue via the push handler, then this state's own back stack).
-    if(getState()) getState()->push(entry);
+    // androidx :467-469 — push through pushWithTransition (the entry and the outgoing top are
+    // held at STARTED until the fragment lifecycle settles; attachTransitionObservers wires
+    // the markTransitionComplete side).
+    attachTransitionObservers(entry, fragment);
+    if(getState()) getState()->pushWithTransition(entry);
 }
 
 void FragmentNavigator::popBackStack(NavBackStackEntry* popUpTo, bool savedState){
@@ -111,7 +172,9 @@ void FragmentNavigator::popBackStack(NavBackStackEntry* popUpTo, bool savedState
     } else if(mFragmentManager){
         mFragmentManager->popBackStackImmediate(popUpTo->getId(), FragmentManager::POP_BACK_STACK_INCLUSIVE);
     }
-    if(getState()) getState()->pop(popUpTo, savedState);
+    // androidx :363-368 — pop through popWithTransition: the popped entry stays in
+    // transitionsInProgress until its fragment's ON_DESTROY completes it.
+    if(getState()) getState()->popWithTransition(popUpTo, savedState);
 }
 
 bool FragmentNavigator::popBackStack(){

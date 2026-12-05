@@ -24,10 +24,13 @@
 #include <core/context.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(TransitionSet, "android.transition.TransitionSet");
+
 
 // android: anonymous TransitionListener in runAnimators (sequential) that starts the next
 // child when the previous one ends. Now wired inline in runAnimators as an EventSet
@@ -82,7 +85,7 @@ TransitionSet& TransitionSet::addTransition(Transition* transition) {
             transition->setPropagation(mPropagation); // share the same shared_ptr, not a re-wrap
         }
         if ((mChangeFlags & FLAG_CHANGE_PATH_MOTION) != 0) {
-            transition->setPathMotion(getPathMotion());
+            transition->setPathMotion(getPathMotionShared());
         }
         if ((mChangeFlags & FLAG_CHANGE_EPICENTER) != 0) {
             transition->setEpicenterCallback(getEpicenterCallback());
@@ -130,8 +133,11 @@ TransitionSet& TransitionSet::setInterpolator(const TimeInterpolator* interpolat
 void TransitionSet::setPathMotion(PathMotion* pathMotion) {
     Transition::setPathMotion(pathMotion);
     mChangeFlags |= FLAG_CHANGE_PATH_MOTION;
+    // Children SHARE the adopted object (one owner): forwarding the raw pointer would let
+    // every child adopt it again = N independent owners of one heap object (review 1004).
+    const std::shared_ptr<PathMotion> shared = getPathMotionShared();
     for (Transition* child : mTransitions) {
-        child->setPathMotion(pathMotion);
+        child->setPathMotion(shared);
     }
 }
 
@@ -307,30 +313,37 @@ void TransitionSet::runAnimators() {
 }
 
 // ---- lifecycle delegation ----
+// The four child loops snapshot mTransitions first (androidx transitionsAsArray:
+// "iterable even if mTransitions has been mutated during the iteration") — child
+// listeners run user code that may addTransition/removeTransition mid-walk.
 void TransitionSet::pause(View* sceneRoot) {
     Transition::pause(sceneRoot);
-    for (Transition* child : mTransitions) {
+    std::vector<Transition*> children = mTransitions;
+    for (Transition* child : children) {
         child->pause(sceneRoot);
     }
 }
 
 void TransitionSet::resume(View* sceneRoot) {
     Transition::resume(sceneRoot);
-    for (Transition* child : mTransitions) {
+    std::vector<Transition*> children = mTransitions;
+    for (Transition* child : children) {
         child->resume(sceneRoot);
     }
 }
 
 void TransitionSet::cancel() {
     Transition::cancel();
-    for (Transition* child : mTransitions) {
+    std::vector<Transition*> children = mTransitions;
+    for (Transition* child : children) {
         child->cancel();
     }
 }
 
 void TransitionSet::forceToEnd(ViewGroup* sceneRoot) {
     Transition::forceToEnd(sceneRoot);
-    for (Transition* child : mTransitions) {
+    std::vector<Transition*> children = mTransitions;
+    for (Transition* child : children) {
         child->forceToEnd(sceneRoot);
     }
 }

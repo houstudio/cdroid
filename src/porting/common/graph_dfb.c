@@ -92,23 +92,30 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
     return ret;
 }
 
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    LOGV("setopacity=%d",alpha);
-    IDirectFBSurface*surf=(IDirectFBSurface*)surface;
-    IDirectFBDisplayLayer *dispLayer;
-    directfb->GetDisplayLayer( directfb, DLID_PRIMARY, &dispLayer );
-    LOGE_IF(NULL==surface,"g_hw_layer is null,global alpha setting failed");
-    return dispLayer->SetOpacity(dispLayer,alpha);
-}
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rec,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rec,uint32_t color,GFXOp op) {
     IDirectFBSurface*surf=(IDirectFBSurface*)surface;
     GFXRect r= {0,0,0,0};
     if(NULL==rec)
         surf->GetSize(surf,&r.w,&r.h);
     else
         r=*rec;
-    surf->SetColor(surf,(color>>24),(color>>16),(color>>8),color);
+    /* A8R8G8B8 decode: the historic call passed the bytes rotated one
+     * position (alpha took the LOW byte — an opaque-black clear came out
+     * solid red). DirectFB SetColor takes straight RGBA and the contract
+     * color is premultiplied, so un-premultiply for the blend. */
+    uint8_t a = (uint8_t)(color >> 24);
+    uint8_t rr = (color >> 16) & 0xFF, gg = (color >> 8) & 0xFF, bb = color & 0xFF;
+    if (op == GOP_SRC_OVER && a != 0 && a != 255) {
+        rr = (uint8_t)((rr * 255 + a / 2) / a);
+        gg = (uint8_t)((gg * 255 + a / 2) / a);
+        bb = (uint8_t)((bb * 255 + a / 2) / a);
+    }
+    surf->SetColor(surf, rr, gg, bb, a);
+    if (op == GOP_SRC_OVER)
+        surf->SetDrawingFlags(surf, DSDRAW_BLEND);  /* "uses alpha from color" */
+    else
+        surf->SetDrawingFlags(surf, DSDRAW_NOFX);   /* sticky per-surface state */
     surf->FillRectangle(surf,r.x,r.y,r.w,r.h);
     return E_OK;
 }
@@ -156,7 +163,21 @@ int32_t GFXSetSurfaceColorKey(GFXHANDLE surface,uint32_t color) {
     IDirectFBSurface*dfbsrc=(IDirectFBSurface*)surface;
 }
 
-int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect*srcrect) {
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+    /* Scaling: IDirectFBSurface::StretchBlit handles it natively.
+     * GFXBlitOpt.filter approximates: StretchBlt's resting sampler is
+     * point-sampled, so GFX_SCALE_NEAREST (the dim tile's flat fill) is
+     * satisfied by the default path; BILINEAR rides the same sampler. */
+
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
+           ))
+        return E_ERROR;   /* no scaler on this backend */
+    (void)opt;
     int ret,dstwidth,dstheight;
     GFXRect rs = {0,0},rd;
     IDirectFBSurface*dfbsrc = (IDirectFBSurface*)srcsurface;
@@ -189,7 +210,12 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
     rd = rs;
     dx += screenMargin.x;
     dy += screenMargin.y;
-    dfbdst->Blit(dfbdst,dfbsrc,&rs,dx,dy);
+    if (dstrect && (dstrect->w != rs.w || dstrect->h != rs.h)) {
+        DFBRectangle dstr = { .x=dx, .y=dy, .w=dstrect->w, .h=dstrect->h };
+        dfbdst->StretchBlit(dfbdst,dfbsrc,&rs,&dstr);
+    } else {
+        dfbdst->Blit(dfbdst,dfbsrc,&rs,dx,dy);
+    }
     region.x1= dx;
     region.y1= dy;
     region.x2= dx + rd.w;

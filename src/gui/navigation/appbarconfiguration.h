@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __APPBARCONFIGURATION_H__
 #define __APPBARCONFIGURATION_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.ui.AppBarConfiguration. Determines which destinations
  * are "top level" (no Up arrow, drawer button instead) and the optional drawer layout.
@@ -29,7 +30,7 @@ namespace cdroid{
 class DrawerLayout;
 class Openable;
 
-class AppBarConfiguration{
+class CDROID_PUBLIC_API AppBarConfiguration{
 public:
     // androidx AppBarConfiguration.OnNavigateUpListener: called when navigateUp
     // can't pop any further (fallback for the Up button).
@@ -58,7 +59,7 @@ private:
     OnNavigateUpListener mFallbackOnNavigateUpListener;
 };
 
-class AppBarConfiguration::Builder{
+class CDROID_PUBLIC_API AppBarConfiguration::Builder{
 public:
     Builder& addTopLevelRoute(const std::string& route){ mTopLevelRoutes.insert(route); return *this; }
     Builder& setTopLevelRoutes(const std::set<std::string>& routes){ mTopLevelRoutes = routes; return *this; }

@@ -17,6 +17,7 @@
 */
 #ifndef __SCROLL_VIEW_FLING_WATCHER_H__
 #define __SCROLL_VIEW_FLING_WATCHER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/flingwatcherfactory.h>
 #include <core/handler.h>
 #include <widget/scrollview.h>
@@ -27,7 +28,7 @@ namespace cdroid{
 // events are watched: the fling is assumed finished at the top/bottom of the view or when
 // no event arrives within MAX_WAIT_TIME_MS. Upstream "implements OnScrollChangeListener"
 // becomes a by-value View::OnScrollChangeListener member wired back to this class.
-class ScrollViewFlingWatcher: public FlingWatcherFactory::FlingWatcher{
+class CDROID_PUBLIC_API ScrollViewFlingWatcher: public FlingWatcherFactory::FlingWatcher{
 private:
     static constexpr int MAX_WAIT_TIME_MS = 100;
     Handler mMainThreadHandler;

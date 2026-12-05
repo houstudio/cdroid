@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/button.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 
 namespace cdroid{
@@ -35,7 +36,11 @@ Button::~Button() {
 }
 
 PointerIcon* Button::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
-    if ((getPointerIcon() == nullptr) && isClickable() && isEnabled()) {
+    // android-36 Button.java:200-214 — the pointer default IS the arrow under
+    // the flag, so only the flag-off flavor installs the hand explicitly.
+    if (!View::sEnableArrowIconOnHoverWhenClickable && (getPointerIcon() == nullptr)
+            && isClickable() && isEnabled()
+            && event.isFromSource(InputDevice::SOURCE_MOUSE)) {
         return PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_HAND);
     }
     return TextView::onResolvePointerIcon(event, pointerIndex);

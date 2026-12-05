@@ -29,7 +29,7 @@ ViewAssertionPtr ViewAssertions::matches(MatcherPtr<View> viewMatcher) {
         explicit Matches(MatcherPtr<View> matcher) : mMatcher(std::move(matcher)) {}
         void check(View* view, NoMatchingViewException* noViewFoundException) override {
             if (noViewFoundException != nullptr) {
-                throw *noViewFoundException;
+                throw std::move(*noViewFoundException);
             }
             ViewMatchers::assertThat(view, *mMatcher,
                     "'" + StringDescription::toString(*mMatcher)
@@ -49,7 +49,7 @@ ViewAssertionPtr ViewAssertions::selectedDescendantsMatch(MatcherPtr<View> selec
             : mSelector(std::move(selector)), mMatcher(std::move(matcher)) {}
         void check(View* view, NoMatchingViewException* noViewFoundException) override {
             if (noViewFoundException != nullptr) {
-                throw *noViewFoundException;
+                throw std::move(*noViewFoundException);
             }
             if (view == nullptr) {
                 throw std::invalid_argument("view must not be null");

@@ -4,7 +4,6 @@
 #ifndef __REMUSIC_MAINFRAGMENT_H__
 #define __REMUSIC_MAINFRAGMENT_H__
 
-#include <cdroid.h>
 #include <fragment/fragment.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 

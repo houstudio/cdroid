@@ -24,6 +24,7 @@ SET(DRAWABLE_SOURCES
     drawable/hwvectordrawable.cc
     drawable/hwvectordrawableutils.cc
     drawable/insetdrawable.cc
+    drawable/icon.cc
     drawable/layerdrawable.cc
     drawable/levellistdrawable.cc
     drawable/ninepatch.cc

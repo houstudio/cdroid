@@ -22,6 +22,7 @@
 #include <widgetEx/wear/multipagepresenter.h>
 #include <widgetEx/wear/multipageui.h>
 #include <widgetEx/wear/wearabledrawercontroller.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <view/accessibility/accessibilitymanager.h>
 #include <view/gravity.h>

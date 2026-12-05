@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_VIEWASSERTIONS_H
 #define CDROID_ESPRESSO_VIEWASSERTIONS_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.ViewAssertions — a collection of common
@@ -14,7 +15,7 @@ class View;
 
 namespace espresso {
 
-class ViewAssertions {
+class CDROID_PUBLIC_API ViewAssertions {
 public:
     /** Asserts that a view does not exist in the view hierarchy. */
     static ViewAssertionPtr doesNotExist();

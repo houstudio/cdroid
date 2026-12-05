@@ -18,6 +18,7 @@
 #include <preference/edittextpreferencedialogfragment.h>
 #include <preference/edittextpreference.h>
 #include <widget/edittext.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/bundle.h>
 #include <stdexcept>

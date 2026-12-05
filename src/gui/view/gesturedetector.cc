@@ -68,6 +68,16 @@ GestureDetector::GestureDetector(Context* context,const OnGestureListener& liste
     :GestureDetector(context,listener,nullptr){
 }
 
+GestureDetector::GestureDetector(const OnGestureListener& listener,Handler* handler)
+    // android-36 :370 deprecated form delegates with a null context.
+    :GestureDetector(nullptr,listener,handler){
+}
+
+GestureDetector::GestureDetector(const OnGestureListener& listener)
+    // android-36 :387 deprecated form delegates with null context/handler.
+    :GestureDetector(nullptr,listener,nullptr){
+}
+
 GestureDetector::GestureDetector(Context* context,const OnGestureListener& listener,Handler*handler)
     :GestureDetector(context,listener,handler,VelocityTracker::VELOCITY_TRACKER_STRATEGY_DEFAULT){
 }
@@ -103,6 +113,16 @@ GestureDetector::~GestureDetector() {
     if (mPreviousUpEvent) {
         mPreviousUpEvent->recycle();
         mPreviousUpEvent = nullptr;
+    }
+    // Same GC-to-pool story as the events above, and it was missed the same
+    // way: a detector dying mid-gesture (no ACTION_UP reaches it, so the
+    // UP-path recycle never runs) abandoned its tracker — one definite-lost
+    // VelocityTracker per such death. The pool reuses blocks across holders,
+    // so valgrind blames whichever holder FIRST allocated each leaked block
+    // (ViewDragHelper/ScrollView stacks included); the last holder is here.
+    if (mVelocityTracker) {
+        mVelocityTracker->recycle();
+        mVelocityTracker = nullptr;
     }
 }
 
@@ -272,8 +292,9 @@ bool GestureDetector::onTouchEvent(MotionEvent& ev) {
 
         if (mIsLongpressEnabled) {
             mHandler->removeMessages(LONG_PRESS);
-            mHandler->sendMessageAtTime(mHandler->obtainMessage(LONG_PRESS, TOUCH_GESTURE_CLASSIFIED__CLASSIFICATION__LONG_PRESS, 0 /* arg2 */),
-                    mCurrentDownEvent->getDownTime() + ViewConfiguration::getLongPressTimeout());
+            Message* lp = mHandler->obtainMessage(LONG_PRESS, TOUCH_GESTURE_CLASSIFIED__CLASSIFICATION__LONG_PRESS, 0 /* arg2 */);
+            if (!mHandler->sendMessageAtTime(lp, mCurrentDownEvent->getDownTime() + ViewConfiguration::getLongPressTimeout()))
+                lp->recycle();   // GC stand-in on the dead-looper path
         }
         mHandler->sendEmptyMessageAtTime(SHOW_PRESS, mCurrentDownEvent->getDownTime() + TAP_TIMEOUT);
         handled |= (mListener.onDown?mListener.onDown(ev):false);
@@ -307,8 +328,10 @@ bool GestureDetector::onTouchEvent(MotionEvent& ev) {
                         // reschedule long press with a modified timeout.
                         const long longPressTimeout = ViewConfiguration::getLongPressTimeout();
                         mHandler->removeMessages(LONG_PRESS);
-                        mHandler->sendMessageAtTime(mHandler->obtainMessage(LONG_PRESS,TOUCH_GESTURE_CLASSIFIED__CLASSIFICATION__LONG_PRESS,0 /* arg2 */),
-                                ev.getDownTime() + (long) (longPressTimeout * mAmbiguousGestureMultiplier));
+                        Message* lp = mHandler->obtainMessage(LONG_PRESS,TOUCH_GESTURE_CLASSIFIED__CLASSIFICATION__LONG_PRESS,0 /* arg2 */);
+                        if (!mHandler->sendMessageAtTime(lp,
+                                ev.getDownTime() + (long) (longPressTimeout * mAmbiguousGestureMultiplier)))
+                            lp->recycle();   // GC stand-in on the dead-looper path
                     }
                     // Inhibit default scroll. If a gesture is ambiguous, we prevent scroll
                     // until the gesture is resolved.

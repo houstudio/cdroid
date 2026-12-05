@@ -17,6 +17,7 @@
 */
 #ifndef __ABS_LIST_VIEW_FLING_WATCHER_H__
 #define __ABS_LIST_VIEW_FLING_WATCHER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/flingwatcherfactory.h>
 #include <widget/abslistview.h>
 namespace cdroid{
@@ -24,7 +25,7 @@ namespace cdroid{
 // Ported from androidx.wear.widget.drawer.AbsListViewFlingWatcher
 // (AbsListViewFlingWatcher.java:36-84). Upstream "implements OnScrollListener" becomes a
 // by-value AbsListView::OnScrollListener member wired back to this class.
-class AbsListViewFlingWatcher: public FlingWatcherFactory::FlingWatcher{
+class CDROID_PUBLIC_API AbsListViewFlingWatcher: public FlingWatcherFactory::FlingWatcher{
 private:
     FlingWatcherFactory::FlingListener& mListener;
     AbsListView* mListView; /* borrowed; upstream WeakReference<AbsListView> */

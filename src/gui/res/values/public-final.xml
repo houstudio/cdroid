@@ -4051,8 +4051,6 @@
   <public type="attr" name="selectedTextColor" id="0x01011009" />
   <public type="attr" name="selectedfontFamily" id="0x0101100a" />
   <public type="attr" name="showGrid" id="0x0101100b" />
-  <public type="attr" name="state_drag_acceptable" id="0x0101100c" />
-  <public type="attr" name="state_drag_hoved" id="0x0101100d" />
   <public type="attr" name="textColor2" id="0x0101100e" />
   <public type="attr" name="tickLabelSize" id="0x0101100f" />
   <public type="attr" name="tickLabels" id="0x01011010" />
@@ -4103,6 +4101,9 @@
   <public type="attr" name="contentPaddingTop" id="0x0101103d" />
   <public type="attr" name="contentPaddingRight" id="0x0101103e" />
   <public type="attr" name="contentPaddingBottom" id="0x0101103f" />
+  <!-- Keyboard keyHintLabel (LatinIME latin:keyHintLabel port; see
+       attrs_cdroid.xml). -->
+  <public type="attr" name="keyHintLabel" id="0x01011040" />
 
   <!-- id/numberpicker_input: app NumberPicker override layouts reference
        @android:id/numberpicker_input so the framework NumberPicker finds its

@@ -15,12 +15,15 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <text/textutils.h>
 #include <widget/toolbar.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <menu/actionmenupresenter.h>
+#include <menu/menuinflater.h>
 #include <gui_features.h>
 
 namespace cdroid{
@@ -31,103 +34,108 @@ DECLARE_WIDGET2(Toolbar, "android.widget.Toolbar");
 Toolbar::Toolbar(Context*ctx)
     :Toolbar(ctx,nullptr){}
 
-Toolbar::Toolbar(Context*ctx,const AttributeSet* atts):Toolbar(ctx,atts,0){}
+Toolbar::Toolbar(Context*ctx,const AttributeSet* atts)
+    // 36:227-229 - the XML ctor defaults to toolbarStyle, not 0.
+    :Toolbar(ctx,atts,(int)internal::R::attr::toolbarStyle){}
 
-Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr):ViewGroup(ctx,pAttrs, defStyleAttr){
+Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
+    :Toolbar(ctx,pAttrs,defStyleAttr,0){}
+
+Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+    :ViewGroup(ctx,pAttrs, defStyleAttr, defStyleRes){
     initToolbar();
 
     // Styled-attribute reads (AOSP Toolbar ctor body, verbatim order/methods).
     // Text-XML ctor path dropped: resolves only through the binary-AXML
     // TypedArray; a==null (text XML / no arsc) leaves the toolbar at defaults.
-    auto a = ctx->obtainStyledAttributes(pAttrs, R::styleable::Toolbar, defStyleAttr);
+    auto a = ctx->obtainStyledAttributes(pAttrs, R::styleable::Toolbar, defStyleAttr, defStyleRes);
     
-// AOSP reads these via getResourceId(@StyleRes int).
-mTitleTextAppearance = a->getResourceId(R::styleable::Toolbar_titleTextAppearance, 0);
-mSubtitleTextAppearance = a->getResourceId(R::styleable::Toolbar_subtitleTextAppearance, 0);
-// AOSP ensureNavButtonView passes R.attr.toolbarNavigationButtonStyle as the
-// ImageButton defStyleAttr; CDROID's res registers it as navigationButtonStyle.
-mNavButtonStyle = R::attr::navigationButtonStyle;
-// navigationButtonStyle is a private framework attr with no resource id
-// (skipped by gen_styleable) — not readable through the TypedArray.
-mGravity = a->getInteger(R::styleable::Toolbar_gravity, mGravity);
-mButtonGravity = a->getInteger(R::styleable::Toolbar_buttonGravity, Gravity::TOP);
-mTitleMarginStart = mTitleMarginEnd = mTitleMarginTop = mTitleMarginBottom =
-          a->getDimensionPixelOffset(R::styleable::Toolbar_titleMargin, 0);
-const int marginStart = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginStart, -1);
-if (marginStart >= 0) { mTitleMarginStart = marginStart; }
+    // AOSP reads these via getResourceId(@StyleRes int).
+    mTitleTextAppearance = a->getResourceId(R::styleable::Toolbar_titleTextAppearance, 0);
+    mSubtitleTextAppearance = a->getResourceId(R::styleable::Toolbar_subtitleTextAppearance, 0);
+    // AOSP ensureNavButtonView passes R.attr.toolbarNavigationButtonStyle as the
+    // ImageButton defStyleAttr; CDROID's res registers it as navigationButtonStyle.
+    mNavButtonStyle = R::attr::navigationButtonStyle;
+    // navigationButtonStyle is a private framework attr with no resource id
+    // (skipped by gen_styleable) — not readable through the TypedArray.
+    mGravity = a->getInteger(R::styleable::Toolbar_gravity, mGravity);
+    mButtonGravity = a->getInteger(R::styleable::Toolbar_buttonGravity, Gravity::TOP);
+    mTitleMarginStart = mTitleMarginEnd = mTitleMarginTop = mTitleMarginBottom =
+              a->getDimensionPixelOffset(R::styleable::Toolbar_titleMargin, 0);
+    const int marginStart = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginStart, -1);
+    if (marginStart >= 0) { mTitleMarginStart = marginStart; }
 
-const int marginEnd = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginEnd, -1);
-if (marginEnd >= 0) { mTitleMarginEnd = marginEnd; }
+    const int marginEnd = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginEnd, -1);
+    if (marginEnd >= 0) { mTitleMarginEnd = marginEnd; }
 
-const int marginTop = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginTop, -1);
-if (marginTop >= 0) { mTitleMarginTop = marginTop; }
+    const int marginTop = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginTop, -1);
+    if (marginTop >= 0) { mTitleMarginTop = marginTop; }
 
-const int marginBottom = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginBottom, -1);
-if (marginBottom >= 0) { mTitleMarginBottom = marginBottom; }
+    const int marginBottom = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginBottom, -1);
+    if (marginBottom >= 0) { mTitleMarginBottom = marginBottom; }
 
-mMaxButtonHeight = a->getDimensionPixelSize(R::styleable::Toolbar_maxButtonHeight, -1);
+    mMaxButtonHeight = a->getDimensionPixelSize(R::styleable::Toolbar_maxButtonHeight, -1);
 
-const int contentInsetStart= a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetStart,RtlSpacingHelper::UNDEFINED);
-const int contentInsetEnd  = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEnd, RtlSpacingHelper::UNDEFINED);
-const int contentInsetLeft = a->getDimensionPixelSize(R::styleable::Toolbar_contentInsetLeft, 0);
-const int contentInsetRight= a->getDimensionPixelSize(R::styleable::Toolbar_contentInsetRight, 0);
+    const int contentInsetStart= a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetStart,RtlSpacingHelper::UNDEFINED);
+    const int contentInsetEnd  = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEnd, RtlSpacingHelper::UNDEFINED);
+    const int contentInsetLeft = a->getDimensionPixelSize(R::styleable::Toolbar_contentInsetLeft, 0);
+    const int contentInsetRight= a->getDimensionPixelSize(R::styleable::Toolbar_contentInsetRight, 0);
 
-ensureContentInsets();
-mContentInsets->setAbsolute(contentInsetLeft, contentInsetRight);
+    ensureContentInsets();
+    mContentInsets->setAbsolute(contentInsetLeft, contentInsetRight);
 
-if (contentInsetStart != RtlSpacingHelper::UNDEFINED ||
-        contentInsetEnd != RtlSpacingHelper::UNDEFINED) {
-    mContentInsets->setRelative(contentInsetStart, contentInsetEnd);
-}
+    if (contentInsetStart != RtlSpacingHelper::UNDEFINED ||
+            contentInsetEnd != RtlSpacingHelper::UNDEFINED) {
+        mContentInsets->setRelative(contentInsetStart, contentInsetEnd);
+    }
 
-mContentInsetStartWithNavigation = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetStartWithNavigation, RtlSpacingHelper::UNDEFINED);
-mContentInsetEndWithActions = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEndWithActions, RtlSpacingHelper::UNDEFINED);
+    mContentInsetStartWithNavigation = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetStartWithNavigation, RtlSpacingHelper::UNDEFINED);
+    mContentInsetEndWithActions = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEndWithActions, RtlSpacingHelper::UNDEFINED);
 
-mCollapseIcon = a->getDrawable(R::styleable::Toolbar_collapseIcon);
-mCollapseDescription = a->getText(R::styleable::Toolbar_collapseContentDescription);
+    mCollapseIcon = a->getDrawable(R::styleable::Toolbar_collapseIcon);
+    mCollapseDescription = a->getString(R::styleable::Toolbar_collapseContentDescription);   // cold utf8-stored chain
 
-std::string title = a->getText(R::styleable::Toolbar_title);
-if (!title.empty()){
-    setTitle(title);
-}
+    std::u16string title = a->getText(R::styleable::Toolbar_title);   // u16 door: attr to view, no transcode
+    if (!title.empty()){
+        setTitle(title);
+    }
 
-std::string subtitle = a->getText(R::styleable::Toolbar_subtitle);
-if (!subtitle.empty()) {
-    setSubtitle(subtitle);
-}
-
-Drawable* navIcon = a->getDrawable(R::styleable::Toolbar_navigationIcon);
-if (navIcon != nullptr) {
-    setNavigationIcon(navIcon);
-}
-
-std::string navDesc = a->getText(R::styleable::Toolbar_navigationContentDescription);
-if (!navDesc.empty()) {
-    setNavigationContentDescription(navDesc);
-}
-
-Drawable* logo = a->getDrawable(R::styleable::Toolbar_logo);
-if (logo != nullptr) {
-    setLogo(logo);
-}
-
-std::string logoDesc = a->getText(R::styleable::Toolbar_logoDescription);
-if (!logoDesc.empty()) {
-    setLogoDescription(logoDesc);
-}
-
-if (a->hasValue(R::styleable::Toolbar_titleTextColor)) {
-    setTitleTextColor(a->getColor(R::styleable::Toolbar_titleTextColor, 0xffffffff));
-}
-
-if (a->hasValue(R::styleable::Toolbar_subtitleTextColor)) {
-    setSubtitleTextColor(a->getColor(R::styleable::Toolbar_subtitleTextColor, 0xffffffff));
-}
-
+    std::u16string subtitle = a->getText(R::styleable::Toolbar_subtitle);   // u16 door: attr to view, no transcode
+    if (!subtitle.empty()) {
+        setSubtitle(subtitle);
+    }
 
     // Set the default context, since setPopupTheme() may be a no-op.
     mPopupContext = mContext;
-    //setPopupTheme(a.getResourceId(R.styleable.Toolbar_popupTheme, 0));
+    setPopupTheme(a->getResourceId(R::styleable::Toolbar_popupTheme, 0));
+
+    Drawable* navIcon = a->getDrawable(R::styleable::Toolbar_navigationIcon);
+    if (navIcon != nullptr) {
+        setNavigationIcon(navIcon);
+    }
+
+    std::string navDesc = a->getString(R::styleable::Toolbar_navigationContentDescription);   // cold utf8-stored chain
+    if (!navDesc.empty()) {
+        setNavigationContentDescription(navDesc);
+    }
+
+    Drawable* logo = a->getDrawable(R::styleable::Toolbar_logo);
+    if (logo != nullptr) {
+        setLogo(logo);
+    }
+
+    std::string logoDesc = a->getString(R::styleable::Toolbar_logoDescription);   // cold utf8-stored chain
+    if (!logoDesc.empty()) {
+        setLogoDescription(logoDesc);
+    }
+
+    if (a->hasValue(R::styleable::Toolbar_titleTextColor)) {
+        setTitleTextColor(a->getColor(R::styleable::Toolbar_titleTextColor, 0xffffffff));
+    }
+
+    if (a->hasValue(R::styleable::Toolbar_subtitleTextColor)) {
+        setSubtitleTextColor(a->getColor(R::styleable::Toolbar_subtitleTextColor, 0xffffffff));
+    }
 }
 
 void Toolbar::initToolbar(){
@@ -189,6 +197,26 @@ void Toolbar::onAttachedToWindow(){
         }
         parent = parent->getParent();
     }
+}
+
+void Toolbar::setPopupTheme(int resId) {
+    if (mPopupTheme != resId) {
+        mPopupTheme = resId;
+        if (resId == 0) {
+            mPopupContext = mContext;
+        } else {
+            // AOSP re-wraps the popup context here (new ContextThemeWrapper).
+            // CDROID has no ContextThemeWrapper, so (like ActionMenuView::
+            // setPopupTheme in actionmenuview.cc) the popup context stays the
+            // toolbar's own context; only the theme resource id is stored and
+            // pushed into the ActionMenuView (ensureMenuView/setMenu).
+            mPopupContext = mContext;
+        }
+    }
+}
+
+int Toolbar::getPopupTheme() const {
+    return mPopupTheme;
 }
 
 void Toolbar::setTitleMargin(int start, int top, int end, int bottom){
@@ -409,10 +437,19 @@ void Toolbar::collapseActionView(){
 }
 
 std::string Toolbar::getTitle()const{
-    return mTitleText;
+    return TextUtils::utf16_utf8(mTitleText);   // boundary conversion
+}
+
+void Toolbar::setTitle(int resId){
+    // AOSP resolves via getContext().getText(resId); getText is the u16 door.
+    setTitle(getContext()->getText(resId));
 }
 
 void Toolbar::setTitle(const std::string&title){
+    setTitle(TextUtils::utf8_utf16(title));   // boundary conversion
+}
+
+void Toolbar::setTitle(const std::u16string&title){
     if (!title.empty()) {
         if (mTitleTextView == nullptr) {
             Context* context = getContext();
@@ -443,10 +480,19 @@ void Toolbar::setTitle(const std::string&title){
 }
 
 std::string Toolbar::getSubtitle()const{
-    return mSubtitleText;
+    return TextUtils::utf16_utf8(mSubtitleText);   // boundary conversion
+}
+
+void Toolbar::setSubtitle(int resId){
+    // AOSP resolves via getContext().getText(resId); getText is the u16 door.
+    setSubtitle(getContext()->getText(resId));
 }
 
 void Toolbar::setSubtitle(const std::string&subtitle){
+    setSubtitle(TextUtils::utf8_utf16(subtitle));   // boundary conversion
+}
+
+void Toolbar::setSubtitle(const std::u16string&subtitle){
     if (!subtitle.empty()) {
         if (mSubtitleTextView == nullptr) {
             mSubtitleTextView = new TextView(mContext,nullptr);
@@ -473,6 +519,33 @@ void Toolbar::setSubtitle(const std::string&subtitle){
         mSubtitleTextView->setText(subtitle);
     }
     mSubtitleText = subtitle;
+}
+
+void Toolbar::setTitleTextAppearance(Context* /*context*/, int resId){
+    // AOSP stores the resId (applied lazily by setTitle when the TextView is
+    // created) and applies it immediately when the view already exists.
+    // The context argument is unused upstream as well (Toolbar.java:859).
+    mTitleTextAppearance = resId;
+    if (mTitleTextView != nullptr) {
+        mTitleTextView->setTextAppearance(resId);
+    }
+}
+
+void Toolbar::setTitleTextAppearance(int resId){
+    setTitleTextAppearance(nullptr, resId);
+}
+
+void Toolbar::setSubtitleTextAppearance(Context* /*context*/, int resId){
+    // See setTitleTextAppearance; the context argument is unused upstream
+    // (Toolbar.java:870).
+    mSubtitleTextAppearance = resId;
+    if (mSubtitleTextView != nullptr) {
+        mSubtitleTextView->setTextAppearance(resId);
+    }
+}
+
+void Toolbar::setSubtitleTextAppearance(int resId){
+    setSubtitleTextAppearance(nullptr, resId);
 }
 
 void Toolbar::setTitleTextColor(int color){
@@ -512,6 +585,10 @@ void Toolbar::setCollapseContentDescription(const std::string&description){
 
 Drawable* Toolbar::getCollapseIcon() const{
     return (mCollapseButtonView != nullptr) ? mCollapseButtonView->getDrawable() : nullptr;
+}
+
+void Toolbar::setCollapseIcon(int resId){
+    setCollapseIcon(getContext()->getDrawable(resId));
 }
 
 void Toolbar::setCollapseIcon(Drawable* icon){
@@ -580,11 +657,24 @@ void Toolbar::ensureMenuView(){
     }
 }
 
+void Toolbar::inflateMenu(int resId){
+#if ENABLE(MENU)
+    // AOSP: getMenuInflater().inflate(resId, getMenu()); a stack MenuInflater
+    // is the port idiom (NavigationView::inflateMenu).
+    MenuInflater inflater(getContext());
+    inflater.inflate(resId, getMenu());
+#endif
+}
+
 void Toolbar::setNavigationContentDescription(const std::string&content){
     if(content.length())
         ensureNavButtonView();
     if(mNavButtonView)
         mNavButtonView->setContentDescription(content);
+}
+
+void Toolbar::setNavigationIcon(int resId){
+    setNavigationIcon(getContext()->getDrawable(resId));
 }
 
 void Toolbar::setNavigationIcon(Drawable*icon){
@@ -1578,4 +1668,45 @@ ActionMenuItemView* ToolbarUtils::getActionMenuItemView(Toolbar* toolbar, int me
 #endif
     return nullptr;
 }
+
+// AOSP Toolbar.java:1542 — the expanded-item id and overflow-open flag ride
+// their own SavedState.
+Parcelable* Toolbar::onSaveInstanceState() {
+    SavedState* state = new SavedState(ViewGroup::onSaveInstanceState());
+
+    if (mExpandedMenuPresenter != nullptr && mExpandedMenuPresenter->mCurrentExpandedItem != nullptr) {
+        state->expandedMenuItemId = mExpandedMenuPresenter->mCurrentExpandedItem->getItemId();
+    }
+
+    state->isOverflowOpen = isOverflowMenuShowing();
+
+    state->setParcelName("android.widget.Toolbar$SavedState");
+    return state;
+}
+
+// AOSP Toolbar.java:1555.
+void Toolbar::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP throws; be lenient)
+        ViewGroup::onRestoreInstanceState(state);
+        return;
+    }
+    ViewGroup::onRestoreInstanceState(*ss->getSuperState());
+
+    Menu* menu = mMenuView != nullptr ? mMenuView->peekMenu() : nullptr;
+    if (ss->expandedMenuItemId != 0 && mExpandedMenuPresenter != nullptr && menu != nullptr) {
+        MenuItem* item = menu->findItem(ss->expandedMenuItemId);
+        if (item != nullptr) {
+            item->expandActionView();
+        }
+    }
+
+    if (ss->isOverflowOpen) {
+        postShowOverflowMenu();
+    }
+}
+
+// AOSP Toolbar.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(Toolbar::SavedState, ToolbarSavedState,
+        "android.widget.Toolbar$SavedState")
 }//namespace

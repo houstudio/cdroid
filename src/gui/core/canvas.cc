@@ -50,6 +50,15 @@ Canvas::~Canvas(){
         GFXDestroySurface(mHandle);
 }
 
+void*Canvas::detachSurface(){
+    /* Ownership transfer (zero-copy ghost adoption): hand the GFX surface to
+     * the caller and null it so ~Canvas skips GFXDestroySurface — the buffer
+     * stays alive (and its pixels final) until the adopter releases it. */
+    void*h = mHandle;
+    mHandle = nullptr;
+    return h;
+}
+
 void*Canvas::getHandler()const{
     return mHandle;
 }

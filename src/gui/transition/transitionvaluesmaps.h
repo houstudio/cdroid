@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITIONVALUESMAPS_H__
 #define __CDROID_TRANSITION_TRANSITIONVALUESMAPS_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 
@@ -40,7 +41,7 @@ namespace cdroid {
  * viewValues stores shared_ptr<TransitionValues> so the same object is shared
  * with Transition's mStartValuesList/mEndValuesList (java reference identity).
  */
-struct TransitionValuesMaps {
+struct CDROID_PUBLIC_API TransitionValuesMaps {
     ArrayMap<View*, TransitionValuesPtr> viewValues;
     SparseArray<View*>    idValues;
     LongSparseArray<View*> itemIdValues;

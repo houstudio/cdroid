@@ -16,7 +16,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/viewpager.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <focusfinder.h>
 #include <porting/cdtypes.h>
@@ -42,7 +44,17 @@ static VPInterpolator sVPInterpolator;
 DECLARE_WIDGET2(ViewPager, "androidx.viewpager.widget.ViewPager");
 
 ViewPager::~ViewPager(){
-    delete mObserver;
+    // The registered observer copies retire themselves: they weak-watch the
+    // View-level alive flag (getAliveFlag, flipped at the top of ~View), so a
+    // notify on a still-live adapter no-ops instead of firing into this
+    // freed pager. Calling INTO the adapter here (the old contract teardown,
+    // setViewPagerObserver(DataSetObserver())) presumed it outlived the
+    // pager — owners that free their adapter first (DayPickerView's old
+    // dtor, deskclock's VerticalViewPager hosts) turned that call into a
+    // write into freed memory plus a leaked 24B EventSet control block per
+    // pager. The stale copy stays registered (bounded, one per pager) and
+    // fires as a no-op — the accepted ListPopupWindow teardown shape.
+
     delete mLeftEdge;
     delete mRightEdge;
     delete mMarginDrawable;
@@ -82,7 +94,7 @@ void ViewPager::initViewPager(const AttributeSet*atts){
     mScrollingCacheEnabled = false;
     mScrollState = SCROLL_STATE_IDLE;
     mAdapter  = nullptr;
-    mObserver = nullptr;
+    mObserver = DataSetObserver();
     mInLayout = false;
     mFirstLayout = true;
     mPageTransformer = nullptr;
@@ -185,7 +197,7 @@ void ViewPager::setScrollState(int newState){
 
 void ViewPager::setAdapter(PagerAdapter* adapter){
     if (mAdapter) {
-        mAdapter->setViewPagerObserver(nullptr);
+        mAdapter->setViewPagerObserver(DataSetObserver());   // clear
         mAdapter->startUpdate(this);
         for (int i = 0; i < mItems.size(); i++) {
             ItemInfo* ii = mItems[i];
@@ -204,7 +216,15 @@ void ViewPager::setAdapter(PagerAdapter* adapter){
     mExpectedAdapterCount = 0;
 
     if (mAdapter != nullptr) {
-        if (mObserver == nullptr)  mObserver = new PagerObserver(this);
+        /* Value-semantic observer: the callbacks travel with the copy the
+         * adapter stores; both events simply re-sync the pager state. The
+         * shared alive flag retires the copy when this pager dies. */
+        mObserver = DataSetObserver();
+        /* The View-level alive flag (flipped in ~View) retires the copies the
+         * adapter keeps when this pager dies. */
+        std::weak_ptr<bool> alive = getAliveFlag();
+        mObserver.onChanged     = [this, alive]{ const auto f = alive.lock(); if (f && *f) dataSetChanged(); };
+        mObserver.onInvalidated = [this, alive]{ const auto f = alive.lock(); if (f && *f) dataSetChanged(); };
         mAdapter->setViewPagerObserver(mObserver);
         mPopulatePending = false;
         const bool wasFirstLayout = mFirstLayout;
@@ -221,7 +241,10 @@ void ViewPager::setAdapter(PagerAdapter* adapter){
             requestLayout();
         }
     }
-    for(auto listener:mAdapterChangeListeners)
+    /* Snapshot before dispatch (re-entrant add/remove); auto& drops the
+     * element copies. */
+    std::vector<OnAdapterChangeListener> listeners = mAdapterChangeListeners;
+    for(auto& listener : listeners)
         if(listener)
            listener(*this, oldAdapter, adapter);
 }
@@ -360,7 +383,10 @@ void ViewPager::dispatchOnPageScrolled(int position, float offset, int offsetPix
     if (mOnPageChangeListener.onPageScrolled) {
         mOnPageChangeListener.onPageScrolled(position, offset, offsetPixels);
     }
-    for (auto ls:mOnPageChangeListeners) {
+    /* Snapshot before dispatch (re-entrant add/remove); auto& drops the
+     * element copies. */
+    const std::vector<OnPageChangeListener> listeners = mOnPageChangeListeners;
+    for (auto& ls : listeners) {
         if (ls.onPageScrolled) {
             ls.onPageScrolled(position, offset, offsetPixels);
         }
@@ -375,7 +401,9 @@ void ViewPager::dispatchOnPageSelected(int position) {
     if (mOnPageChangeListener.onPageSelected) {
         mOnPageChangeListener.onPageSelected(position);
     }
-    for (auto ls:mOnPageChangeListeners) {
+    /* Snapshot before dispatch (see dispatchOnPageScrolled). */
+    const std::vector<OnPageChangeListener> listeners = mOnPageChangeListeners;
+    for (auto& ls : listeners) {
         if (ls.onPageSelected) {
             ls.onPageSelected(position);
         }
@@ -390,7 +418,9 @@ void ViewPager::dispatchOnScrollStateChanged(int state) {
     if (mOnPageChangeListener.onPageScrollStateChanged) {
         mOnPageChangeListener.onPageScrollStateChanged(state);
     }
-    for (auto ls:mOnPageChangeListeners) {
+    /* Snapshot before dispatch (see dispatchOnPageScrolled). */
+    const std::vector<OnPageChangeListener> listeners = mOnPageChangeListeners;
+    for (auto& ls : listeners) {
         if (ls.onPageScrollStateChanged) {
             ls.onPageScrollStateChanged(state);
         }
@@ -942,6 +972,13 @@ void* ViewPager::getCurrent()const{
     return itemInfo ? itemInfo->object:nullptr;
 }
 
+ViewPager::ItemInfo* ViewPager::infoForChild(View* child) const{
+    for (ItemInfo* ii : mItems) {
+        if (ii->object == child) return ii;
+    }
+    return nullptr;
+}
+
 ViewPager::ItemInfo* ViewPager::infoForChild(View* child){
     for (int i = 0; i < mItems.size(); i++) {
         ItemInfo* ii = mItems[i];
@@ -1171,8 +1208,6 @@ void ViewPager::onLayout(bool changed, int l, int t, int width, int height){
         int childLeft = paddingLeft + startOffset;
 
         int childTop = paddingTop;
-        LOGV("nonDecorChild[%d]%p setTo(%d,%d,%d,%d)",i,child,childLeft, childTop,
-               child->getMeasuredWidth(), child->getMeasuredHeight());
         child->layout(childLeft, childTop, child->getMeasuredWidth(), child->getMeasuredHeight());
 
     }
@@ -1745,6 +1780,37 @@ int ViewPager::determineTargetPage(int currentPage, float pageOffset, int veloci
     return targetPage;
 }
 
+bool ViewPager::shouldDisplayEdgeEffects()const{
+    return getOverScrollMode() != OVER_SCROLL_NEVER;
+}
+
+/* AOSP 31+ TYPE_STRETCH overscroll - pager variant (see ScrollView for the
+ * mechanism note: canvas translation stands in for RenderNode.stretch). The
+ * glow-era edge draws in draw() stay - STRETCH's draw() is physics-only, they
+ * feed the spring that drives this offset back to 0. */
+float ViewPager::getOverscrollStretchOffset() {
+    if (!shouldDisplayEdgeEffects()) return 0;
+    if (mLeftEdge->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
+    if (!mLeftEdge->isFinished() && mLeftEdge->getDistance() > 0)
+        return mLeftEdge->dampStretchVector(mLeftEdge->getDistance()) * getWidth();
+    if (!mRightEdge->isFinished() && mRightEdge->getDistance() > 0)
+        return -mRightEdge->dampStretchVector(mRightEdge->getDistance()) * getWidth();
+    return 0;
+}
+
+void ViewPager::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) {
+        canvas.save();
+        canvas.translate(stretch, 0);
+        ViewGroup::dispatchDraw(canvas);
+        canvas.restore();
+        postInvalidateOnAnimation();
+    } else {
+        ViewGroup::dispatchDraw(canvas);
+    }
+}
+
 void ViewPager::draw(Canvas& canvas){
      ViewGroup::draw(canvas);
      bool needsInvalidate = false;
@@ -2156,7 +2222,7 @@ void ViewPager::addFocusables(std::vector<View*>& views, int direction, int focu
     }
 }
 
-void ViewPager::addTouchables(std::vector<View*>& views){
+void ViewPager::addTouchables(std::vector<View*>& views) const{
     for (auto child:mChildren){
         if (child->getVisibility() == VISIBLE) {
             ItemInfo* ii = infoForChild(child);

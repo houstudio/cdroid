@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_ACCESSIBILITY_ITERATORS_H__
 #define __CDROID_ACCESSIBILITY_ITERATORS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <content/Locale.h>
 
@@ -36,14 +37,14 @@ class BreakIterator;
  * UTF-16 code-unit indices into the text passed to initialize(), matching
  * Android's String coordinates.
  */
-class TextSegmentIterator{
+class CDROID_PUBLIC_API TextSegmentIterator{
 public:
     virtual ~TextSegmentIterator() = default;
     virtual int* following(int current) = 0;
     virtual int* preceding(int current) = 0;
 };
 
-class AbstractTextSegmentIterator : public TextSegmentIterator{
+class CDROID_PUBLIC_API AbstractTextSegmentIterator : public TextSegmentIterator{
 protected:
     std::u16string mText;
 public:
@@ -54,7 +55,7 @@ private:
     int mSegment[2];
 };
 
-class CharacterTextSegmentIterator : public AbstractTextSegmentIterator{
+class CDROID_PUBLIC_API CharacterTextSegmentIterator : public AbstractTextSegmentIterator{
 private:
     static CharacterTextSegmentIterator* sInstance;
     Locale mLocale;
@@ -69,7 +70,7 @@ public:
     int* preceding(int offset)override;
 };
 
-class WordTextSegmentIterator : public CharacterTextSegmentIterator{
+class CDROID_PUBLIC_API WordTextSegmentIterator : public CharacterTextSegmentIterator{
 private:
     static WordTextSegmentIterator* sInstance;
     WordTextSegmentIterator(const Locale& locale);
@@ -85,7 +86,7 @@ private:
     bool isLetterOrDigit(int index);
 };
 
-class ParagraphTextSegmentIterator : public AbstractTextSegmentIterator{
+class CDROID_PUBLIC_API ParagraphTextSegmentIterator : public AbstractTextSegmentIterator{
 private:
     static ParagraphTextSegmentIterator* sInstance;
     ParagraphTextSegmentIterator() = default;

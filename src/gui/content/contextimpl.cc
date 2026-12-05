@@ -22,7 +22,7 @@
 #include <content/typedvalue.h>             // TypedValue (tvOf / TYPE_STRING)
 #include <content/asset.h>                  // Asset / _FileAsset (buffer-backed)
 #include <core/iostreams.h>                 // AssetInputStream
-#include <image-decoders/imagedecoder.h>    // ImageDecoder::loadImage
+#include <codecs/imagedecoder.h>    // ImageDecoder::loadImage
 #include <text/textutils.h>                 // TextUtils::utf16_utf8
 #include <porting/cdlog.h>                  // LOGD/LOGV_IF
 #include <zip.h>                            // libzip (pak registry handles)
@@ -139,10 +139,31 @@ static Asset* assetFromFile(const std::string&path) {
     return asset;
 }
 
-ContextImpl::~ContextImpl() {
-    for(auto&kv:mResources)
-        if(kv.second) zip_close(kv.second);
+ContextImpl::PakRecord::~PakRecord() {
+    if (pak) zip_close(pak);
 }
+
+void ContextImpl::registerPak(const std::string& key, struct zip* pak) {
+    auto record = std::make_unique<PakRecord>();
+    record->primaryName = key;
+    record->pak = pak;
+    mResources[key] = record.get();
+    mPaks.push_back(std::move(record));
+}
+
+void ContextImpl::aliasPak(const std::string& existingKey, const std::string& alias) {
+    auto it = mResources.find(existingKey);
+    if (it == mResources.end() || mResources.find(alias) != mResources.end()) return;
+    it->second->aliases.push_back(alias);
+    mResources.emplace(alias, it->second);
+}
+
+void ContextImpl::clearPaks() {
+    mResources.clear();
+    mPaks.clear();   // one zip_close per record, however many names index it
+}
+
+ContextImpl::~ContextImpl() = default;   // mPaks closes each archive exactly once
 
 //"@[package:][+]id/filname"
 // Default package = this context's package name (App's is the exe basename —
@@ -189,7 +210,7 @@ struct zip*ContextImpl::getResource(const std::string&fullResId,std::string*rela
     struct zip* pak = nullptr;
     if(outPackage) *outPackage = package;
     if(it != mResources.end()) { //convert noextname ->extname.
-        pak = it->second;
+        pak = it->second->pak;
         if(pak) guessExtension(pak,resname);
         if(relativeResID) *relativeResID = resname;
     }
@@ -260,7 +281,13 @@ Asset* ContextImpl::openAsset(const std::string&fullresid) {
         }
     }
     if(asset) return asset;
-    if( fullresid.empty() || resname.empty() || (access(fullresid.c_str(),F_OK)<0)){
+    /* Path-form inputs reach here with an EMPTY resname by construction:
+     * getResource writes the out-param only on a package-map hit, and a loose
+     * path's default package (the manifest name) never matches the
+     * exe-basename registration key — the old resname.empty() term
+     * short-circuited before access(), making this filesystem fallback dead
+     * code for the loose-file route. The probe is the gate. */
+    if( fullresid.empty() || (access(fullresid.c_str(),F_OK)<0)){
         LOGD("resoure:\"%s\" not found",fullresid.c_str());
         return nullptr;
     }

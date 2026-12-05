@@ -17,12 +17,15 @@
  *********************************************************************************/
 #ifndef __SYSTEM_CLOCK_H__
 #define __SYSTEM_CLOCK_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 namespace cdroid{
 
-class SystemClock{
+class CDROID_PUBLIC_API SystemClock{
 public:
-    constexpr static long NANOS_PER_MS = 1000000;
+    // AOSP TimeUtils.java:179 NANOS_PER_MS — Java long is 64-bit; keep the
+    // port exact on every target word size.
+    constexpr static int64_t NANOS_PER_MS = 1000000;
 public:
     /*Returns milliseconds since boot, not counting time spent in deep sleep*/
     static int64_t uptimeMillis();

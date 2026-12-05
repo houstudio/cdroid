@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __LAYER_DRAWABLE_H__
 #define __LAYER_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <content/typedarray.h>
 namespace cdroid{
 
-class LayerDrawable:public Drawable,public Drawable::Callback {
+class CDROID_PUBLIC_API LayerDrawable:public Drawable,public Drawable::Callback {
 public:
     static constexpr int PADDING_MODE_NEST=0;
     static constexpr int PADDING_MODE_INNER=1;

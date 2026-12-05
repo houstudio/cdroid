@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __BADGE_STATE_H__
 #define __BADGE_STATE_H__
+#include <core/cdroidefs.h>
 #include <memory>
 namespace cdroid{
 class XmlPullParser;
-class BadgeState {
+class CDROID_PUBLIC_API BadgeState {
 public:
     class State;
 private:
@@ -58,8 +59,10 @@ public:
     void clearNumber();
 
     bool hasText() const;
-    const std::string getText() const;
-    void setText(const std::string& text);
+    const std::u16string& getTextU16() const;
+    std::string getText() const;   // boundary conversion
+    void setText(const std::u16string& text);
+    void setText(const std::string& text);   // boundary conversion
     void clearText();
 
     int getAlpha() const;
@@ -156,7 +159,7 @@ public:
     }*/
 };
 
-class BadgeState::State :public Parcelable {
+class CDROID_PUBLIC_API BadgeState::State :public Parcelable {
 private:
     static constexpr int BADGE_NUMBER_NONE = -1;
     static constexpr int NOT_SET = -2;
@@ -170,7 +173,7 @@ private:
     std::string badgeShapeAppearanceOverlayResId;
     std::string badgeWithTextShapeAppearanceResId;
     std::string badgeWithTextShapeAppearanceOverlayResId;
-    std::string text;
+    std::u16string text;   // u16: pool-native; per-draw zero transcode; truncation counts code units (Java char semantics)
 
     int alpha = 255;
     int number = NOT_SET;

@@ -35,7 +35,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="TextClock — live"
+                android:text="@string/sec_textclock"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <TextClock
@@ -61,7 +61,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="TimePicker — clock mode"
+                android:text="@string/sec_tp_clock"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout
@@ -98,7 +98,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="TimePicker — spinner mode"
+                android:text="@string/sec_tp_spinner"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout
@@ -135,7 +135,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="DatePicker — spinner mode"
+                android:text="@string/sec_dp_spinner"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout
@@ -172,7 +172,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="DatePicker — calendar mode"
+                android:text="@string/sec_dp_calendar"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout
@@ -208,7 +208,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="CalendarView — holo mode (default)"
+                android:text="@string/sec_calview_holo"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout
@@ -248,7 +248,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="CalendarView — material mode"
+                android:text="@string/sec_calview_material"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout
@@ -303,7 +303,7 @@
                     android:layout_marginTop="@dimen/row_gap"
                     android:textColor="@color/accent"
                     android:textSize="@dimen/body_size"
-                    android:format="Elapsed: %s" />
+                    android:format="@string/chrono_format" />
             </LinearLayout>
 
             <Button
@@ -312,7 +312,7 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/btn_demo"
                 android:textColor="@color/text_primary"
-                android:text="Start" />
+                android:text="@string/chrono_start" />
         </LinearLayout>
 
     </LinearLayout>

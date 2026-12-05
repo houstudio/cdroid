@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENT_H__
 #define __FRAGMENT_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.Fragment (skeleton). Fragment is a LifecycleOwner
  * (via SavedStateRegistryOwner), ViewModelStoreOwner, HasDefaultViewModelProviderFactory.
@@ -34,6 +35,7 @@
 #include <lifecycle/viewmodelstoreowner.h>
 #include <lifecycle/hasdefaultviewmodelproviderfactory.h>
 #include <lifecycle/viewmodelprovider.h>
+#include <core/sparsearray.h>
 #include <lifecycle/viewmodelstore.h>
 #include <lifecycle/lifecycleregistry.h>
 #include <savedstate/savedstateregistryowner.h>
@@ -43,8 +45,10 @@
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <menu/menuinflater.h>
+#include <fragment/sharedelementcallback.h>
 
 namespace cdroid{
+
 struct FragmentState;
 class Context;
 class Bundle;
@@ -59,7 +63,7 @@ class Window;
 class FragmentHostCallback;
 class FragmentViewLifecycleOwner;
 
-class Fragment : public savedstate::SavedStateRegistryOwner,
+class CDROID_PUBLIC_API Fragment : public savedstate::SavedStateRegistryOwner,
                  public lifecycle::ViewModelStoreOwner,
                  public lifecycle::HasDefaultViewModelProviderFactory{
     friend class FragmentStateManager; // androidx same-package access to Fragment internals
@@ -84,16 +88,19 @@ public:
     // Alive-flag: deferred-cleanup posts (TransitionEffect clone-end performDestroyView) capture a
     // weak_ptr to this; ~Fragment resets it, so a late post (e.g. after destroy-sweep reclaimFragment
     // deleted this Fragment) becomes a no-op instead of UAF.
-    std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>();
+    std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>(true);
     std::string mWho;                 // unique id (assigned in ctor)
     std::string mClassName;           // class name (stamped by FragmentFactory.instantiate; androidx uses Fragment.getClass())
     cdroid::Bundle* mArguments = nullptr;
-    std::string mTag;
-    std::string mTargetWho;
+    // androidx @Nullable fields (null until set): lazy heap slots freed in
+    // ~Fragment (View's mContentDescription pattern). Assignments go through
+    // the owning sites below; null == empty at every read.
+    std::string* mTag = nullptr;
+    std::string* mTargetWho = nullptr;
     // Runtime target-fragment pointer (androidx Fragment.setTargetFragment
     // keeps the object reference; mTargetWho is the save-state who-string).
     Fragment* mTargetFragment = nullptr;
-    std::string mPreviousWho;
+    std::string* mPreviousWho = nullptr;
     int mFragmentId = 0;
     int mContainerId = 0;
     int mTargetRequestCode = 0;
@@ -116,6 +123,9 @@ public:
     // --- saved state (androidx Fragment.mSavedViewState / mSavedFragmentState / mBeingSaved) ---
     // View hierarchy state captured by FragmentStateManager.saveViewState (owned).
     SparseArray<Parcelable*>* mSavedViewState = nullptr;
+    // External liveness flag captured when mView is assigned (performCreateView): lets the
+    // destructor skip a slot left dangling by a view free that could not clear it.
+    std::weak_ptr<bool> mViewFlag;
     // The full per-fragment saved state, set on restore so lifecycle callbacks get it; owned.
     FragmentState* mSavedFragmentState = nullptr;
     // Set while a saveBackStack pop tears this fragment down: FragmentStateManager saves its state
@@ -135,14 +145,35 @@ public:
     Transition* mReturnTransition = nullptr;       // pop exit
     Transition* mSharedElementEnterTransition = nullptr;
     Transition* mSharedElementReturnTransition = nullptr;
+    // Shared-element callbacks (value semantics, app fills the slots).
+    SharedElementCallback mEnterSharedElementCallback;
+    SharedElementCallback mExitSharedElementCallback;
     void setEnterTransition(Transition* t);
     void setExitTransition(Transition* t);
     void setReenterTransition(Transition* t);
     void setReturnTransition(Transition* t);
+    // androidx Fragment.java:2662 — the shared-element pair. The SEC's default
+    // effect prefers these over the built-in ChangeBounds+Fade merge when the
+    // transaction declared shared elements (FragmentTransaction::addSharedElement).
+    void setSharedElementEnterTransition(Transition* t);
+    void setSharedElementReturnTransition(Transition* t);
+    // androidx Fragment.java:2488-2502 — shared-element callback slots (value
+    // semantics: fill the std::function members directly, e.g.
+    //   cb.onMapSharedElements = [](auto& names, auto& map){ ... };
+    //   f->setEnterSharedElementCallback(cb);
+    // A default-constructed SharedElementCallback clears the slots).
+    void setEnterSharedElementCallback(const SharedElementCallback& callback);
+    void setExitSharedElementCallback(const SharedElementCallback& callback);
+    const SharedElementCallback& getEnterSharedElementCallback() const { return mEnterSharedElementCallback; }
+    SharedElementCallback& getEnterSharedElementCallback() { return mEnterSharedElementCallback; }
+    const SharedElementCallback& getExitSharedElementCallback() const { return mExitSharedElementCallback; }
+    SharedElementCallback& getExitSharedElementCallback() { return mExitSharedElementCallback; }
     Transition* getEnterTransition() const { return mEnterTransition; }
     Transition* getExitTransition() const { return mExitTransition; }
     Transition* getReenterTransition() const { return mReenterTransition; }
     Transition* getReturnTransition() const { return mReturnTransition; }
+    Transition* getSharedElementEnterTransition() const { return mSharedElementEnterTransition; }
+    Transition* getSharedElementReturnTransition() const { return mSharedElementReturnTransition; }
 
     // links (set by FragmentManager)
     FragmentManager* mFragmentManager = nullptr;
@@ -242,7 +273,12 @@ public:
     bool isVisible() const;
     bool isInLayout() const { return mInLayout; }
     int getId() const { return mFragmentId; }
-    const std::string& getTag() const { return mTag; }
+    // androidx returns null when unset; the C++ face is the shared empty string
+    // (function-local static: safe to bind a const& to).
+    const std::string& getTag() const {
+        static const std::string kEmpty;
+        return mTag ? *mTag : kEmpty;
+    }
 
     // --- perform* (driven by FragmentStateManager; defined in fragment.cc) ---
     void performAttach();

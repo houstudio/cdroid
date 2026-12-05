@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS tests/widget/res/values entries for the SearchViewTest port
+     (strings.xml:203 search_query_hint; dimens.xml:33-34). -->
+<resources>
+    <string name="search_query_hint">query hint</string>
+    <dimen name="search_view_max_width">160dp</dimen>
+    <dimen name="search_view_max_width2">200dp</dimen>
+</resources>

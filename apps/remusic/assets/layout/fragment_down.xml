@@ -22,7 +22,7 @@
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:scaleType="fitCenter"
-                android:src="@mipmap/music_btn_start"
+                android:src="@drawable/music_btn_start"
                 android:layout_marginRight="6dp" />
 
             <TextView
@@ -47,7 +47,7 @@
                 android:layout_height="20dp"
                 android:scaleType="fitCenter"
                 android:layout_marginRight="6dp"
-                android:src="@mipmap/music_btn_pause" />
+                android:src="@drawable/music_btn_pause" />
 
             <TextView
                 android:layout_gravity="center"

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __GRID_LAYOUT_MANAGER_H__
 #define __GRID_LAYOUT_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
 namespace cdroid{
 
-class GridLayoutManager:public LinearLayoutManager {
+class CDROID_PUBLIC_API GridLayoutManager:public LinearLayoutManager {
 private:
     static constexpr bool _Debug = false;
     static constexpr int INVALID_POSITION = -1;
@@ -48,7 +49,7 @@ private:
     int  mPositionTargetedByScrollInDirection = INVALID_POSITION;
 protected:
     bool mPendingSpanCountChange = false;
-    bool mUsingSpansToEstimateScrollBarDimensions;
+    bool mUsingSpansToEstimateScrollBarDimensions = false;  // Java field default
     int mSpanCount = DEFAULT_SPAN_COUNT;
     int mRowWithAccessibilityFocus = INVALID_POSITION;
     int mColumnWithAccessibilityFocus = INVALID_POSITION;
@@ -123,7 +124,7 @@ public:
 
     void onItemsChanged(RecyclerView& recyclerView)override;
     void onItemsRemoved(RecyclerView& recyclerView, int positionStart, int itemCount)override;
-    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,Object* payload)override;
+    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,void* payload)override;
     void onItemsMoved(RecyclerView& recyclerView, int from, int to, int itemCount)override;
     LayoutParams* generateDefaultLayoutParams()const override;
     LayoutParams* generateLayoutParams(Context* c,const AttributeSet* attrs)const override;
@@ -150,7 +151,7 @@ public:
     bool isUsingSpansToEstimateScrollbarDimensions() const;
 };
 
-class GridLayoutManager::SpanSizeLookup {
+class CDROID_PUBLIC_API GridLayoutManager::SpanSizeLookup {
 protected:
     SparseIntArray mSpanIndexCache;
     SparseIntArray mSpanGroupIndexCache;
@@ -175,7 +176,7 @@ public:
     int getCachedSpanGroupIndex(int position, int spanCount);
 };
 
-class GridLayoutManager::DefaultSpanSizeLookup:public GridLayoutManager::SpanSizeLookup {
+class CDROID_PUBLIC_API GridLayoutManager::DefaultSpanSizeLookup:public GridLayoutManager::SpanSizeLookup {
 public:
     int getSpanSize(int position)override;
     int getSpanIndex(int position, int spanCount)override;

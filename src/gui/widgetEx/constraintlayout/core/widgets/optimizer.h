@@ -21,6 +21,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_OPTIMIZER_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_OPTIMIZER_H
+#include <core/cdroidefs.h>
 
 namespace cdroid {
 
@@ -28,7 +29,7 @@ class ConstraintWidget;
 class ConstraintWidgetContainer;
 class LinearSystem;
 
-class Optimizer {
+class CDROID_PUBLIC_API Optimizer {
   public:
     static const int OPTIMIZATION_NONE               = 0;
     static const int OPTIMIZATION_DIRECT             = 1;

@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_EFFECT_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_EFFECT_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <vector>
@@ -35,7 +36,7 @@
 
 namespace cdroid {
 
-class MotionEffect : public MotionHelper {
+class CDROID_PUBLIC_API MotionEffect : public MotionHelper {
   public:
     static constexpr int UNSET = -1;
     // Screen direction of a view's overall motion (finalX-startX, finalY-startY).

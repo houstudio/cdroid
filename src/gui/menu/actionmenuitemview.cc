@@ -18,6 +18,7 @@
 #include <text/textutils.h>
 #include <menu/menuitemimpl.h>
 #include <menu/actionmenuitemview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 namespace cdroid{
 

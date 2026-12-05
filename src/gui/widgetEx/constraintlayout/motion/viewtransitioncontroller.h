@@ -35,6 +35,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_VIEW_TRANSITION_CONTROLLER_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_VIEW_TRANSITION_CONTROLLER_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <unordered_set>
@@ -50,7 +51,7 @@ class MotionLayout;
 class ValueAnimator;
 class View;
 
-class ViewTransitionController {
+class CDROID_PUBLIC_API ViewTransitionController {
   public:
     explicit ViewTransitionController(MotionLayout* layout);
     ~ViewTransitionController();

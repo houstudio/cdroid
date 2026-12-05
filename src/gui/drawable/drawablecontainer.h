@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __DRAWABLE_CONTAINER_H__
 #define __DRAWABLE_CONTAINER_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <core/sparsearray.h>
 namespace cdroid{
 
-class DrawableContainer:public Drawable,Drawable::Callback{
+class CDROID_PUBLIC_API DrawableContainer:public Drawable,Drawable::Callback{
 protected:
     class DrawableContainerState:public std::enable_shared_from_this<DrawableContainerState>,public ConstantState{
     private:

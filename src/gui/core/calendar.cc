@@ -18,6 +18,9 @@
 #include <calendar.h>
 #include <gregoriancalendar.h>
 #include <calendarutils.h>
+#include <core/timezone.h>
+#include <content/Locale.h>
+#include <content/localedata.h>   // week data via the libcore LocaleData port
 #include <stdarg.h>
 #include <climits>
 #include <algorithm>
@@ -30,23 +33,8 @@ using namespace cdroid;
 static time_t timegm(struct tm* tm);  // shimmed to _mkgmtime near the foot of the file
 #endif
 
-static int getLocalTimeZoneOffsetSeconds() {
-    // Offset of the local zone at `now`, in seconds east of UTC
-    // (java.util.Calendar.getInstance() uses TimeZone.getDefault()).
-    // Interpret the LOCAL wall clock as UTC and diff against the real epoch:
-    // the previous form (mktime(localtime(now)) - timegm(gmtime(now))) is
-    // identically zero because both terms encode the same instant, which
-    // pinned every Calendar::getInstance() to UTC.
-    time_t now = time(nullptr);
-    struct tm localTm = {};
-#ifdef _WIN32
-    localtime_s(&localTm, &now);
-#else
-    localtime_r(&now, &localTm);
-#endif
-    time_t localAsUtc = timegm(&localTm);  // _WIN32: shimmed to _mkgmtime below
-    return static_cast<int>(difftime(localAsUtc, now));
-}
+// (getLocalTimeZoneOffsetSeconds was retired: Calendar's default zone now
+// comes from the TimeZone engine, matching java.util.Calendar.)
 
 
 #define INTERNALLY_SET -1
@@ -139,33 +127,41 @@ static int getWeekCount(int year, int firstDayOfWeek, int minimalDaysInFirstWeek
 namespace cdroid{
 
 Calendar::Calendar(){
-    zone  = 0;
+    zone = TimeZone::getDefault();   /* AOSP: TimeZone.getDefault() */
+    sharedZone = true;
     mTime = 0;
     isTimeSet = false;
     areFieldsSet = false;
     areAllFieldsSet = false;
     clear();
-    firstDayOfWeek = SUNDAY;
-    minimalDaysInFirstWeek = 1;
+    // AOSP: instances pick up the default locale's week data at creation
+    // (createCalendar -> libcore LocaleData, cached per locale there).
+    const LocaleData& localeData = LocaleData::get(Locale::getDefault());
+    firstDayOfWeek = localeData.firstDayOfWeek;
+    minimalDaysInFirstWeek = localeData.minimalDaysInFirstWeek;
     setTime(static_cast<int64_t>(time(nullptr)) * ONE_SECOND);
 }
 
 std::unique_ptr<Calendar> Calendar::getInstance() {
     auto cal = std::make_unique<GregorianCalendar>();
-    cal->setTimeZone(getLocalTimeZoneOffsetSeconds());
+    cal->setTimeZone(*TimeZone::getDefault());   // AOSP: TimeZone.getDefault()
     return cal;
 }
 
 std::unique_ptr<Calendar> Calendar::getInstance(const Locale& locale) {
-    // Single Gregorian implementation (see calendar.h) — the locale is only a
-    // selector upstream; nothing differs here.
-    (void)locale;
-    return getInstance();
+    // AOSP createCalendar(locale): the week definition comes from the locale
+    // (the th/ja calendar-type picks stay un-ported — single Gregorian impl).
+    auto cal = std::make_unique<GregorianCalendar>();
+    cal->setTimeZone(*TimeZone::getDefault());
+    const LocaleData& localeData = LocaleData::get(locale);
+    cal->firstDayOfWeek = localeData.firstDayOfWeek;
+    cal->minimalDaysInFirstWeek = localeData.minimalDaysInFirstWeek;
+    return cal;
 }
 
-std::unique_ptr<Calendar> Calendar::getInstance(int zoneOffsetSeconds) {
+std::unique_ptr<Calendar> Calendar::getInstance(const TimeZone& zone) {
     auto cal = std::make_unique<GregorianCalendar>();
-    cal->setTimeZone(zoneOffsetSeconds);
+    cal->setTimeZone(zone);
     return cal;
 }
 
@@ -175,9 +171,9 @@ std::unique_ptr<Calendar> Calendar::getInstance(int64_t instantMillis) {
     return cal;
 }
 
-std::unique_ptr<Calendar> Calendar::getInstance(int64_t instantMillis, int zoneOffsetSeconds) {
+std::unique_ptr<Calendar> Calendar::getInstance(int64_t instantMillis, const TimeZone& zone) {
     auto cal = std::make_unique<GregorianCalendar>();
-    cal->setTimeZone(zoneOffsetSeconds);
+    cal->setTimeZone(zone);
     cal->setTime(instantMillis);
     return cal;
 }
@@ -585,8 +581,10 @@ int64_t Calendar::internalGetTimeInMillis() const {
     return mTime;
 }
 
-void Calendar::setTimeZone(int zone){
-    this->zone=zone;
+void Calendar::setTimeZone(const TimeZone& value){
+    if (zone == &value) return;
+    this->zone = const_cast<TimeZone*>(&value);   /* borrowed, registry-lifetime */
+    sharedZone = false;
     /* Recompute the fields from the time using the new zone.  This also
      * works if isTimeSet is false (after a call to set()).  In that case
      * the time will be computed from the fields using the new zone, then
@@ -598,8 +596,8 @@ void Calendar::setTimeZone(int zone){
     areAllFieldsSet = areFieldsSet = false;
 }
 
-int Calendar::getTimeZone()const{
-    return zone;
+const TimeZone& Calendar::getTimeZone()const{
+    return *zone;
 }
 
 void Calendar::set(int year, int month, int date){
@@ -643,7 +641,7 @@ bool Calendar::isEquivalentTo(const Calendar& other) const{
     return isLenient() == other.isLenient() &&
             getFirstDayOfWeek() == other.getFirstDayOfWeek() &&
             getMinimalDaysInFirstWeek() == other.getMinimalDaysInFirstWeek() &&
-            getTimeZone()==other.getTimeZone() /*&&
+            getTimeZone().getID() == other.getTimeZone().getID() /*&&
             getRepeatedWallTimeOption() == other.getRepeatedWallTimeOption() &&
             getSkippedWallTimeOption() == other.getSkippedWallTimeOption()*/;
 }
@@ -717,15 +715,33 @@ static time_t timegm(struct tm* tm) {
     return _mkgmtime(tm);
 }
 #endif
+// Julian day -> proleptic Gregorian civil date (Howard Hinnant's
+// civil_from_days, shifted by the epoch julian day).
+static void julianDayToCivil(int64_t jd, int& y, int& m, int& d) {
+    int64_t z = jd - EPOCH_JULIAN_DAY + 719468;
+    const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    const unsigned doe = static_cast<unsigned>(z - era * 146097);
+    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const int64_t yy = static_cast<int64_t>(yoe) + era * 400;
+    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const unsigned mp = (5 * doy + 2) / 153;
+    d = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
+    m = static_cast<int>(mp + (mp < 10 ? 3 : -9));
+    y = static_cast<int>(yy + (m <= 2));
+}
+
 void Calendar::computeFields(){
     if (!isTimeSet) {
         return;
     }
 
-    // Local wall-clock millis = UTC millis + zone offset. DST is unsupported,
-    // so the DST component is always 0 (matches the legacy behavior).
-    int64_t zoneMillis = static_cast<int64_t>(zone) * ONE_SECOND;
-    int64_t localMillis = mTime + zoneMillis;
+    // Local wall-clock millis = UTC millis + total zone offset (raw + DST
+    // at this instant). The raw/DST split lands in ZONE_OFFSET/DST_OFFSET
+    // below, exactly like GregorianCalendar.computeFields.
+    const int zoneOffset = zone->getOffset(mTime);
+    const int rawOffset = zone->getRawOffset();
+    const int dstOffset = zoneOffset - rawOffset;
+    int64_t localMillis = mTime + zoneOffset;
 
     int64_t days = CalendarUtils::floorDivide(localMillis, static_cast<int64_t>(ONE_DAY));
     int julianDay = static_cast<int>(days) + EPOCH_JULIAN_DAY;
@@ -783,8 +799,8 @@ void Calendar::computeFields(){
     internalSet(HOUR_OF_DAY, millisInDay);
     internalSet(AM_PM, millisInDay / 12);
     internalSet(HOUR, millisInDay % 12);
-    internalSet(ZONE_OFFSET, zoneMillis);
-    internalSet(DST_OFFSET, 0);
+    internalSet(ZONE_OFFSET, rawOffset);
+    internalSet(DST_OFFSET, dstOffset);
 
     computeWeekFields();
     setFieldsComputed(ALL_FIELDS);
@@ -1213,10 +1229,21 @@ void Calendar::computeTime(){
     int64_t millis = (fixedJd - EPOCH_JULIAN_DAY) * ONE_DAY + tod;
 
     // Zone offset: honor an explicitly set ZONE_OFFSET/DST_OFFSET, else the
-    // calendar's zone. DST data is unavailable, so DST_OFFSET defaults to 0.
-    int64_t zoneOffset = static_cast<int64_t>(zone) * ONE_SECOND;
-    if (stamp[ZONE_OFFSET] >= MINIMUM_USER_STAMP) zoneOffset = internalGet(ZONE_OFFSET);
-    if (stamp[DST_OFFSET] >= MINIMUM_USER_STAMP) zoneOffset += internalGet(DST_OFFSET);
+    // calendar's zone (AOSP GregorianCalendar.computeZoneOffset asks the
+    // zone for the offset of the resolved wall fields; the field-form
+    // getOffset resolves DST with its two-pass convergence).
+    int64_t zoneOffset;
+    if (stamp[ZONE_OFFSET] >= MINIMUM_USER_STAMP || stamp[DST_OFFSET] >= MINIMUM_USER_STAMP) {
+        zoneOffset = (stamp[ZONE_OFFSET] >= MINIMUM_USER_STAMP)
+                      ? internalGet(ZONE_OFFSET) : zone->getRawOffset();
+        if (stamp[DST_OFFSET] >= MINIMUM_USER_STAMP) zoneOffset += internalGet(DST_OFFSET);
+    } else {
+        int cy, cm, cd;
+        julianDayToCivil(fixedJd, cy, cm, cd);
+        zoneOffset = zone->getOffset(AD, cy, cm - 1, cd,
+                                     julianDayToDayOfWeek(static_cast<int>(fixedJd)),
+                                     static_cast<int>(tod));
+    }
     millis -= zoneOffset;
 
     mTime = millis;
@@ -1311,6 +1338,21 @@ void Calendar::setMinimalDaysInFirstWeek(int value){
     minimalDaysInFirstWeek = value;
     areFieldsSet = false;
     //invalidateWeekFields();
+}
+
+int Calendar::getWeekYear(){
+    // AOSP GregorianCalendar.getWeekYear(): week fields must be current, then
+    // the week year computed alongside WEEK_OF_YEAR (mWeekYear is kept
+    // out-of-band, see calendar.h).
+    complete();
+    return mWeekYear;
+}
+
+int Calendar::getWeeksInWeekYear(){
+    // AOSP GregorianCalendar.getWeeksInWeekYear(): the week count of the
+    // week-year (not the calendar year near year boundaries).
+    complete();
+    return getWeekCount(mWeekYear, firstDayOfWeek, minimalDaysInFirstWeek);
 }
 
 int64_t Calendar::getTimeInMillis(){

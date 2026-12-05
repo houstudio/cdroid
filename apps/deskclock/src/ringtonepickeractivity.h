@@ -14,7 +14,7 @@
  *    Window has no state-save hook).
  *  - Uri extras ride as strings (the port-wide Uri convention).
  *********************************************************************************/
-#include <core/intent.h>
+#include <content/intent.h>
 #include <fragment/fragmentactivity.h>
 
 #include <widgetEx/recyclerview/recyclerview.h>

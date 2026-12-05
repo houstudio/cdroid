@@ -1,4 +1,5 @@
-{"locales": [
+{
+ "locales": [
   "am",
   "ar",
   "ar-BH",
@@ -244,6 +245,7 @@
   "hr",
   "hr-BA",
   "hu",
+  "hy",
   "in",
   "it",
   "it-CH",
@@ -340,6 +342,7 @@
   "uz-Cyrl",
   "vi",
   "zh",
+  "zh-TW",
   "zh-Hans",
   "zh-Hans-CN",
   "zh-Hans-HK",
@@ -348,4 +351,5 @@
   "zh-Hant",
   "zh-Hant-HK",
   "zh-Hant-MO"
-]}
+ ]
+}

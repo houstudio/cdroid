@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/systemclock.h>
 #include <content/typedarray.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <porting/cdlog.h>
 #include <animation/animatorinflater.h>
@@ -271,6 +273,17 @@ void AnimatedVectorDrawable::updateAnimatorProperty(Animator* animator, const st
         if (!targetNameObj) {
             return;
         }
+        /* Holders left name-form below (unknown name, or a value-type mismatch)
+         * resolve at start through this target's own getProperty — the
+         * reflection stand-in for the VGroup class (a benign miss on unknown
+         * names). They must never reach the View-family default resolver: a
+         * VGTarget is not a View. Captured by value — clones copy mResolver,
+         * and the state tree is shared across clones (constant-state pattern). */
+        auto targetResolver = [targetNameObj](void*, const std::string& n) -> const Property* {
+            return targetNameObj.state != nullptr
+                    ? targetNameObj.state->getProperty(n)
+                    : targetNameObj.object->getProperty(n);
+        };
         for (int i = 0; i < holders.size(); i++) {
             PropertyValuesHolder* pvh = holders[i];
             const std::string& propertyName = pvh->getPropertyName();
@@ -292,6 +305,9 @@ void AnimatedVectorDrawable::updateAnimatorProperty(Animator* animator, const st
                     LOGE("Wrong valueType for Property:%s .  Expected type: %d . Actual type defined in resources:%d",
                             propertyName.c_str(),property->getType(),pvh->getValueType());
                 }
+            }
+            if (pvh->getProperty() == nullptr) {
+                pvh->setPropertyResolver(targetResolver);
             }
         }
     } else if (dynamic_cast<AnimatorSet*>(animator)) {
@@ -396,7 +412,7 @@ AnimatedVectorDrawable::AnimatedVectorDrawableState::AnimatedVectorDrawableState
 
         if (!copy->mAnimators.empty()) {
             // AOSP shares the same Animator references between states (GC);
-            // shared_ptr keeps that exact sharing semantics without a GC.
+            // sp keeps that exact sharing semantics without a GC.
             mAnimators = copy->mAnimators;
         }
 
@@ -415,7 +431,7 @@ AnimatedVectorDrawable::AnimatedVectorDrawableState::AnimatedVectorDrawableState
 }
 
 AnimatedVectorDrawable::AnimatedVectorDrawableState::~AnimatedVectorDrawableState(){
-    // The animators are shared_ptr (shared with state copies, AOSP semantics);
+    // The animators are sp (shared with state copies, AOSP GC semantics);
     // the last reference frees them - the pre-fix raw-vector version leaked
     // them (valgrind: AnimatorInflater records, ~50KB with the animator-set
     // node graphs per drawable recreation).
@@ -445,7 +461,7 @@ void AnimatedVectorDrawable::AnimatedVectorDrawableState::addPendingAnimator(int
 }
 
 void AnimatedVectorDrawable::AnimatedVectorDrawableState::addTargetAnimator(const std::string& targetName, Animator* animator) {
-    mAnimators.push_back(std::shared_ptr<Animator>(animator));   // adopts the raw inflate result
+    mAnimators.push_back(sp<Animator>(animator));   // adopts the raw inflate result
     mTargetNameMap.emplace(animator, targetName);
 
     LOGV_IF(DBG_ANIMATION_VECTOR_DRAWABLE,"add animator %p for target ",animator,targetName.c_str());
@@ -494,10 +510,12 @@ void AnimatedVectorDrawable::AnimatedVectorDrawableState::prepareLocalAnimators(
             if (firstAnim != nullptr) break;
         }
         if (firstAnim != nullptr) {
-            AnimatorSet::Builder* builder = animatorSet->play(firstAnim);
+            /* play() returns the transient helper by value now (AOSP
+             * java:403-408 shape; no set-side storage to outlive). */
+            AnimatorSet::Builder builder = animatorSet->play(firstAnim);
             for (++i; i < count; ++i) {
                 Animator* nextAnim = prepareLocalAnimator(i);
-                if (nextAnim != nullptr) builder->with(nextAnim);
+                if (nextAnim != nullptr) builder.with(nextAnim);
             }
         }
     }
@@ -1338,4 +1356,9 @@ void AnimatedVectorDrawable::VectorDrawableAnimatorRT::transferPendingActions(Ve
     mPendingAnimationActions.clear();
 }
 #endif
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimatedVectorDrawable, "animated-vector")
+
 }/*endof namespace*/
+

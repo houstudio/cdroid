@@ -116,7 +116,7 @@ void Selection::extendSelection(Spannable* text, int index, int memory) {
 }
 
 void Selection::removeSelection(Spannable* text) {
-    text->removeSpan(SELECTION_START/*, Spanned::SPAN_INTERMEDIATE*/);
+    text->removeSpan(SELECTION_START, Spanned::SPAN_INTERMEDIATE);
     text->removeSpan(SELECTION_END);
     removeMemory(text);
 }

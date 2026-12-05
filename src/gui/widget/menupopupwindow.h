@@ -1,12 +1,13 @@
 #ifndef __MENU_POPUP_WINDOW_H__
 #define __MENU_POPUP_WINDOW_H__
+#include <core/cdroidefs.h>
 #include <widget/listpopupwindow.h>
 #include <widget/dropdownlistview.h>
 #include <menu/menubuilder.h>
 #include <menu/menuitemhoverlistener.h>
 namespace cdroid{
 class Transition;
-class MenuPopupWindow:public ListPopupWindow{// implements MenuItemHoverListener {
+class CDROID_PUBLIC_API MenuPopupWindow:public ListPopupWindow{// implements MenuItemHoverListener {
 private:
     MenuItemHoverListener mHoverListener;
 public:

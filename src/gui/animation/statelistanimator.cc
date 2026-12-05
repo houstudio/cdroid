@@ -62,6 +62,14 @@ StateListAnimator::StateListAnimator(const StateListAnimator&other)
 }
 
 StateListAnimator::~StateListAnimator(){
+    /* AOSP has no dtor (GC); in C++ a running child animator is still
+     * registered with the AnimationHandler when the SLA dies — its end
+     * listener (closes over this) and setTarget would fire on freed
+     * memory. cancel() first: it ends the running child synchronously,
+     * the end listener detargets and clears mRunningAnimator, and the
+     * handler drops the registration — then the tuple loop frees inert
+     * children safely. */
+    cancel();
     for(Tuple*tuple:mTuples){
         delete tuple;
     }

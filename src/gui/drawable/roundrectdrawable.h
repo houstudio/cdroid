@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __ROUNDRECT_DRAWABLE_H__
 #define __ROUNDRECT_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 namespace cdroid{
-class RoundRectDrawable :public Drawable {
+class CDROID_PUBLIC_API RoundRectDrawable :public Drawable {
 private:
     float mRadius;
     //Paint mPaint;
@@ -38,7 +39,6 @@ private:
 private:
     void setBackground(const RefPtr<ColorStateList>& color);
     void updateBounds(const Rect& bounds);
-    cdroid::RefPtr<PorterDuffColorFilter> createTintFilter(const RefPtr<ColorStateList>& tint, int tintMode);
 protected:
     void onBoundsChange(const Rect& bounds) override;
     bool onStateChange(const std::vector<int>& stateSet) override;

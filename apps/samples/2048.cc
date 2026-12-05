@@ -8,6 +8,7 @@
 #include <vector>
 #include <sstream>
 #include <cdlog.h>
+using namespace cdroid;
 
 
 class GameWindow :public Window {

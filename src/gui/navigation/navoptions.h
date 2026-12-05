@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __NAV_OPTIONS_H__
 #define __NAV_OPTIONS_H__
+#include <core/cdroidefs.h>
 #include <core/bundle.h>
 #include <string>
 namespace cdroid{
 class Window;
 class Intent;
 typedef Window Activity;
-class NavOptions {
+class CDROID_PUBLIC_API NavOptions {
 private:
     static constexpr const char*const KEY_LAUNCH_MODE = "launchMode";
     static constexpr const char*const KEY_POP_UP_TO = "popUpTo";
@@ -41,10 +42,11 @@ private:
     bool mPopUpToInclusive;
     std::string mPopUpTo;            // also serves as popUpToRoute (modern)
     int mPopUpToId = -1;             // popUpTo by destination id (-1 = none); mutually exclusive with mPopUpTo
-    int mEnterAnim = 0;
-    int mExitAnim = 0;
-    int mPopEnterAnim = 0;
-    int mPopExitAnim = 0;
+    // androidx NavOptions.android.kt:274-280: the four anims default to -1 ("-1 if none"), not 0.
+    int mEnterAnim = -1;
+    int mExitAnim = -1;
+    int mPopEnterAnim = -1;
+    int mPopExitAnim = -1;
     bool mShouldRestoreState = false;
     bool mShouldPopUpToSaveState = false;
     Bundle* toBundle();
@@ -62,7 +64,10 @@ public:
     bool shouldLaunchSingleTop() const;
     bool shouldLaunchDocument() const;
     bool shouldClearTask() const;
-    const std::string getPopUpTo() const;
+    // androidx deprecated getPopUpTo() (NavOptions.android.kt:79-81): the Int accessor for
+    // popUpToId. The route-string form is getPopUpToRoute(); the old CDROID getPopUpTo()
+    // returned the route under the same name — ported code read different data.
+    int getPopUpTo() const { return mPopUpToId; }
     bool isPopUpToInclusive() const;
     int getEnterAnim() const;
     int getExitAnim() const;
@@ -72,17 +77,23 @@ public:
     bool shouldPopUpToSaveState() const { return mShouldPopUpToSaveState; }
     const std::string& getPopUpToRoute() const { return mPopUpTo; }
     int getPopUpToId() const { return mPopUpToId; }
+    // androidx equals/hashCode/toString (NavOptions.android.kt:185-261): value semantics over
+    // all fields (popUpToRouteClass/object have no C++ face — noted omission).
+    bool equals(const NavOptions& other) const;
+    int hashCode() const;
+    std::string toString() const;
 };
 
-class NavOptions::Builder {
+class CDROID_PUBLIC_API NavOptions::Builder {
     int mLaunchMode = 0;
     std::string mPopUpTo;
     int mPopUpToId = -1;
     bool mPopUpToInclusive = false;
-    int mEnterAnim = 0;
-    int mExitAnim = 0;
-    int mPopEnterAnim = 0;
-    int mPopExitAnim = 0;
+    // androidx Builder anims also default to -1 (NavOptions.android.kt:274-280).
+    int mEnterAnim = -1;
+    int mExitAnim = -1;
+    int mPopEnterAnim = -1;
+    int mPopExitAnim = -1;
     bool mShouldRestoreState = false;
     bool mShouldPopUpToSaveState = false;
 public:

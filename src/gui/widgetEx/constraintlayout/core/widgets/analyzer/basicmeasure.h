@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_BASIC_MEASURE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_BASIC_MEASURE_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -34,7 +35,7 @@ namespace cdroid {
 
 class ConstraintWidgetContainer;
 
-class BasicMeasure {
+class CDROID_PUBLIC_API BasicMeasure {
 public:
     // MeasureSpec modes (top 2 bits) — matches Android View.MeasureSpec encoding.
     static const int MODE_SHIFT = 30;

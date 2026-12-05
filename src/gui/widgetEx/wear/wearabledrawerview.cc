@@ -18,6 +18,7 @@
 #include <widgetEx/wear/wearabledrawerview.h>
 #include <view/motionevent.h>
 #include <widgetEx/wear/wearabledrawercontroller.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <view/layoutinflater.h>
 #include <widget/imageview.h>
@@ -100,10 +101,14 @@ void WearableDrawerView::onAttachedToWindow() {
                 & Gravity::VERTICAL_GRAVITY_MASK) == Gravity::TOP;
         if (isTopDrawer) {
             peekParams->gravity = Gravity::BOTTOM;
-            mPeekIcon->setImageResource((int)internal::R::drawable::ws_ic_more_horiz_24dp_wht);
+            if (mPeekIcon != nullptr) { // null once the default peek was replaced
+                mPeekIcon->setImageResource((int)internal::R::drawable::ws_ic_more_horiz_24dp_wht);
+            }
         } else {
             peekParams->gravity = Gravity::TOP;
-            mPeekIcon->setImageResource((int)internal::R::drawable::ws_ic_more_vert_24dp_wht);
+            if (mPeekIcon != nullptr) {
+                mPeekIcon->setImageResource((int)internal::R::drawable::ws_ic_more_vert_24dp_wht);
+            }
         }
         mPeekContainer->setLayoutParams(peekParams);
     }
@@ -265,9 +270,16 @@ void WearableDrawerView::setPeekContent(View* content, int index, ViewGroup::Lay
     if (content == nullptr) {
         return;
     }
-    if (mPeekContainer->getChildCount() > 0) {
-        mPeekContainer->removeAllViews();
+    // Upstream relies on GC to reclaim the replaced peek children; removeAllViews
+    // only detaches, so free the replaced subtree here. mPeekIcon points into the
+    // default subtree (upstream keeps that dangling reference alive harmlessly);
+    // clear it — onAttachedToWindow null-checks it instead of touching freed memory.
+    for (int i = mPeekContainer->getChildCount() - 1; i >= 0; i--) {
+        View* child = mPeekContainer->getChildAt(i);
+        mPeekContainer->removeView(child);
+        delete child;
     }
+    mPeekIcon = nullptr;
     mPeekContainer->addView(content, index, params);
 }
 

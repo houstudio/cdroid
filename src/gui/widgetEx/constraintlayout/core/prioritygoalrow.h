@@ -21,6 +21,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_PRIORITY_GOAL_ROW_H__
 #define __CONSTRAINTLAYOUT_CORE_PRIORITY_GOAL_ROW_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/arrayrow.h>
 #include <vector>
@@ -35,7 +36,7 @@ class Cache;
  * Ported verbatim from androidx.constraintlayout.core.PriorityGoalRow.
  * Implements a row containing goals taking into account priorities.
  */
-class PriorityGoalRow : public ArrayRow {
+class CDROID_PUBLIC_API PriorityGoalRow : public ArrayRow {
   public:
     /**
      * Accessor that manipulates a SolverVariable's goal strength vector.

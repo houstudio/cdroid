@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __WIFIMANAGER_H__
 #define __WIFIMANAGER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -25,7 +26,7 @@
 
 namespace cdroid {
 
-class WifiManager {
+class CDROID_PUBLIC_API WifiManager {
 public:
     static constexpr int WIFI_STATE_DISABLING=0;
     static constexpr int WIFI_STATE_DISABLED =1;

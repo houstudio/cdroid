@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_WIDGET_ACCESSIBILITY_ITERATORS_H__
 #define __CDROID_WIDGET_ACCESSIBILITY_ITERATORS_H__
+#include <core/cdroidefs.h>
 #include <view/accessibilityiterators.h>
 #include <core/rect.h>
 
@@ -31,7 +32,7 @@ class TextView;
  * TextView). The view half (Character/Word/Paragraph) lives in
  * view/accessibilityiterators.h, mirroring the AOSP file split.
  */
-class LineTextSegmentIterator : public AbstractTextSegmentIterator{
+class CDROID_PUBLIC_API LineTextSegmentIterator : public AbstractTextSegmentIterator{
 private:
     static LineTextSegmentIterator* sLineInstance;
 protected:
@@ -50,7 +51,7 @@ protected:
     int getLineEdgeIndex(int lineNumber, int direction);
 };
 
-class PageTextSegmentIterator : public LineTextSegmentIterator{
+class CDROID_PUBLIC_API PageTextSegmentIterator : public LineTextSegmentIterator{
 private:
     static PageTextSegmentIterator* sPageInstance;
     TextView* mView = nullptr;

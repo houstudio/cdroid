@@ -19,8 +19,12 @@
 using namespace cdroid;
 
 // AOSP setUp pins TimeZone GMT; CDROID's Calendar zone follows localtime, so
-// pin TZ before any calendar work (static init runs ahead of main).
-static const bool kTzUtcPinned = (setenv("TZ", "UTC", 1) == 0) && (tzset(), true);
+// pin TZ before any calendar work (static init runs ahead of main). GMT, not
+// UTC: since SimpleDateFormat 'z' went live on real display names, a UTC pin
+// renders the UTC zone's own CLDR names ("Coordinated Universal Time") and
+// the GMT-family expectations below would not hold — AOSP's setUp pins GMT
+// for exactly this reason.
+static const bool kTzUtcPinned = (setenv("TZ", "GMT", 1) == 0) && (tzset(), true);
 
 namespace {
 

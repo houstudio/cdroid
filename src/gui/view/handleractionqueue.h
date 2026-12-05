@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __HANDLER_ACTION_QUEUE_H__
 #define __HANDLER_ACTION_QUEUE_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace  cdroid{
 
 class Handler;  // core/handler.h: executeActions 把预挂 runnable 转投到主 looper 的 MessageQueue
 
-class HandlerActionQueue {
+class CDROID_PUBLIC_API HandlerActionQueue {
 private:
     class HandlerAction {
     public:

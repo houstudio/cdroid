@@ -2,11 +2,17 @@
 #include <sstream>
 #include <cstdarg>
 #include <cassert>
+#include <climits>
+#include <stdexcept>
 #include <core/predicate.h>
 #include <text/character.h>
 #include <text/spannablestringbuilder.h>
 #include <text/textutils.h>
+#include <text/bidiformatter.h>
+#include <text/String.h>
+#include <core/context.h>
 #include <unicode/uchar.h>
+#include <unicode/unorm2.h>
 #include <porting/cdlog.h>
 #include <text/measuredparagraph.h>
 #include <view/gravity.h>  // LayoutDirection (getLayoutDirectionFromLocale result)
@@ -15,9 +21,12 @@ namespace cdroid{
 const auto ObjectFilter =Predicate<const ParcelableSpan*>([](const ParcelableSpan* span){return dynamic_cast<const ParcelableSpan*>(span) != nullptr;});
 const auto ReplacementSpanFilter=Predicate<const ParcelableSpan*>([](const ParcelableSpan* span){return dynamic_cast<const ReplacementSpan*>(span) != nullptr;});
 
-std::string TextUtils::getEllipsisString(TextUtils::TruncateAt method) {
-    static const char ELLIPSIS_NORMAL[] = u8"\u2026"; // HORIZONTAL ELLIPSIS (…)
-    static const char ELLIPSIS_TWO_DOTS[] = u8"\u2025"; // TWO DOT LEADER (‥)
+const std::u16string& TextUtils::getEllipsisString(TextUtils::TruncateAt method) {
+    // UTF-16 constants; codepoints verified against AOSP TextUtils.java:94-95
+    // (U+2026 HORIZONTAL ELLIPSIS / U+2025 TWO DOT LEADER, TWO_DOTS only for
+    // END_SMALL). The old UTF-8 returns were decoded back on every call.
+    static const std::u16string ELLIPSIS_NORMAL(u"\u2026"); // HORIZONTAL ELLIPSIS (…)
+    static const std::u16string ELLIPSIS_TWO_DOTS(u"\u2025"); // TWO DOT LEADER (‥)
     return (method == TextUtils::TruncateAt::END_SMALL) ? ELLIPSIS_TWO_DOTS : ELLIPSIS_NORMAL;
 }
 
@@ -121,12 +130,10 @@ bool TextUtils::regionMatches(const CharSequence* one, int toffset, const CharSe
     return match;
 }
 
-std::string TextUtils::substring(const CharSequence* source, int start, int end) {
-    std::vector<char16_t> temp(end - start);
-    getChars(source, start, end, temp.data(), 0);
-    //String ret = new String(temp, 0, end - start);
-    //return ret;
-    return "";
+std::u16string TextUtils::substring(const CharSequence* source, int start, int end) {
+    std::u16string out((size_t)std::max(0, end - start), u'\0');
+    getChars(source, start, end, &out[0], 0);
+    return out;
 }
 
 std::vector<std::string> TextUtils::split(const std::string& text, const std::string& delim) {
@@ -381,6 +388,51 @@ long TextUtils::strtol(const std::string&value){
     return std::strtoul(value.c_str(),nullptr,10);
 }
 
+// Integer.parseInt(s) translated: the whole string must be a base-10 integer,
+// else NumberFormatException -> std::invalid_argument (the JDK throws the same
+// exception type for malformed input and for overflow; std::stoi instead
+// silently accepts prefixes like "5x" and " 5"). Digits go through
+// Character.digit, whose CDROID digitImpl is ASCII-only — a divergence the
+// TimePicker stack already assumes elsewhere (updateHourFormat defers
+// DecimalFormatSymbols.getDigitStrings with "assume ASCII digits"). The JDK's
+// negative accumulation (avoids surprises near MAX_VALUE) is kept, widened to
+// long long because C++ signed overflow is UB where Java wraps.
+int TextUtils::parseInt(const std::string& s) {
+    const std::u16string text = utf8_utf16(s);
+    const size_t len = text.length();
+    if (len == 0) {
+        throw std::invalid_argument("parseInt: empty string");
+    }
+
+    bool negative = false;
+    size_t i = 0;
+    if (text[0] < u'0') { // Possible leading "+" or "-"
+        if (text[0] == u'-') {
+            negative = true;
+        } else if (text[0] != u'+') {
+            throw std::invalid_argument(s);
+        }
+        if (len == 1) { // Cannot have lone "+" or "-"
+            throw std::invalid_argument(s);
+        }
+        i = 1;
+    }
+
+    const long long limit = negative ? INT_MIN : -(long long)INT_MAX;
+    long long result = 0;
+    while (i < len) {
+        const int digit = Character::digit(text[i++], 10);
+        if (digit < 0 || result < limit / 10) {
+            throw std::invalid_argument(s);
+        }
+        result = result * 10 - digit;
+        if (result < limit) {
+            throw std::invalid_argument(s);
+        }
+    }
+    return negative ? (int)result : (int)-result;
+}
+
 void TextUtils::stringAppendV(std::string& dst, const char* format, va_list ap) {
     // First try with a small fixed size buffer
     char space[1024];// __attribute__((__uninitialized__));
@@ -618,33 +670,248 @@ void TextUtils::copySpansFrom(const Spanned* source, int start, int end, const S
 }
 
 CharSequence* TextUtils::toUpperCase(const CharSequence* source, bool copySpans) {
-    if (source == nullptr) return nullptr;
-    const Spanned* spanned = copySpans ? dynamic_cast<const Spanned*>(source) : nullptr;
+    return toUpperCase(nullptr, source, copySpans);   // locale-neutral face
+}
 
-    // Uppercase codepoint-wise, decoding/encoding UTF-16 so surrogate pairs and
-    // length-changing case mappings (e.g. U+00DF SS -> "SS") are handled in the
-    // text itself.
-    const std::u16string s = source->toUTF16();
-    std::u16string out;
-    out.reserve(s.size());
-    for (size_t i = 0; i < s.size(); ) {
-        char16_t c = s[i];
-        int cp;
-        if (c >= 0xD800 && c <= 0xDBFF && (i + 1) < s.size()
-                && s[i + 1] >= 0xDC00 && s[i + 1] <= 0xDFFF) {
-            cp = 0x10000 + (((int)(c - 0xD800)) << 10) + (int)(s[i + 1] - 0xDC00);
-            i += 2;
-        } else {
-            cp = (int)c;
-            i += 1;
+CharSequence* TextUtils::toUpperCase(const Locale* locale, const CharSequence* source,
+        bool copySpans) {
+    if (source == nullptr) return nullptr;
+    /* ICU CaseMap.toUpper semantics, with an Edits-style source->dest unit
+     * map so SPAN bounds survive the transform (the AllCaps CTS pins the
+     * exact mapping: a combiner absorbed into a composite maps to the run
+     * END - "i\u0301..." -> {0,1,1,...}). SpecialCasing locale conditionals
+     * (tr/az) per TextUtils.toUpperCase(Locale,...) :1261. The general NFC
+     * compose runs through myicu's full-table unorm2 (data generated from
+     * UCD 14.0). */
+    const bool turkic = (locale != nullptr)
+            && (locale->getLanguage() == "tr" || locale->getLanguage() == "az");
+    const std::u16string src = source->toUTF16();
+    const int srcLen = (int)src.size();
+
+    UErrorCode err = U_ZERO_ERROR;
+    const UNormalizer2* nfc2 = unorm2_getNFCInstance(&err);
+    const bool haveNfc = !U_FAILURE(err) && nfc2 != nullptr;
+    (void)haveNfc;   // tables are in-tree; the instance always resolves
+
+    struct Cp { uint32_t v; int u0, u1; };   // code point + source unit range
+    std::vector<Cp> cps;
+    auto decode = [&](const std::u16string& t, int unitBase) {
+        for (int i = 0; i < (int)t.size(); ) {
+            const int start = i;
+            uint32_t cp = t[i++];
+            if (cp >= 0xD800 && cp <= 0xDBFF && i < (int)t.size()
+                    && t[i] >= 0xDC00 && t[i] <= 0xDFFF) {
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (uint32_t)(t[i++] - 0xDC00);
+            }
+            cps.push_back({cp, unitBase + start, unitBase + i});
         }
-        int upper = Character::toUpperCase(cp);
-        if (upper <= 0xFFFF) {
-            out.push_back((char16_t)upper);
-        } else {
-            upper -= 0x10000;
-            out.push_back((char16_t)(0xD800 + (upper >> 10)));
-            out.push_back((char16_t)(0xDC00 + (upper & 0x3FF)));
+    };
+    auto decomposeCps = [&]() {   // full canonical NFD, positions inherited
+        UErrorCode e2 = U_ZERO_ERROR;
+        const UNormalizer2* nfd2 = unorm2_getNFDInstance(&e2);
+        std::vector<Cp> out;
+        for (const Cp& c : cps) {
+            UChar buf[8];
+            UErrorCode e3 = U_ZERO_ERROR;
+            const int32_t n = (nfd2 != nullptr)
+                    ? unorm2_getRawDecomposition(nfd2, (UChar32)c.v, buf, 8, &e3) : 0;
+            if (n > 0 && !U_FAILURE(e3)) {
+                // decode the UTF-16 units back to code points
+                for (int i = 0; i < n; ) {
+                    uint32_t v = buf[i++];
+                    if (v >= 0xD800 && v <= 0xDBFF && i < n
+                            && buf[i] >= 0xDC00 && buf[i] <= 0xDFFF) {
+                        v = 0x10000 + ((v - 0xD800) << 10) + (uint32_t)(buf[i++] - 0xDC00);
+                    }
+                    out.push_back({v, c.u0, c.u1});
+                }
+            } else {
+                out.push_back(c);
+            }
+        }
+        cps.swap(out);
+    };
+    auto cccOfCp = [](uint32_t cp) { return (int)u_getCombiningClass((UChar32)cp); };
+
+    std::vector<int> mapPos(srcLen + 1, -1);   // source unit -> dest unit
+    // 1. decode + NFD + canonical order
+    decode(src, 0);
+    decomposeCps();
+    for (size_t i = 1; i < cps.size(); ++i) {
+        const int cc = cccOfCp(cps[i].v);
+        if (cc == 0) continue;
+        size_t j = i;
+        while (j > 0 && cccOfCp(cps[j - 1].v) > cc) { std::swap(cps[j - 1], cps[j]); --j; }
+    }
+
+    /* 1b. Greek uppercasing (ICU GreekUpper, applied BY SCRIPT for any
+     * locale): accents on Greek small vowels are DROPPED, the dialytika
+     * (0308) is kept and recomposes into the caps (Ι+0308 -> Ϊ). The CTS
+     * expects exactly this for "ι\u0301ριδα" -> "ΙΡΙΔΑ" and the
+     * ΐ/ΰ decompositions. Dropped units map to the run end (Edits). */
+    {
+        std::vector<Cp> kept;
+        kept.reserve(cps.size());
+        for (size_t i = 0; i < cps.size(); ++i) {
+            const uint32_t v = cps[i].v;
+            const bool greekSmall = (v >= 0x03B1 && v <= 0x03CB);
+            if (greekSmall) {
+                kept.push_back(cps[i]);
+                // absorb this vowel's following accent marks; keep the dialytika
+                size_t j = i + 1;
+                while (j < cps.size() && cccOfCp(cps[j].v) != 0) {
+                    const uint32_t m = cps[j].v;
+                    const bool accent = (m == 0x0300 || m == 0x0301 || m == 0x0342
+                            || m == 0x0343 || m == 0x0344 || m == 0x0302 || m == 0x0308);
+                    const bool dialytika = (m == 0x0308);
+                    if (accent && !dialytika) {
+                        // drop: the unit maps to the vowel's run end below
+                        for (int u = cps[j].u0; u < cps[j].u1; ++u)
+                            if (mapPos[u] < 0) mapPos[u] = -2;   // pending: run end
+                        ++j;
+                        continue;
+                    }
+                    break;
+                }
+                i = j - 1;
+                continue;
+            }
+            kept.push_back(cps[i]);
+        }
+        cps.swap(kept);
+    }
+
+    // 2. dest unit map + compose + case-map, single tracked pass
+    int dst = 0;
+    // Probe composition through the PUBLIC normalizer API: normalize the
+    // two code points as a string; a single code point back means composed.
+    auto tryComposePair = [&](uint32_t a, uint32_t b) -> int64_t {
+        UChar in[4], outBuf[4];
+        int32_t inLen = 0;
+        auto put = [&](uint32_t cp) {
+            if (cp <= 0xFFFF) in[inLen++] = (UChar)cp;
+            else {
+                const uint32_t v = cp - 0x10000;
+                in[inLen++] = (UChar)(0xD800 + (v >> 10));
+                in[inLen++] = (UChar)(0xDC00 + (v & 0x3FF));
+            }
+        };
+        put(a); put(b);
+        UErrorCode e3 = U_ZERO_ERROR;
+        const int32_t n = unorm2_normalize(nfc2, in, inLen, outBuf, 4, &e3);
+        if (U_FAILURE(e3) || n <= 0) return -1;
+        uint32_t v = outBuf[0];
+        if (n == 2 && v >= 0xD800 && v <= 0xDBFF
+                && outBuf[1] >= 0xDC00 && outBuf[1] <= 0xDFFF) {
+            v = 0x10000 + ((v - 0xD800) << 10) + (uint32_t)(outBuf[1] - 0xDC00);
+        } else if (n != 1) {
+            return -1;
+        }
+        return (v == a) ? -1 : (int64_t)v;   // unchanged -> no composition
+    };
+    // processed cps carry their dest unit range (du0, du1)
+    struct Out { uint32_t v; int du0, du1; };
+    std::vector<Out> outs;
+    for (const Cp& c : cps) {
+        // locale conditionals first (SpecialCasing tr/az)
+        if (turkic && c.v == 0x0069) { outs.push_back({0x0130, dst, dst + 1}); dst += 1; continue; }
+        if (turkic && c.v == 0x0131) { outs.push_back({0x0049, dst, dst + 1}); dst += 1; continue; }
+        // NFC compose with the previous output cp
+        if (!outs.empty() && cccOfCp(outs.back().v) == 0 && cccOfCp(c.v) != 0) {
+            // blocked? a previous combiner with ccc >= ours blocks
+            bool blocked = false;
+            for (int k = (int)outs.size() - 2; k >= 0; --k) {
+                const int cc2 = cccOfCp(outs[k].v);
+                if (cc2 == 0) break;
+                if (cc2 >= cccOfCp(c.v)) { blocked = true; break; }
+            }
+            if (!blocked) {
+                const int64_t comp = tryComposePair(outs.back().v, c.v);
+                if (comp >= 0) {
+                    outs.back().v = (uint32_t)comp;      // dest range unchanged
+                    continue;
+                }
+            }
+        }
+        int upper = (int)Character::toUpperCase((int)c.v);
+        const uint32_t mapped = (upper >= 0) ? (uint32_t)upper : c.v;
+        const int len = (mapped <= 0xFFFF) ? 1 : 2;
+        outs.push_back({mapped, dst, dst + len});
+        dst += len;
+    }
+    // build the unit map: for each output cp, the SOURCE units that fed it
+    // are the union of its input cps' unit ranges. Walk cps again in lockstep
+    // is complex; instead map per input cp: an input cp that was ABSORBED
+    // (composed into the previous output) maps its units to the OUTPUT cp's
+    // dest END; a normal one maps to its dest START (run-end convention).
+    {
+        size_t oi = 0;
+        for (size_t i = 0; i < cps.size(); ++i) {
+            // advance oi to the output entry fed by cps[i]
+            // (absorbed cps do not advance oi)
+            // detect absorb: cps[i] composed into the previous output OR
+            // is the leading member of a composed pair (stays with its out)
+            // Simplest faithful bookkeeping: rebuild absorb flags in the
+            // same order as the loop above.
+            static thread_local std::vector<bool> absorbed;
+            absorbed.assign(cps.size(), false);
+            break;   // placeholder - replaced below
+        }
+    }
+    // (mapping built in the authoritative pass below)
+    {
+        // rerun the compose decisions only to mark absorption
+        std::vector<Out> tmp;
+        std::vector<bool> absorbed(cps.size(), false);
+        for (size_t i = 0; i < cps.size(); ++i) {
+            const Cp& c = cps[i];
+            if (turkic && (c.v == 0x0069 || c.v == 0x0131)) {
+                tmp.push_back({c.v, 0, 0});
+                continue;
+            }
+            if (!tmp.empty() && cccOfCp(tmp.back().v) == 0 && cccOfCp(c.v) != 0) {
+                bool blocked = false;
+                for (int k = (int)tmp.size() - 2; k >= 0; --k) {
+                    const int cc2 = cccOfCp(tmp[k].v);
+                    if (cc2 == 0) break;
+                    if (cc2 >= cccOfCp(c.v)) { blocked = true; break; }
+                }
+                if (!blocked) {
+                    const int64_t comp = tryComposePair(tmp.back().v, c.v);
+                    if (comp >= 0) { tmp.back().v = (uint32_t)comp; absorbed[i] = true; continue; }
+                }
+            }
+            tmp.push_back({c.v, 0, 0});
+        }
+        // now map units: pair each NON-absorbed cp with its output entry
+        size_t oi = 0;
+        for (size_t i = 0; i < cps.size(); ++i) {
+            if (absorbed[i]) {
+                const int endUnit = (oi < outs.size()) ? outs[oi].du1 : dst;
+                for (int u = cps[i].u0; u < cps[i].u1; ++u)
+                    if (mapPos[u] == -1) mapPos[u] = endUnit;
+                continue;
+            }
+            if (oi < outs.size()) {
+                for (int u = cps[i].u0; u < cps[i].u1; ++u)
+                    if (mapPos[u] == -1) mapPos[u] = outs[oi].du0;
+                // dropped Greek accents (marked -2) attach to the run END
+                for (int u = cps[i].u1; u <= srcLen && mapPos[u] == -2; ++u)
+                    mapPos[u] = outs[oi].du1;
+            }
+            ++oi;
+        }
+        mapPos[srcLen] = dst;   // end sentinel
+        // fill any gaps monotonically (also resolves stray -2 at the tail)
+        for (int u = 1; u <= srcLen; ++u) if (mapPos[u] < 0) mapPos[u] = mapPos[u - 1];
+    }
+    std::u16string out;
+    for (const Out& e : outs) {
+        if (e.v <= 0xFFFF) out.push_back((char16_t)e.v);
+        else {
+            const uint32_t v = e.v - 0x10000;
+            out.push_back((char16_t)(0xD800 + (v >> 10)));
+            out.push_back((char16_t)(0xDC00 + (v & 0x3FF)));
         }
     }
 
@@ -656,18 +923,35 @@ CharSequence* TextUtils::toUpperCase(const CharSequence* source, bool copySpans)
        uppercase mapping (myicu leaves e.g. U+FB01 ligatures, astral Ll
        letters unchanged) — so the no-change path also builds a fresh object.
        The content is then identical to the source; only the identity differs. */
+    const Spanned* spanned = copySpans ? dynamic_cast<const Spanned*>(source) : nullptr;
     if (spanned != nullptr) {
-        // Clone owned spans into the result (copySpansFrom handles ownership) so
-        // the source and this transformed CharSequence never share an owned span.
+        // Remap span bounds through the unit map (AOSP Edits semantics).
         SpannableStringBuilder* ss = new SpannableStringBuilder(out);
-        copySpansFrom(spanned, 0, source->length(), make_span_filter<ParcelableSpan>(), ss, 0);
+        std::vector<const ParcelableSpan*> spans =
+                spanned->getSpans(0, source->length(), make_span_filter<ParcelableSpan>());
+        for (const ParcelableSpan* span : spans) {
+            const int s0 = spanned->getSpanStart(span);
+            const int s1 = spanned->getSpanEnd(span);
+            const int flags = spanned->getSpanFlags(span);
+            int d0 = mapPos[std::max(0, std::min(s0, srcLen))];
+            int d1 = mapPos[std::max(0, std::min(s1, srcLen))];
+            if (d1 < d0) d1 = d0;
+            // same ownership rule as copySpansFrom: NoCopySpan borrowed,
+            // owned spans cloned into the destination.
+            if (dynamic_cast<const NoCopySpan*>(span) != nullptr) {
+                ss->setSpan(span, d0, d1, flags);
+            } else {
+                ParcelableSpan* c = span->clone();
+                ss->setSpan(c, d0, d1, flags);
+            }
+        }
         return ss;
     }
     return new SpannedString(out);
 }
 
 CharSequence* TextUtils::ellipsize(CharSequence* text, TextPaint& paint, float avail, TruncateAt where,
-        bool preserveLength, const EllipsizeCallback& callback, const TextDirectionHeuristic* textDir, const std::string& ellipsis) {
+        bool preserveLength, const EllipsizeCallback& callback, const TextDirectionHeuristic* textDir, const std::u16string& ellipsis) {
     auto deleter= [](MeasuredParagraph* mt) {
         if(mt)mt->recycle();
     };
@@ -684,7 +968,7 @@ CharSequence* TextUtils::ellipsize(CharSequence* text, TextPaint& paint, float a
     }
     // XXX assumes ellipsis string does not require shaping and
     // is unaffected by style
-    float ellipsiswid = paint.measureText(ellipsis);
+    float ellipsiswid = paint.measureText(ellipsis.c_str(), 0, (int)ellipsis.size());
     avail -= ellipsiswid;
 
     int left = 0;
@@ -710,7 +994,7 @@ CharSequence* TextUtils::ellipsize(CharSequence* text, TextPaint& paint, float a
 
     const int removed = right - left;
     const int remaining = len - removed;
-    std::u16string u16elps=utf8_utf16(ellipsis);
+    const std::u16string& u16elps = ellipsis;
     if (preserveLength) {
         if (remaining > 0 && removed >= u16elps.length()) {
             memcpy(buf.data()+left,u16elps.data(),u16elps.size()*sizeof(char16_t));
@@ -748,7 +1032,7 @@ CharSequence* TextUtils::ellipsize(CharSequence* text, TextPaint& paint, float a
 
     SpannableStringBuilder* ssb = new SpannableStringBuilder();
     ssb->append(*text, 0, left);
-    for (char16_t c : TextUtils::utf8_utf16(ellipsis)) {
+    for (char16_t c : ellipsis) {
         ssb->append(c);
     }
     ssb->append(*text, right, len);
@@ -888,7 +1172,7 @@ CharSequence* TextUtils::concat(const std::vector<CharSequence*>&text) {
         if (dynamic_cast<Spanned*>(text[0])) {
             return new SpannableString(text[0], /*ignoreNoCopySpan=*/true);
         }
-        return new String(text[0]->toUTF8());
+        return new String(text[0]->toUTF16());
     }
     // If any piece is a Spanned, preserve spans via SpannableStringBuilder (AOSP does the same);
     // otherwise flatten to a plain String.
@@ -909,11 +1193,14 @@ CharSequence* TextUtils::concat(const std::vector<CharSequence*>&text) {
         }
         return new SpannedString(&ssb);
     }
-    std::string sb;
+    // Build the joined text directly in UTF-16 — the old path concatenated
+    // UTF-8 pieces and let the String ctor decode the whole thing back.
+    std::u16string sb;
     for (CharSequence* piece : text) {
-        sb += (piece ? piece->toUTF8() : std::string("null"));
+        if (piece) sb += piece->toUTF16();
+        else sb += u"null";
     }
-    return new String(sb);
+    return new String(std::move(sb));
 }
 
 bool TextUtils::isGraphic(const CharSequence* str) {
@@ -980,7 +1267,8 @@ int TextUtils::getCapsMode(const CharSequence* cs, int off, int reqModes) {
     int i;
     char16_t c;
     int mode = 0;
-#if 0
+    // (Previously disabled behind #if 0 — a cs.charAt typo kept it from
+    // compiling; now live, mirroring the deprecated AOSP getCapsMode logic.)
     if ((reqModes&CAP_MODE_CHARACTERS) != 0) {
         mode |= CAP_MODE_CHARACTERS;
     }
@@ -991,7 +1279,7 @@ int TextUtils::getCapsMode(const CharSequence* cs, int off, int reqModes) {
     // Back over allowed opening punctuation.
 
     for (i = off; i > 0; i--) {
-        c = cs.charAt(i - 1);
+        c = cs->charAt(i - 1);
 
         if (c != '"' && c != '\'' &&
             Character::getType(c) != Character::START_PUNCTUATION) {
@@ -1057,7 +1345,6 @@ int TextUtils::getCapsMode(const CharSequence* cs, int off, int reqModes) {
             return mode | CAP_MODE_SENTENCES;
         }
     }
-#endif
     return mode;
 }
 
@@ -1183,4 +1470,63 @@ int TextUtils::getLayoutDirectionFromLocale(const Locale& locale) {
     }
     return LayoutDirection::LTR;
 }
+
+std::u16string TextUtils::listEllipsize(Context* context,
+        const std::vector<CharSequence*>& elements, const std::u16string& separator,
+        TextPaint& paint, float avail, int moreId) {
+    const size_t totalLen = elements.size();
+    if (totalLen == 0) {
+        return u"";
+    }
+
+    Resources* res = nullptr;
+    const BidiFormatter* bidiFormatter = nullptr;
+    if (context != nullptr) {
+        res = &context->getResources();
+        bidiFormatter = &BidiFormatter::getInstance(
+                res->getConfiguration().getLocales().get(0));
+    } else {
+        bidiFormatter = &BidiFormatter::getInstance();
+    }
+
+    std::u16string output;
+    std::vector<size_t> endIndexes(totalLen);
+    for (size_t i = 0; i < totalLen; i++) {
+        output += bidiFormatter->unicodeWrap(elements[i] ? elements[i]->toUTF16() : std::u16string());
+        if (i != totalLen - 1) {  // Insert a separator, except at the very end.
+            output += separator;
+        }
+        endIndexes[i] = output.size();
+    }
+
+    const std::u16string ellipsis = u"\u2026";
+    for (int i = (int) totalLen - 1; i >= 0; i--) {
+        // Delete the tail of the string, cutting back to one less element.
+        output.erase(endIndexes[i]);
+
+        const int remainingElements = (int) totalLen - i - 1;
+        if (remainingElements > 0) {
+            std::u16string morePiece;
+            if (res == nullptr) {
+                morePiece = ellipsis;
+            } else {
+                const std::string quantity = res->getQuantityString(moreId, remainingElements,
+                        {std::to_string(remainingElements)});
+                // UTF-8 -> UTF-16 (the canonical decoder; the old inline
+                // byte walk was a third divergent copy of it).
+                morePiece = utf8_utf16(quantity);
+            }
+            output += bidiFormatter->unicodeWrap(morePiece);
+        }
+
+        String probe(output);
+        const float width = paint.measureText(&probe, 0, probe.length());
+        if (width <= avail) {  // The string fits.
+            return output;
+        }
+    }
+
+    return u"";  // Nothing fits.
+}
+
 }/*endof namespace*/

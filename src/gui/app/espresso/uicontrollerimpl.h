@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_UICONTROLLERIMPL_H
 #define CDROID_ESPRESSO_UICONTROLLERIMPL_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.base.UiControllerImpl — implementation of
@@ -37,7 +38,7 @@
 namespace cdroid {
 namespace espresso {
 
-class UiControllerImpl : public UiController, public Handler {
+class CDROID_PUBLIC_API UiControllerImpl : public UiController, public Handler {
 public:
     /** AOSP IdleCondition enum — ordinal is the signal Message.what. */
     enum IdleCondition {

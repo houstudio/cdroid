@@ -15,10 +15,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <content/assetmanager.h>   // openNonAsset (by-path xml open)
+#include <sstream>
 #include <drawable/drawables.h>
 #include <drawable/animationscalelistdrawable.h>
+#include <drawable/colorstatelist.h>
+#include <drawable/colorstatelistdrawable.h>
 #include <content/typedvalue.h>
-#include <image-decoders/imagedecoder.h>  // ImageDecoder::decodeDrawable(Resources, id)
+#include <codecs/imagedecoder.h>  // ImageDecoder::decodeDrawable(Resources, id)
 #include <widgetEx/wear/roundeddrawable.h>
 #include <text/textutils.h>
 namespace cdroid{
@@ -45,8 +49,44 @@ Drawable* DrawableInflater::loadDrawable(Resources& res, int id, const Resources
  * xml by id, walk to the root tag, inflate themed. Color ints and bitmap
  * files are routed by the caller (ResourcesImpl::getDrawableForDensity).
  */
+// AOSP loadDrawableForCookie opens the file the TypedValue NAMES (its cookie
+// and path) — never a by-id re-selection, which would follow the LIVE config
+// instead of the density override that produced this value (a
+// getDrawableForDensity(id, DENSITY_LOW) load must read the -ldpi variant the
+// value points at, not whatever the current configuration matches).
+static std::unique_ptr<XmlPullParser> openXmlAtPath(Resources& res, const std::string& path) {
+    // arsc paths are "res/..."-prefixed; openNonAsset wants the stripped form.
+    std::string entry = (path.rfind("res/", 0) == 0) ? path.substr(4) : path;
+    Asset* asset = res.getAssets()->openNonAsset(entry.c_str(), Asset::ACCESS_BUFFER);
+    if (asset) {
+        const off64_t sz = asset->getLength();
+        // One materialization straight into XmlBlock (see the resourcesimpl
+        // twin: the istream round-trip copied the bytes four times).
+        std::vector<uint8_t> buf((size_t)(sz > 0 ? sz : 0));
+        if (sz > 0) asset->read(buf.data(), (size_t)sz);
+        delete asset;
+        return XmlPullParser::detectAndCreate(res.getContext(), std::move(buf), entry);
+    }
+    return XmlPullParser::detectAndCreate(res.getContext(), nullptr, entry);
+}
+
 Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedValue& value,
         int id, int density, const Resources::Theme* theme) {
+    // AOSP ResourcesImpl.loadDrawable catches the StackOverflowError a
+    // self-referencing drawable (R.drawable.drawable_recursive: its foreground
+    // points back at itself) throws, and rethrows it as NotFoundException.
+    // C++ has no recoverable stack overflow — bound the inflate recursion
+    // instead and fail closed past the limit.
+    static thread_local int inflateDepth = 0;
+    struct Depth {
+        bool tooDeep;
+        Depth() : tooDeep(++inflateDepth > 32) {}
+        ~Depth() { --inflateDepth; }
+    } depth;
+    if (depth.tooDeep) {
+        LOGE("drawable inflate recursion limit hit (self-referencing drawable 0x%08x?)", id);
+        return nullptr;
+    }
     if(value.type != TypedValue::TYPE_STRING) return nullptr;
     // AOSP split: file drawables decode through ImageDecoder
     // (createSource(Resources, id)); xml files inflate below.
@@ -55,7 +95,7 @@ Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedVa
     if(path.find(".xml") == std::string::npos)
         return ImageDecoder::decodeDrawable(res, id);
     int type;
-    auto parser = res.getXml(id);
+    auto parser = openXmlAtPath(res, path);
     const AttributeSet& attrs = *parser;
     if(!*parser)return nullptr;
     while( ((type=parser->next())!=XmlPullParser::START_TAG) && (type!=XmlPullParser::END_DOCUMENT)){
@@ -66,6 +106,23 @@ Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedVa
     if (type != XmlPullParser::START_TAG) {
         LOGE("%08x: no start tag found", id);
         return nullptr;
+    }
+    // AOSP inflateFromXmlForDensity: a <selector> may be a color-state-list
+    // drawable (items carry android:color instead of drawables) — try that
+    // face FIRST and fall through to StateListDrawable when it isn't one.
+    // The probe re-opens the parser so the main one stays at its START_TAG.
+    if (parser->getName() == "selector") {
+        try {
+            // createFromXml seeks its own START_TAG — hand it a fresh parser.
+            auto probe = openXmlAtPath(res, path);
+            if (probe) {
+                auto csl = ColorStateList::createFromXml(res, *probe, theme);
+                if (csl) return new ColorStateListDrawable(csl);
+            }
+        } catch (...) {
+            // Not a color selector (a StateListDrawable's items carry
+            // drawables) — fall through to the generic inflate below.
+        }
     }
     return inflateFromXmlForDensity(res,parser->getName(),*parser,attrs,density,theme);
 }
@@ -91,23 +148,20 @@ Drawable* DrawableInflater::inflateFromXmlForDensity(Resources& r,const std::str
     // can't contain $, so the <drawable> tag allows developers to specify
     // the class in an attribute. We'll still run it through inflateFromTag
     // to stay consistent with how LayoutInflater works.
-    /*if (name.compare("drawable")==0) {
-        name = attrs.getAttributeValue(null, "class");
-        if (name == null) {
-            throw ("<drawable> tag must specify class attribute");
+    Drawable* drawable = nullptr;
+    if (name.compare("drawable")==0) {
+        // Inner classes are written Outer$Inner; XML tags cannot carry '$', so the
+        // <drawable> tag takes the class name from its attribute instead.
+        const std::string drawableName = attrs.getAttributeValue(nullptr, "class");
+        if (drawableName.empty()) {
+            throw std::runtime_error("<drawable> tag must specify class attribute");
         }
-    }*/
-
-    Drawable* drawable = inflateFromTag(name);
-    // AOSP inflateFromClass throws on an unknown tag; dereferencing a null
-    // result crashed instead.
-    if (drawable == nullptr) {
-        LOGE("unknown drawable root tag <%s>",name.c_str());
-        return nullptr;
+        drawable = inflateFromClass(drawableName);
+    } else {
+        drawable = inflateFromTag(name);
+        // AOSP inflateFromClass: a tag the table does not know is a class name.
+        if (drawable == nullptr) drawable = inflateFromClass(name);
     }
-    /*if (drawable == nullptr) {
-        drawable = inflateFromClass(name);
-    }*/
     drawable->setSrcDensityOverride(density);
     try {
         drawable->inflate(r, parser, attrs, theme);
@@ -122,40 +176,16 @@ Drawable* DrawableInflater::inflateFromXmlForDensity(Resources& r,const std::str
     return drawable;
 }
 
-static const std::unordered_map<std::string,std::function<Drawable*()>>drawableParsers={
-    {"AnimationScaleListDrawable",[](){return new AnimationScaleListDrawable();}},
-    {"com.android.internal.graphics.drawable.AnimationScaleListDrawable",
-        [](){return new AnimationScaleListDrawable();}},
-    {"animated-rotate", [](){return new AnimatedRotateDrawable();}},
-    {"animation-list" , [](){return new AnimationDrawable();}},
-    {"animated-image" , [](){return new AnimatedImageDrawable();}},
-    {"animated-vector", [](){return new AnimatedVectorDrawable();}},
-    {"animated-selector", [](){return new AnimatedStateListDrawable();}},
-    {"adaptive-icon",[]{return new AdaptiveIconDrawable();}},
-    {"selector" , [](){return new StateListDrawable();}},
-    {"level-list",[](){return new LevelListDrawable();}},
-    {"layer-list",[](){return new LayerDrawable();}},
-    {"transition",[](){return new TransitionDrawable();}},
-    {"ripple",    [](){return new RippleDrawable();}},
-    {"color" ,    [](){return new ColorDrawable(0);}},
-    {"shape",     [](){return new GradientDrawable();}},
-    {"vector",    [](){return new VectorDrawable();}},
-    {"scale",     [](){return new ScaleDrawable();}},
-    {"clip",      [](){return new ClipDrawable();}},
-    {"rotate",    [](){return new RotateDrawable();}},
-    {"inset",     [](){return new InsetDrawable();}},
-    {"bitmap",    [](){return new BitmapDrawable();}},
-    {"nine-patch",[](){return new NinePatchDrawable();}},
-    {"RoundedDrawable",[](){return new RoundedDrawable();}},
-    {"androidx.wear.widget.RoundedDrawable",[](){return new RoundedDrawable();}}
-};
-
 Drawable* DrawableInflater::inflateFromTag(const std::string& name) {
-    auto it = drawableParsers.find(name);
-    if(it!=drawableParsers.end()){
-        Drawable*d = it->second();
-        return d;
+    return ClassLoader<Drawable>::instance().create(name).release();
+}
+
+/* AOSP inflateFromClass: an unknown class throws ("Class not found"). */
+Drawable* DrawableInflater::inflateFromClass(const std::string& name) {
+    Drawable* drawable = ClassLoader<Drawable>::instance().create(name).release();
+    if (drawable == nullptr) {
+        throw std::runtime_error("DrawableInflater: class not found: " + name);
     }
-    return nullptr;
+    return drawable;
 }
 }/*endof namespace*/

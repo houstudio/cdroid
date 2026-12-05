@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NINEPATCH_CDROID_H__
 #define __NINEPATCH_CDROID_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -79,7 +80,7 @@ struct alignas(uintptr_t) Res_png_9patch{
     }
 } __attribute__((packed));
 
-struct Range {
+struct CDROID_PUBLIC_API Range {
     int32_t start = 0;
     int32_t end = 0;
 
@@ -92,7 +93,7 @@ inline bool operator==(const Range& left, const Range& right) {
   return left.start == right.start && left.end == right.end;
 }
 
-struct Bounds {
+struct CDROID_PUBLIC_API Bounds {
     int32_t left = 0;
     int32_t top = 0;
     int32_t right = 0;
@@ -114,21 +115,23 @@ inline bool operator==(const Bounds& left, const Bounds& right) {
          left.bottom == right.bottom;
 }
 
-class NinePatch {
+class CDROID_PUBLIC_API NinePatch {
 public:
     static std::unique_ptr<NinePatch> Create(uint8_t** rows, const int32_t width,
                         const int32_t height, std::string* err_out);
-    // Build from a 9-patch chunk when present (chunk = the chunk DATA bytes,
-    // i.e. after the 8-byte PNG chunk header). The chunk may be a CDROID "cdNp"
-    // bundle (version byte 1, then npTc + npLb + npOl sub-blobs — sets layout_bounds
-    // and outline/radius/alpha too, and marks outlineFromChunk) or a legacy raw npTc
-    // (stretch/padding only). Falls back to the border-scan Create above when chunk
-    // is null/too short/malformed. The image is assumed to still carry its 1px guide
-    // border, so the chunk's content-relative divs drop straight into the stretch
-    // regions like the scan output.
+    // Build from Android's native 9-patch chunks when present (chunk = the
+    // chunk DATA bytes, i.e. after the 8-byte PNG chunk header): npTc
+    // (Res_png_9patch serialized form — stretch/padding), plus the optional
+    // npLb (optical insets) and npOl (rounded-rect outline) siblings, which
+    // set layout_bounds and outline/radius/alpha and mark outlineFromChunk.
+    // An npTc chunk implies a border-stripped (aapt2-processed) image.
+    // Falls back to the border-scan Create above when npTc is null/too
+    // short/malformed. The CDROID "cdNp" envelope is retired.
     static std::unique_ptr<NinePatch> Create(uint8_t** rows, const int32_t width,
                         const int32_t height, const void* npTc_chunk, size_t chunkLen,
-                        std::string* err_out);
+                        const void* npLb_chunk = nullptr, size_t npLbLen = 0,
+                        const void* npOl_chunk = nullptr, size_t npOlLen = 0,
+                        std::string* err_out = nullptr);
     static uint32_t PackRGBA(const uint8_t* pixel);
 
     Bounds padding;
@@ -137,14 +140,15 @@ public:
 
     float outline_radius = 0.0f;
     uint32_t outline_alpha = 0x000000ffu;
-    // True when layout_bounds + outline/radius/alpha came from a cdNp bundle (npLb +
-    // npOl). The renderer uses this to skip its own border pixel-scan for optical/
-    // outline and trust the chunk values instead.
+    // True when layout_bounds + outline/radius/alpha came from the npLb/npOl
+    // chunks. The renderer uses this to skip its own border pixel-scan for
+    // optical/outline and trust the chunk values instead.
     bool outlineFromChunk = false;
-    // True when the source image had its 1px guide border stripped at build time
-    // (aapt-style) and carries a cdNp chunk. The renderer then draws on a borderless
-    // coordinate basis (no +1/-2 border offsets). cdNp presence implies borderless —
-    // the embedder strips the border and embeds the chunk atomically.
+    // True when the source image had its 1px guide border stripped at build
+    // time (aapt2-style) and carries an npTc chunk. The renderer then draws
+    // on a borderless coordinate basis (no +1/-2 border offsets). npTc
+    // presence implies borderless — aapt2 strips the border and embeds the
+    // chunks atomically.
     bool borderless = false;
     std::vector<Range> horizontal_stretch_regions;
     std::vector<Range> vertical_stretch_regions;

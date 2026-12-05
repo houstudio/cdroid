@@ -1,6 +1,6 @@
 #include <verticalviewpager.h>
 
-using namespace ::deskclock;
+using namespace cdroid::deskclock;
 
 namespace cdroid {
 namespace deskclock {

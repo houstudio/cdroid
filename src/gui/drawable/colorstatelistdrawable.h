@@ -22,6 +22,7 @@
  */
 #ifndef __COLOR_STATE_LIST_DRAWABLE_H__
 #define __COLOR_STATE_LIST_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <drawable/colorstatelist.h>
 #include <memory>
@@ -29,7 +30,7 @@
 namespace cdroid{
 class ColorDrawable;
 
-class ColorStateListDrawable:public Drawable,public Drawable::Callback{
+class CDROID_PUBLIC_API ColorStateListDrawable:public Drawable,public Drawable::Callback{
 public:
     class ColorStateListDrawableState;
 private:
@@ -74,7 +75,7 @@ public:
 };
 
 // androidx ColorStateListDrawable.ColorStateListDrawableState (248-293).
-class ColorStateListDrawable::ColorStateListDrawableState:
+class CDROID_PUBLIC_API ColorStateListDrawable::ColorStateListDrawableState:
         public std::enable_shared_from_this<ColorStateListDrawableState>,
         public ConstantState{
 public:

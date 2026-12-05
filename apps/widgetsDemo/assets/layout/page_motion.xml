@@ -91,7 +91,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Tap any box — arc paths + easing + multi-child"
+            android:text="@string/ml_hint"
             android:textColor="@color/text_secondary"
             android:textSize="14sp"
             android:layout_marginBottom="12dp" />
@@ -138,7 +138,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Rotary Dial"
+            android:text="@string/sec_rotary"
             android:textColor="@color/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
@@ -147,7 +147,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="drag the ring clockwise past a digit, release — the dial spins back and dials"
+            android:text="@string/rotary_hint"
             android:textColor="@color/text_secondary"
             android:textSize="14sp"
             android:layout_marginBottom="12dp" />

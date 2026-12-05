@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __ISLAMIC_CALENDAR_H__
 #define __ISLAMIC_CALENDAR_H__
+#include <core/cdroidefs.h>
 
 #include <core/gregoriancalendar.h>
 
 namespace cdroid {
 
-class IslamicCalendar : public GregorianCalendar {
+class CDROID_PUBLIC_API IslamicCalendar : public GregorianCalendar {
 public:
     IslamicCalendar();
     IslamicCalendar(int year, int month, int date);

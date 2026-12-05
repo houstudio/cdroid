@@ -101,6 +101,44 @@ TEST(CoreTextUtilsTest, testBasic) {
     EXPECT_TRUE(dynamic_cast<SpannedString*>(TextUtils::concat({&foo, &bar})) != nullptr);
 }
 
+
+// TextUtils.listEllipsize (android-36:1509) — needs BidiFormatter.
+TEST(CoreTextUtilsTest, testListEllipsize) {
+    TextPaint paint;   // default metrics
+    String a(u"A"), b(u"B"), c(u"C");
+    const std::vector<CharSequence*> all = {&a, &b, &c};
+
+    // Wide avail: everything fits, joined with the separator.
+    std::u16string out = TextUtils::listEllipsize(nullptr, all, u", ", paint,
+                                                  10000.f, 0);
+    ASSERT_EQ(u"A, B, C", out);
+
+    // Tight avail: the algorithm's shortest possible form keeps the SEPARATOR
+    // (it lives before the erase point: "A, " + ellipsis, ~27.8px with the
+    // default paint), so a cut-back form only appears once avail passes that
+    // — under it, "A, …" itself no longer fits and the function returns empty
+    // exactly like AOSP (the "A…" shape the case used to assume never gets
+    // produced). Between ~27.9px and the full-list ~40.1px the output must be
+    // the cut tail form.
+    out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 30.f, 0);
+    ASSERT_FALSE(out.empty());
+    ASSERT_NE(u"A, B, C", out);
+    ASSERT_EQ(u'A', out[0]);
+
+    // Below the shortest form's width (27.8px): nothing fits -> empty, the
+    // AOSP contract for an avail the minimal ellipsized form exceeds.
+    out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 24.f, 0);
+    ASSERT_TRUE(out.empty());
+
+    // Impossible avail: nothing fits -> empty.
+    out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 0.5f, 0);
+    ASSERT_TRUE(out.empty());
+
+    // Empty input list -> empty output.
+    out = TextUtils::listEllipsize(nullptr, {}, u", ", paint, 1000.f, 0);
+    ASSERT_TRUE(out.empty());
+}
+
 TEST(CoreTextUtilsTest, testTrim) {
     const char* strings[] = { "abc", " abc", "  abc", "abc ", "abc  ",
                               " abc ", "  abc  ", "\nabc\n", "\nabc", "abc\n" };

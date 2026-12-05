@@ -35,6 +35,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_TOUCH_RESPONSE_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_TOUCH_RESPONSE_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/motion/motionscene.h>
 
@@ -44,7 +45,7 @@ class MotionEvent;
 class MotionLayout;
 class VelocityTracker;
 
-class TouchResponse {
+class CDROID_PUBLIC_API TouchResponse {
   public:
     // Build from the scene's <OnSwipe> config. `layout` must outlive this TouchResponse.
     TouchResponse(MotionLayout* layout, const MotionScene::OnSwipe& cfg);

@@ -12,8 +12,9 @@
 //  - getSpans(query, type, sort) has no sort parameter here — getSpans(filter)
 //    always returns priority order, which is what the AOSP test asserts, so
 //    the sort=false arg is dropped (observable order is still asserted).
-//  - SpannableTest.testRemoveSpanWithIntermediateFlag: SKIPPED — CDROID has no
-//    removeSpan(Object, int flags) overload (API gap, recorded here).
+//  - SpannableTest.testRemoveSpanWithIntermediateFlag: live via the @hide
+//    removeSpan(what, flags) overload — SPAN_INTERMEDIATE suppresses the
+//    onSpanRemoved notification (gated in both implementations).
 //  - SpannedTest.testWrapParcel: SKIPPED — no TextUtils.writeToParcel /
 //    CHAR_SEQUENCE_CREATOR Parcel bridge.
 //  - Watcher must multiply inherit SpanWatcher + TextWatcher: both already
@@ -79,9 +80,51 @@ TEST(CoreSpannableStringTest, testGetSpans) {
     spannableTestGetSpans(spannable);
 }
 
-TEST(CoreSpannableTest, testRemoveSpanWithIntermediateFlag) {
-    GTEST_SKIP() << "CDROID has no removeSpan(Object, int flags) overload — "
-                    "SPAN_INTERMEDIATE removal is not expressible (API gap)";
+// SpannableTest.testRemoveSpanWithIntermediateFlag — parameterized over the
+// implementation like the abstract AOSP base class. The CountDownLatch stands
+// in for a removal counter: the SPAN_INTERMEDIATE removal must NOT notify the
+// watcher, the plain removal must.
+namespace {
+
+class RemoveCountWatcher : public SpanWatcher {
+public:
+    int removed = 0;
+    void onSpanAdded(Spannable&, const ParcelableSpan*, int, int) override {}
+    void onSpanRemoved(Spannable&, const ParcelableSpan*, int, int) override { removed++; }
+    void onSpanChanged(Spannable&, const ParcelableSpan*, int, int, int, int) override {}
+};
+
+void spannableTestRemoveSpanWithIntermediateFlag(Spannable& spannable) {
+    ParcelableSpan* emptySpan = new UnderlineSpan;
+    spannable.setSpan(emptySpan, 1, 1, 0);
+    ParcelableSpan* unemptySpan = new UnderlineSpan;
+    spannable.setSpan(unemptySpan, 1, 2, 0);
+
+    // AOSP news the watcher and lets GC keep it alive for the container.
+    // Watchers are NoCopySpans (borrowed, never freed by the container), so
+    // heap-allocate and deliberately leak — same guarantee as checkPriority's
+    // Watchers below.
+    RemoveCountWatcher* watcher = new RemoveCountWatcher;
+    spannable.setSpan(watcher, 0, 2, 0);
+
+    // Original: removeSpan(emptySpan, SPAN_INTERMEDIATE) -> latch.getCount()
+    // stays 1 (no onSpanRemoved); removeSpan(unemptySpan) -> count drops to 0.
+    spannable.removeSpan(emptySpan, Spanned::SPAN_INTERMEDIATE);
+    EXPECT_EQ(0, watcher->removed);
+    spannable.removeSpan(unemptySpan);
+    EXPECT_EQ(1, watcher->removed);
+}
+
+} // namespace
+
+TEST(CoreSpannableStringBuilderTest, testRemoveSpanWithIntermediateFlag) {
+    SpannableStringBuilder builder(u"abcdef");
+    spannableTestRemoveSpanWithIntermediateFlag(builder);
+}
+
+TEST(CoreSpannableStringTest, testRemoveSpanWithIntermediateFlag) {
+    SpannableString spannable(u"abcdef");
+    spannableTestRemoveSpanWithIntermediateFlag(spannable);
 }
 
 // SpannableStringBuilderTest.testGetSpans_sortsByPriorityEvenWhenSortParamIsFalse
@@ -98,7 +141,11 @@ TEST(CoreSpannableStringBuilderTest, testGetSpans_sortsByPriorityEvenWhenSortPar
     builder.setSpan(third, 2, (int)text.length(), 1 << Spanned::SPAN_PRIORITY_SHIFT);
     builder.setSpan(fourth, 0, (int)text.length(), 2 << Spanned::SPAN_PRIORITY_SHIFT);
 
-    auto spans = builder.getSpans(0, (int)text.length(), make_span_filter<ParcelableSpan>());
+    // Original: builder.getSpans(0, text.length(), Object.class, false) — the
+    // @hide 4-arg overload; false = no insertion-order heap sort, spans come
+    // back priority-first with equal-priority ties in span-start order.
+    auto spans = builder.getSpans(0, (int)text.length(),
+                                  make_span_filter<ParcelableSpan>(), false);
 
     ASSERT_EQ(4u, spans.size());
     // priority spans are first

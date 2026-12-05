@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS tests/tests/widget/res/values/dimens.xml:50-52, the testBaseline
+     entries the textview_baseline layout block references. -->
+<resources>
+    <dimen name="textview_firstBaselineToTopHeight">100dp</dimen>
+    <dimen name="textview_lastBaselineToBottomHeight">30dp</dimen>
+    <dimen name="textview_lineHeight">60dp</dimen>
+
+    <!-- AOSP CTS widget res values/dimens.xml:40-46 (verbatim): the paddings
+         read by textview_compound_drawable_ltr/rtl in
+         layout/textview_compound_drawables.xml. -->
+    <dimen name="textview_padding_left">4dip</dimen>
+    <dimen name="textview_padding_right">6dip</dimen>
+    <dimen name="textview_padding_top">2dip</dimen>
+    <dimen name="textview_padding_bottom">4dip</dimen>
+    <dimen name="textview_drawable_padding">2dip</dimen>
+
+    <!-- AOSP CTS ViewPaddingTest dimens (tests/view/res/values/dimens.xml). -->
+    <dimen name="insetLeft">5dp</dimen>
+    <dimen name="insetTop">6dp</dimen>
+    <dimen name="insetRight">7dp</dimen>
+    <dimen name="insetBottom">8dp</dimen>
+    <dimen name="insetStart">9dp</dimen>
+    <dimen name="insetEnd">10dp</dimen>
+    <dimen name="insetAll">11dp</dimen>
+    <dimen name="insetHorizontal">12dp</dimen>
+    <dimen name="insetVertical">13dp</dimen>
+
+    <!-- AOSP CTS ViewGroup_MarginLayoutParamsTest dimens. -->
+    <dimen name="marginLeft">5dp</dimen>
+    <dimen name="marginTop">6dp</dimen>
+    <dimen name="marginRight">7dp</dimen>
+    <dimen name="marginBottom">8dp</dimen>
+    <dimen name="marginStart">9dp</dimen>
+    <dimen name="marginEnd">10dp</dimen>
+    <dimen name="marginAll">11dp</dimen>
+    <dimen name="marginHorizontal">12dp</dimen>
+    <dimen name="marginVertical">13dp</dimen>
+</resources>

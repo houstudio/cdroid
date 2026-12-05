@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATED_IMAGE_DRAWABLE_H__
 #define __ANIMATED_IMAGE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <core/handler.h>
 #include <future>
@@ -30,7 +31,7 @@ class Asset;
 class FrameSequence;
 class FrameSequenceState;
 /*for drawing animated images (like GIFi/apng/webp)*/
-class AnimatedImageDrawable:public Drawable,public Animatable2{
+class CDROID_PUBLIC_API AnimatedImageDrawable:public Drawable,public Animatable2{
 private:
     class AnimatedImageState:public std::enable_shared_from_this<AnimatedImageState>,public ConstantState{
     public:
@@ -51,6 +52,11 @@ private:
         ~AnimatedImageState();
         AnimatedImageDrawable* newDrawable()override;
         int getChangingConfigurations()const override;
+        // Pixel-heavy: every decoded frame is w*h*4 (ARGB32), the whole
+        // sequence rides the state — the DrawableCache byte budget must see
+        // it (a 50-frame WEBP is tens of MB; the 64B base default left the
+        // budget blind to it).
+        uint64_t estimateMemoryBytes()const override;
     };
     
     int mIntrinsicWidth;
@@ -74,12 +80,27 @@ private:
     std::vector<Animatable2::AnimationCallback> mAnimationCallbacks;
     void* mImageHandler;
     std::shared_future<void> mDecodeFuture;
-    std::promise<void> mDecodePromise;
     std::shared_ptr<Cairo::ImageSurface> mRenderImage;
     std::shared_ptr<Cairo::ImageSurface> mDecodeImage;
     std::atomic<bool> mDecodeInProgress;
+    // The IN-FLIGHT task's future, stored by decodeWorker at pop time and
+    // cleared (under sDecodeMutex) BEFORE its promise is satisfied, so the
+    // detach path can wait for exactly the decode that still touches `this`.
+    std::shared_future<void> mRunningFuture;
     std::mutex mFrameSequenceMutex;
-    struct DecodeTask{ AnimatedImageDrawable* instance; int frameIndex; int prevFrame; };
+    // Completion travels WITH the task: start()/restart() invalidate
+    // mDecodeFuture without draining the queue, so a stale queued task must
+    // not satisfy (or double-satisfy, the VM future_error crash) a promise it
+    // was never submitted with. The worker sets each task's own promise
+    // exactly once; a task dropped by a purge is satisfied on drop so no
+    // waiter can hang.
+    struct DecodeTask{
+        AnimatedImageDrawable* instance;
+        int frameIndex;
+        int prevFrame;
+        std::shared_ptr<std::promise<void>> done;
+        std::shared_future<void> ready;   // done's future, taken once at submit
+    };
     static std::queue<DecodeTask> sDecodeQueue;
     static std::thread sDecodeThread;
     static std::once_flag sDecodeOnce;

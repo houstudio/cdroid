@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/layout/complex_color_drawable_attr_layout.xml — a @color selector
+     referenced as android:background must inflate into a ColorStateListDrawable. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:orientation="vertical"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:background="@color/testcolor_complex">
+</LinearLayout>

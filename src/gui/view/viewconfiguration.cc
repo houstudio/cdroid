@@ -5,6 +5,7 @@
 #include <core/displaymetrics.h>
 #include <core/windowmanager.h>
 #include <content/resources.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 using namespace cdroid::internal;
 
@@ -389,6 +390,15 @@ int ViewConfiguration::getScaledMinimumScalingSpan()const{
  */
 bool ViewConfiguration::isFadingMarqueeEnabled()const {
     return mFadingMarqueeEnabled;
+}
+
+/* android-37.1 ViewConfiguration.java:885 — no-blink (<=0) and min-blink
+ * (>=333ms) constraint arms over the 500ms default. */
+int ViewConfiguration::getTextCursorBlinkIntervalMillis()const {
+    const int value = 500;   // DEFAULT_TEXT_CURSOR_BLINK_INTERVAL_MS
+    if (value <= 0) return 0;
+    if (value <= 333) return 333;
+    return value;
 }
 
 }//namespace

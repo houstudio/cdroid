@@ -15,9 +15,11 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/animatedrotatedrawable.h>
 #include <drawable/bitmapdrawable.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <core/systemclock.h>
 #include <utils/mathutils.h>
@@ -265,4 +267,9 @@ void AnimatedRotateDrawable::updateStateFromTypedArray(const TypedArray& a){
     setFramesDuration(a.getInt(R::styleable::AnimatedRotateDrawable_frameDuration, mState->mFrameDuration));
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimatedRotateDrawable, "animated-rotate")
+
 }
+

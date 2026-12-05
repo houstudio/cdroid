@@ -14,6 +14,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_CHANGETRANSFORM_H__
 #define __CDROID_TRANSITION_CHANGETRANSFORM_H__
+#include <core/cdroidefs.h>
 
 #include <cairomm/matrix.h>
 
@@ -28,10 +29,10 @@ class AttributeSet;
  * Captures scale and rotation (the transform matrix) for Views before and after the scene
  * change and animates those changes. Ported from android-36 android.transition.ChangeTransform.
  */
-class ChangeTransform: public Transition {
+class CDROID_PUBLIC_API ChangeTransform: public Transition {
   public:
     ChangeTransform() = default;
-    ChangeTransform(Context* context, AttributeSet* attrs): Transition(context, attrs) {}
+    ChangeTransform(Context* context, AttributeSet* attrs);   // parses reparent flags
 
     std::vector<std::string> getTransitionProperties() override;
     bool getReparentWithOverlay() const {

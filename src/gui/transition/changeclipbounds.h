@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_CHANGECLIPBOUNDS_H__
 #define __CDROID_TRANSITION_CHANGECLIPBOUNDS_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -36,7 +37,7 @@ class AttributeSet;
  * CDROID's nonstd::any has no null, so a default-constructed (empty) any represents null;
  * has_value() distinguishes clip-present from clip-absent.
  */
-class ChangeClipBounds: public Transition {
+class CDROID_PUBLIC_API ChangeClipBounds: public Transition {
   public:
     ChangeClipBounds() = default;
     ChangeClipBounds(Context* context, AttributeSet* attrs): Transition(context, attrs) {}

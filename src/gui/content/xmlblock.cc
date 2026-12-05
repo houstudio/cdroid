@@ -243,9 +243,14 @@ bool XmlBlock::Parser::getAttributeBooleanValue(int index, bool defaultValue) co
 
 int XmlBlock::Parser::getAttributeResourceValue(int index, int defaultValue) const {
     Res_value v;
+    /* AOSP XmlBlock.java:540-555 converts ONLY TYPE_REFERENCE — "don't
+     * attempt to convert any other types, because we want to count on aapt
+     * doing the conversion for us". A ?attr value (TYPE_ATTRIBUTE) returns
+     * the default, which is what routes parseInclude's layout==0 into the
+     * ?attr resolution arm; the old acceptance of TYPE_ATTRIBUTE handed the
+     * ATTR id downstream where a LAYOUT id is required. */
     if(mTree->getAttributeValue((size_t)index, &v) == sizeof(Res_value)
-        && (v.dataType == TypedValue::TYPE_REFERENCE || v.dataType == TypedValue::TYPE_ATTRIBUTE
-            || v.dataType == TypedValue::TYPE_DYNAMIC_REFERENCE)) return (int)v.data;
+        && v.dataType == TypedValue::TYPE_REFERENCE) return (int)v.data;
     return defaultValue;
 }
 

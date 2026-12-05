@@ -5,6 +5,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_ARCMOTION_H__
 #define __CDROID_TRANSITION_ARCMOTION_H__
+#include <core/cdroidefs.h>
 
 #include <transition/pathmotion.h>
 
@@ -17,7 +18,7 @@ class AttributeSet;
  * A PathMotion that generates a curved path along an arc on an imaginary circle containing
  * the two points. Ported from android-36 android.transition.ArcMotion.
  */
-class ArcMotion: public PathMotion {
+class CDROID_PUBLIC_API ArcMotion: public PathMotion {
   public:
     ArcMotion();
     ArcMotion(Context* context, AttributeSet* attrs);

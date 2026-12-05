@@ -15,6 +15,7 @@
  */
 #ifndef __RADAR_CHART_H__
 #define __RADAR_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <widget/achart/chart/doughnutchart.h>
 
@@ -22,7 +23,7 @@ namespace cdroid{
 /**
  * The radar chart rendering class.
  */
-class RadarChart : public DoughnutChart {
+class CDROID_PUBLIC_API RadarChart : public DoughnutChart {
 protected:
 public:
     RadarChart(const std::shared_ptr<MultipleCategorySeries>& dataset, const std::shared_ptr<DefaultRenderer>& renderer);

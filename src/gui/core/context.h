@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CONTEXT_H__
 #define __CONTEXT_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <iostream>
 #include <functional>
@@ -42,11 +43,15 @@ class Drawable;
 class ColorStateList;
 class Typeface;
 class Intent;
+class IntentFilter;
+class BroadcastReceiver;
+class Handler;
 class ActivityOptions;
 class TypedArray;
 class Resources;       // cdroid::Resources (resources.h) — the GUI subclass
 class SharedPreferences;
 class Looper;
+class LayoutInflater;
 
 // Porting scope: Context's system-service face — permissions (check/enforce),
 // broadcasts, services, ContentResolver, getSystemService, PackageManager,
@@ -54,9 +59,18 @@ class Looper;
 // Binder round-trips to system_server and CDROID has no process boundary; only
 // the in-process faces (resources, themes, app-data dirs, activity launches,
 // prefs) are modeled, with case-by-case seams documented at each method.
-class Context{
+class CDROID_PUBLIC_API Context{
 public:
-    virtual ~Context() = default;
+    /* CDROID seam: per-Context LayoutInflater storage (the AOSP
+     * ContextImpl.getSystemService(LAYOUT_INFLATER_SERVICE) shape). The
+     * inflater is lazily created on first request and freed with the
+     * context — LayoutInflater::from() delegates here. Replaces the former
+     * process-wide static cache keyed by raw Context* (which never retired
+     * entries: +111-131 LayoutInflater/h in soak, and address reuse could
+     * serve a new context a stale inflater bound to a dead one). */
+    LayoutInflater* getLayoutInflater();
+    Context();
+    virtual ~Context();
     virtual std::string getPackageName() const = 0;
     // CDROID seam: androidx ActivityNavigator ends in context.startActivity(intent). CDROID has no
     // framework "start Activity by Intent" (Activity == Window, instantiated by `new`, not by name),
@@ -89,6 +103,18 @@ public:
     // AssetInputStream (core/iostreams.h) is the owning istream wrapper.
     virtual Asset* openAsset(const std::string&resname) = 0;
 
+    /* android.content.Context broadcast face (Context.java:3392/3704/2451 —
+     * the in-process channel): registerReceiver keys the receiver with its
+     * IntentFilter; a scheduler Handler pins the delivery thread (AOSP
+     * semantics), null delivers inline on the broadcaster's thread.
+     * sendBroadcast reaches this process's registered receivers — the AOSP
+     * system-wide delivery collapses in-process. The broadcastPermission /
+     * flags overloads are not carried. */
+    virtual void registerReceiver(BroadcastReceiver* receiver, const IntentFilter& filter,
+                                  Handler* scheduler = nullptr);
+    virtual void unregisterReceiver(BroadcastReceiver* receiver);
+    virtual void sendBroadcast(const Intent& intent);
+
     virtual Cairo::RefPtr<Cairo::ImageSurface> loadImage(const std::string&resname,int width,int height) = 0;
     // Int face (binary paks): opens the resource by id via openRawResource —
     // string "pkg:type/key" refs cannot be opened from a binary pak.
@@ -107,15 +133,15 @@ public:
     // AttributeSet form is obtainStyledAttributes on Assets (binary AXML).
     // `attrs` is a sentinel-terminated attr-id array (trailing 0), matching
     // internal::R::styleable::X — the C++ analog of AOSP's int[] (no COUNT param).
-    virtual std::unique_ptr<TypedArray> obtainStyledAttributes(const uint32_t* attrs);
-    virtual std::unique_ptr<TypedArray> obtainStyledAttributes(int resid, const uint32_t* attrs);
+    virtual TypedArrayPtr obtainStyledAttributes(const uint32_t* attrs);
+    virtual TypedArrayPtr obtainStyledAttributes(int resid, const uint32_t* attrs);
     // AOSP Context.obtainStyledAttributes(AttributeSet, int[] attrs, int defStyleAttr, int defStyleRes).
     // attrs is nullable (AOSP new View(ctx, null, defStyleAttr)); styleable is a
     // sentinel-terminated attr-id array (internal::R::styleable::X, the C++ analog of
     // AOSP's int[]). The default routes through getTheme() (context.cc), so a
     // subclass that changes the theme only overrides getTheme(); App overrides
     // with AOSP's actual (final) routing through getResources().
-    virtual std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet* attrs,
+    virtual TypedArrayPtr obtainStyledAttributes(const AttributeSet* attrs,
         const uint32_t* styleable, int32_t defStyleAttr=0, int32_t defStyleRes=0);
     // Resolve a resource id to its "@type/key" (or "@pkg:type/key") reference name —
     // the CDROID counterpart of AOSP Resources.getResourceName(resId). Default
@@ -140,8 +166,8 @@ public:
     virtual std::string getFileStreamPath(const std::string& name) const;
     virtual std::string getSharedPreferencesPath(const std::string& name) const;
     // Convenience overload for a non-null AttributeSet& (delegates to the pointer
-    // form). Defined out-of-line (context.cc) since it returns unique_ptr<TypedArray>.
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet& attrs,
+    // form). Defined out-of-line (context.cc) since it returns TypedArrayPtr.
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet& attrs,
         const uint32_t* styleable, int32_t defStyleAttr=0, int32_t defStyleRes=0);
 
     // --- AOSP-aligned ID-based resource face (android.content.Context) ---
@@ -169,12 +195,21 @@ public:
     // the call site.
     template<typename... Args>
     std::string getString(int id, Args&&... args) {
-        return getString(id, std::vector<std::string>{fmtArg(std::forward<Args>(args))...});
+        /* Delegation must land on the NON-template overload. g++ ranks the
+           template's T& binding (identity) above the non-template's const T&
+           (qualification), so a plain vector argument resolves back into the
+           variadic itself -> fmtArg(vector) has no overload -> compile error
+           (getString(id, 42) never compiled). The const& cast makes both
+           candidates' binding identical -> tie -> the language's tie-break
+           prefers the non-template. Verified on g++ 11.4 / C++14. */
+        std::vector<std::string> fmt{fmtArg(std::forward<Args>(args))...};
+        return getString(id, static_cast<const std::vector<std::string>&>(fmt));
     }
     template<typename... Args>
     std::string getQuantityString(int id, int quantity, Args&&... args) {
+        std::vector<std::string> fmt{fmtArg(std::forward<Args>(args))...};
         return getQuantityString(id, quantity,
-                std::vector<std::string>{fmtArg(std::forward<Args>(args))...});
+                static_cast<const std::vector<std::string>&>(fmt));
     }
     virtual int            getColor(int id);
     virtual bool           getBoolean(int id);
@@ -201,6 +236,9 @@ public:
             const std::string& name, int mode);
 
 private:
+    // Per-context LayoutInflater (see the public seam above). unique_ptr with
+    // a forward-declared type: construction/destruction live in context.cc.
+    std::unique_ptr<LayoutInflater> mLayoutInflater;
     // String.valueOf-shaped argument converters for the variadic getString/
     // getQuantityString overloads above.
     static const std::string& fmtArg(const std::string& s) { return s; }

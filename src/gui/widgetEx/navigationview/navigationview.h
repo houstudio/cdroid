@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_VIEW_H__
 #define __NAVIGATION_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.navigation.NavigationView (the drawer
 // side-sheet menu). CDROID substrate notes: the material shape/back-handler/
 // inset-scrim machinery is not ported (the inset-scrim flags remain as inert
@@ -30,7 +31,7 @@
 
 namespace cdroid{
 
-class NavigationView : public FrameLayout {
+class CDROID_PUBLIC_API NavigationView : public FrameLayout {
 public:
     class OnNavigationItemSelectedListener;   // defined below
 private:

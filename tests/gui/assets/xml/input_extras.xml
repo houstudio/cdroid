@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/xml/input_extras.xml shape: one <extra> pair the
+     AccessInputExtras round-trip reads back. -->
+<input-extras xmlns:android="http://schemas.android.com/apk/res/android">
+    <extra android:name="testExtra" android:value="testValue" />
+</input-extras>

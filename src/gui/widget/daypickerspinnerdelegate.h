@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __DAYPICKER_SPINNER_DELEGATE_H__
 #define __DAYPICKER_SPINNER_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <widget/datepicker.h>
 #include <widget/numberpicker.h>
 #include <widget/linearlayout.h>
 #include <widget/edittext.h>
 namespace cdroid{
-class DatePickerSpinnerDelegate:public DatePicker::AbstractDatePickerDelegate {
+class CDROID_PUBLIC_API DatePickerSpinnerDelegate:public DatePicker::AbstractDatePickerDelegate {
 private:
     static constexpr const char* DATE_FORMAT = "MM/dd/yyyy";
 
